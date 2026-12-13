@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   AlertTriangle, CalendarDays, ChevronDown, CircleHelp, Database, Globe2,
-  RefreshCw, Search, WifiOff, Layers, History,
+  RefreshCw, Search, WifiOff, Layers, History, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import SiteSearch from "./SiteSearch.jsx";
 import Navigation, { currentPage, pageFor } from "./Navigation.jsx";
@@ -35,8 +35,8 @@ function PageHero({ tab, page, stats, setNumber, patch, demo }) {
       <div className="hero-copy">
         <p className="hero-set">
           {demo && <>Demo data<span className="diamond" /></>}
-          {setNumber ? `Set ${setNumber}` : "Teamfight Tactics"}
-          {SETS[setNumber] && <><span className="diamond" />{SETS[setNumber]}</>}
+          <span className="set-label">{setNumber ? `Set ${setNumber}` : "Teamfight Tactics"}</span>
+          {SETS[setNumber]}
         </p>
         <h1 id="page-title">{page.title}</h1>
         {showSample ? (
@@ -47,7 +47,9 @@ function PageHero({ tab, page, stats, setNumber, patch, demo }) {
             <span><Database size={14} />{stats.sample_size.toLocaleString("en-US")} boards</span>
             {date && <span className={stale ? "historical" : ""}>
               {stale ? <History size={14} /> : <CalendarDays size={14} />}
-              {lastMatch ? stale ? "Matches through" : "Through" : "Published"} {date}
+              <time dateTime={new Date((lastMatch || stats.generated_at) * 1000).toISOString()}>
+                {lastMatch ? stale ? "Matches through " : <span className="date-prefix">Through </span> : "Published "}{date}
+              </time>
             </span>}
           </div>
         ) : <p className="hero-description">{tab === "review" && staticMode
@@ -67,8 +69,8 @@ function Guide({ onClose, stats, label }) {
         <p>Average placement runs from 1st to 8th. Lower is better. Top 4 and win rate show how often a board finished in the top four or took first. Play rate is its share of the sample.</p>
         <p>Tiers rank comps by average placement within the selected sample. S covers roughly the top 10%. Smaller samples can move more from game to game.</p>
         <h3>Building a team</h3>
-        <p>Open a comp for its units, items and positioning. Portrait borders show cost. The crown marks the carry. A team code lets you import the lineup into the TFT Team Planner.</p>
-        <p>Build Advisor matches augment descriptions to champions, traits and playstyles. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
+        <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. If a team code is available, you can import it into the TFT Team Planner.</p>
+        <p>Build Advisor uses available augment descriptions to find matching boards. When descriptions are missing, browse by carry, trait or style. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
         <h3>Data coverage</h3>
         {stats && <p>{label} · {stats.sample_size.toLocaleString()} boards.
           {tiers && ` The crawler starts from the ${tiers} ladders. All ranks includes other players in those lobbies.`}
@@ -91,6 +93,17 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [openComp, setOpenComp] = useState(null);
   const [showInfo, setShowInfo] = useState(false);
+  const [compactNav, setCompactNav] = useState(() => {
+    try {
+      const saved = localStorage.getItem("hexcall:sidebar");
+      if (saved) return saved === "compact";
+    } catch { /* Private browsing can disable storage. */ }
+    return window.matchMedia("(min-width: 901px) and (max-width: 1180px)").matches;
+  });
+  function toggleNav() {
+    setCompactNav(!compactNav);
+    try { localStorage.setItem("hexcall:sidebar", compactNav ? "full" : "compact"); } catch { /* Session only. */ }
+  }
   const mainRef = useRef(null);
   const page = pageFor(tab);
   const setNumber = stats?.tft_set || manifest?.tft_set;
@@ -136,14 +149,21 @@ export default function App() {
   return (
     <FocusProvider>
       <button className="skip-nav" onClick={() => mainRef.current?.focus()}>Skip to page content</button>
-      <header className="site-header">
+      <header className="site-header" data-compact={compactNav}>
         <div className="header-inner">
-          <a href="#/comps" className="wordmark" aria-label="HexCall home">
-            <img src={`${import.meta.env.BASE_URL}hexcall.svg`} width="35" height="39" alt="" />
-            <span>Hex<b>Call</b></span>
-          </a>
+          <div className="brand">
+            <a href="#/comps" className="wordmark" aria-label="HexCall home">
+              <img src={`${import.meta.env.BASE_URL}hexcall.svg`} width="32" height="36" alt="" />
+              <span>Hex<b>Call</b></span>
+            </a>
+            <button className="icon-btn rail-toggle" aria-controls="main-nav" aria-expanded={!compactNav}
+                    aria-label={compactNav ? "Expand sidebar" : "Collapse sidebar"}
+                    title={compactNav ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleNav}>
+              {compactNav ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            </button>
+          </div>
           <button className="jump-trigger" onClick={() => setSearchOpen(true)} aria-haspopup="dialog" aria-label="Search HexCall">
-            <Search size={17} /><span>Search champions, items, comps…</span>
+            <Search size={17} /><span>Search HexCall…</span>
             <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd>
           </button>
           <div className="header-tools">
@@ -158,15 +178,15 @@ export default function App() {
             <button className="icon-btn" onClick={retryFeed} disabled={busy} title="Refresh data" aria-label="Refresh data">
               <RefreshCw size={17} className={busy ? "animate-spin" : ""} />
             </button>
-            <button className="icon-btn" onClick={() => setShowInfo(true)} title="How HexCall works" aria-label="How HexCall works">
+            <button className="icon-btn header-info" onClick={() => setShowInfo(true)} title="How HexCall works" aria-label="How HexCall works">
               <CircleHelp size={19} />
             </button>
           </div>
         </div>
       </header>
 
-      <div className="workspace-shell">
-        <Navigation active={tab} onBrowse={() => setSearchOpen(true)} onInfo={() => setShowInfo(true)} />
+      <div className="workspace-shell" data-compact={compactNav}>
+        <Navigation active={tab} onInfo={() => setShowInfo(true)} />
         <div className="content-wrap">
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
             <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch }} />

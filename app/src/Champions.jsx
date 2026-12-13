@@ -1,15 +1,16 @@
 import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { normalize } from "./compRanking.js";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
-import { assignTiers, TierBadge } from "./tiers.jsx";
+import { assignTiers } from "./tiers.jsx";
 import { useReportFocus } from "./focus.jsx";
 import { StatGrid } from "./stats.jsx";
 import { TraitChip } from "./TraitBadge.jsx";
 import {
-  PageHeader, FilterChips, StatTable, Place, PlaceChange, Frequency, pct, COST_COLORS,
+  FilterChips, RankingToolbar, StatTable, rankingColumns, pct, COST_COLORS,
 } from "./table.jsx";
 
+const costColor = (cost) => COST_COLORS[cost] || "var(--accent)";
 const ROLE_ORDER = ["Carry", "Fighter", "Tank", "Caster", "Reaper", "Specialist"];
 const ROLE_COLORS = {
   Carry: "#FF7043", Fighter: "#FFCA3A", Tank: "#C98B5E",
@@ -18,7 +19,7 @@ const ROLE_COLORS = {
 
 function CostBadge({ cost }) {
   if (!cost) return null;
-  const color = COST_COLORS[cost];
+  const color = costColor(cost);
   return (
     <span className="mono text-[10.5px] font-bold px-1.5 py-[1px] rounded shrink-0"
           style={{ color, background: `color-mix(in srgb, ${color} 16%, transparent)` }}>
@@ -41,7 +42,7 @@ function BuildRow({ build, itemMeta, baseline, best }) {
       </span>
       <span className="mono text-[12.5px] shrink-0" style={{ color: good ? "var(--signal)" : "var(--text)" }}>
         {build.avg_placement.toFixed(2)}
-        <span className="text-[10px] ml-1" style={{ color: "var(--muted)" }}>n={build.n}</span>
+        <span className="text-[10px] ml-1" style={{ color: "var(--muted)" }}>{build.n.toLocaleString()} boards</span>
       </span>
     </div>
   );
@@ -110,12 +111,9 @@ function popularItems(builds, limit = 5) {
  * Unit tier list.
  *
  * Rows come from the published champion catalogue (the live set's playable
- * roster) with measured stats joined on. Cost, role, traits, base stats and
- * ability text are set reference data and are always present; placement and
- * item builds only exist for champions the crawl saw enough of, so those
- * degrade individually rather than emptying the tab.
+ * roster) plus measured units. Either source can be incomplete at set launch.
  */
-export default function Champions({ stats, championMeta, itemMeta, traitMeta = {} }) {
+export default function Champions({ stats, championMeta, itemMeta = {}, traitMeta = {} }) {
   const [roleFilter, setRoleFilter] = useState("all");
   const [costFilter, setCostFilter] = useState("all");
   const [sort, setSort] = useState({ key: "place", dir: "asc" });
@@ -131,7 +129,11 @@ export default function Champions({ stats, championMeta, itemMeta, traitMeta = {
     for (const id of ids) {
       const meta = catalog[id] || {};
       const s = stats.champions?.[id];
-      const builds = stats.unit_items?.[id] || [];
+      const builds = (stats.unit_items?.[id] || []).map((b) => ({
+        ...b,
+        names: b.items.map((item, i) => b.names?.[i] || itemMeta[item]?.name || stats.item_names?.[item] || item),
+        icons: b.items.map((item, i) => b.icons?.[i] || itemMeta[item]?.icon || stats.item_icons?.[item]),
+      }));
       const row = {
         id,
         name: meta.name || stats.champion_names?.[id] || id,
@@ -152,16 +154,16 @@ export default function Champions({ stats, championMeta, itemMeta, traitMeta = {
     }
     return { rows: [...assignTiers(measured, "avg_placement"), ...unmeasured],
              measuredCount: measured.length };
-  }, [stats, championMeta]);
+  }, [stats, championMeta, itemMeta]);
 
   const filtered = useMemo(() => {
     let out = rows;
     if (roleFilter !== "all") out = out.filter((r) => r.role === roleFilter);
     if (costFilter !== "all") out = out.filter((r) => r.cost === costFilter);
     if (query.trim()) {
-      const q = query.trim().toLowerCase();
+      const q = normalize(query);
       out = out.filter((r) =>
-        r.name.toLowerCase().includes(q) || r.traits.some((t) => t.toLowerCase().includes(q)));
+        normalize(r.name).includes(q) || r.traits.some((t) => normalize(t).includes(q)));
     }
     return out;
   }, [rows, roleFilter, costFilter, query]);
@@ -189,19 +191,19 @@ export default function Champions({ stats, championMeta, itemMeta, traitMeta = {
 
   const baseline = stats.baseline_placement;
 
-  const hasChange = Object.keys(stats.place_change?.units || {}).length > 0;
+  const hasTraits = rows.some((r) => r.traits.length);
   const columns = useMemo(() => [
     {
-      key: "unit", label: "Unit", sortFn: (a, b) => a.name.localeCompare(b.name),
+      key: "unit", label: "Champion", sortFn: (a, b) => a.name.localeCompare(b.name),
       cell: (c) => (
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="db-identity">
           <span className="unit-portrait shrink-0"
-                style={{ border: `1.5px solid ${COST_COLORS[c.cost] || "var(--line)"}` }}>
+                style={{ border: `1.5px solid ${c.cost ? costColor(c.cost) : "var(--line)"}` }}>
             <ChampionIcon src={c.icon} name={c.name} size={36} />
           </span>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[13px] font-medium truncate">{c.name}</span>
+            <div className="db-name-line">
+              <span className="db-name">{c.name}</span>
               <CostBadge cost={c.cost} />
               {c.role && (
                 <span className="text-[9.5px] px-1.5 py-[1px] rounded shrink-0"
@@ -211,70 +213,45 @@ export default function Champions({ stats, championMeta, itemMeta, traitMeta = {
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-              {c.traits.map((t) => <TraitChip key={t} name={t} meta={traitMeta[t]} />)}
-            </div>
+            {c.traits.length > 0 && (
+              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                {c.traits.map((t) => <TraitChip key={t} name={t} meta={traitMeta[t]} />)}
+              </div>
+            )}
           </div>
         </div>
       ),
     },
+    ...rankingColumns(rows, baseline),
     {
-      key: "tier", label: "Tier", align: "center", width: 70,
-      sortFn: (a, b) => a.avg_placement - b.avg_placement,
-      cell: (c) => (c.measured ? <TierBadge tier={c.tier} size="sm" /> : null),
-    },
-    {
-      key: "place", label: "Avg Place", align: "right", width: 110,
-      sortFn: (a, b) => a.avg_placement - b.avg_placement,
-      cell: (c) => (c.measured
-        ? <Place value={c.avg_placement} baseline={baseline} />
-        : <span className="text-[10.5px]" style={{ color: "var(--muted)" }}>no games</span>),
-    },
-    {
-      key: "change", label: "Change", align: "right", width: 95, defaultDir: "asc",
-      sortFn: (a, b) => (a.change?.delta ?? 99) - (b.change?.delta ?? 99),
-      cell: (c) => <PlaceChange change={c.change} />,
-    },
-    {
-      key: "win", label: "Win Rate", align: "right", width: 100, defaultDir: "desc",
-      sortFn: (a, b) => (a.win_rate || 0) - (b.win_rate || 0),
-      cell: (c) => (c.measured
-        ? <span className="mono text-[12.5px]">{pct(c.win_rate)}</span>
-        : <span style={{ color: "var(--muted)" }}>—</span>),
-    },
-    {
-      key: "freq", label: "Frequency", align: "right", width: 130, defaultDir: "desc",
-      sortFn: (a, b) => (a.n || 0) - (b.n || 0),
-      cell: (c) => (c.measured ? <Frequency n={c.n} rate={c.play_rate} /> : null),
-    },
-    {
-      key: "items", label: "Popular Items", align: "right", width: 190,
+      key: "items", label: "Popular items", align: "right", width: 190,
       cell: (c) => (
-        <span className="flex items-center gap-1 justify-end">
+        <span className="db-popular">
+          {c.topItems.length === 0 && "—"}
           {c.topItems.map((it) => (
-            <ItemIcon key={it.id} src={it.icon} name={it.name} size={24} meta={itemMeta[it.id]} />
+            <ItemIcon key={it.id} src={it.icon} name={it.name} size={27} meta={itemMeta[it.id]} />
           ))}
         </span>
       ),
     },
-  ].filter((c) => hasChange || c.key !== "change"), [baseline, itemMeta, traitMeta, hasChange]);
+  ].filter((c) => c.key !== "items" || rows.some((r) => r.topItems.length)), [baseline, itemMeta, traitMeta, rows]);
 
   if (rows.length === 0) {
     return (
       <p className="text-[12.5px] py-10 text-center" style={{ color: "var(--dim)" }}>
-        No champion data published yet. Re-run the crawl and publish step.
+        Champion rankings are unavailable for this sample.
       </p>
     );
   }
 
   return (
-    <div>
+    <div className="database-page">
       {leaders.length > 0 && (
         <section className="cost-leaders" aria-labelledby="cost-leaders-title">
-          <div className="section-heading"><h2 id="cost-leaders-title" className="section-title">Most Played by Cost</h2></div>
+          <div className="section-heading"><h2 id="cost-leaders-title" className="section-title">Most played by cost</h2></div>
           <div className="leader-list scroll-thin">
             {leaders.map((c) => (
-              <button key={c.id} style={{ "--cost-color": COST_COLORS[c.cost] || "var(--accent)" }}
+              <button key={c.id} style={{ "--cost-color": costColor(c.cost) }}
                       aria-label={`View ${c.name}, most played ${c.cost}-cost unit`}
                       onClick={() => {
                         setCostFilter("all"); setRoleFilter("all"); setQuery(c.name);
@@ -290,19 +267,12 @@ export default function Champions({ stats, championMeta, itemMeta, traitMeta = {
           </div>
         </section>
       )}
-      <PageHeader title="Unit Ranking">
-        <span className="section-meta">{filtered.length === rows.length
-          ? `${measuredCount} ranked · ${rows.length} in roster`
-          : `${filtered.length} of ${rows.length} shown`}</span>
-      </PageHeader>
-      <div className="roster-toolbar">
-        <label className="roster-search"><Search size={15} />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                 aria-label="Search units by name or trait" placeholder="Search name or trait" />
-        </label>
-        {costs.length > 0 && <FilterChips label="cost" value={costFilter} onChange={setCostFilter}
-          options={[["all", "All"], ...costs.map((c) => [c, `${c}g`, COST_COLORS[c]])]} />}
-        {roles.length > 0 && <select aria-label="Filter by known role" className="roster-role"
+      <RankingToolbar query={query} setQuery={setQuery}
+                      label={hasTraits ? "Search units by name or trait" : "Search champions"}
+                      placeholder={hasTraits ? "Search name or trait" : "Search champions"}>
+        {costs.length > 1 && <FilterChips label="cost" value={costFilter} onChange={setCostFilter}
+          options={[["all", "All"], ...costs.map((c) => [c, `${c}g`, costColor(c)])]} />}
+        {roles.length > 1 && <select aria-label="Filter by known role" className="roster-role"
                                     value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
           <option value="all">All roles</option>
           {roles.map((role) => <option key={role}>{role}</option>)}
@@ -312,9 +282,12 @@ export default function Champions({ stats, championMeta, itemMeta, traitMeta = {
             setQuery(""); setCostFilter("all"); setRoleFilter("all"); setExpanded(new Set()); reportFocus("unit", null);
           }}>Reset</button>
         )}
-      </div>
+      </RankingToolbar>
 
       <StatTable
+        summary={filtered.length !== rows.length ? `${filtered.length} of ${rows.length} champions`
+          : measuredCount < rows.length ? `${measuredCount} ranked · ${rows.length} in roster`
+          : `${rows.length} champions`}
         columns={columns} rows={filtered} rowKey={(c) => c.id}
         sort={sort} onSortChange={setSort}
         expanded={expanded} onToggleRow={toggle}
@@ -327,7 +300,7 @@ export default function Champions({ stats, championMeta, itemMeta, traitMeta = {
               <>
                 <div>
                   <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                    recommended items <span className="normal-case tracking-normal">· best first</span>
+                    Item builds <span className="normal-case tracking-normal">· by average placement</span>
                   </p>
                   <div className="space-y-1.5 max-w-2xl">
                     {c.builds.slice(0, 5).map((b, i) => (
@@ -337,25 +310,20 @@ export default function Champions({ stats, championMeta, itemMeta, traitMeta = {
                   </div>
                 </div>
 
-                <div>
+                {c.builds[0].items.some((id) => itemMeta[id]?.recipe?.length) && <div>
                   <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                    components to build it
+                    Components for the top build
                   </p>
                   <ComponentPriority build={c.builds[0]} itemMeta={itemMeta} />
-                  <p className="text-[10px] mt-1.5 leading-snug max-w-2xl" style={{ color: "var(--muted)" }}>
-                    What the top build consumes — prioritise these on carousel. Riot's match API
-                    returns one end-of-game snapshot with no round timeline, so the stage a
-                    component was actually picked up can't be measured.
-                  </p>
-                </div>
+                </div>}
               </>
             ) : (
               <p className="text-[11.5px]" style={{ color: "var(--muted)" }}>
-                No repeated item set on this unit in this data cut.
+                No item build appeared often enough to rank.
               </p>
             )}
 
-            {c.baseStats && (
+            {c.baseStats && Object.keys(c.baseStats).length > 0 && (
               <div>
                 <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
                   base stats <span className="normal-case tracking-normal">(1★)</span>
@@ -374,7 +342,7 @@ export default function Champions({ stats, championMeta, itemMeta, traitMeta = {
                   {c.comps.map((cp) => (
                     <div key={cp.comp} className="flex items-center gap-2.5 rounded border px-2.5 py-1.5"
                          style={{ borderColor: "var(--line)" }}>
-                      <span className="text-[12px] truncate flex-1 min-w-0">
+                      <span className="text-[12px] flex-1 min-w-0">
                         {stats.comps?.[cp.comp] ? (
                           <a className="underline text-left" href={pageLink("comps", stats.comp_names?.[cp.comp] || cp.comp)}>
                             {stats.comp_names?.[cp.comp] || cp.comp}

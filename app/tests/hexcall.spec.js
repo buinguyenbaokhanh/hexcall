@@ -1,11 +1,30 @@
 import { expect, test } from "@playwright/test";
 
-// Exercise the published sample directly. It changes every crawl, so derive
-// comp names and recipe choices from the UI rather than pinning a TFT set.
+// Use the published rankings and recipes. Augment descriptions and team
+// codes are optional, so exercise their absence and presence on every crawl.
 const button = (root, name) => root.getByRole("button", { name, exact: true });
+const augmentUrl = "**/data/augment-meta.json*";
+const augments = {
+  income: { name: "Test Income", rarity: "Silver", description: "Gain 4 gold." },
+  shield: { name: "Test Shield", rarity: "Gold", description: "Gain a shield." },
+};
+
+async function openCompWithCode(page, teamCode) {
+  const response = await page.request.get("/data/manifest.json");
+  const manifest = await response.json();
+  const slice = manifest.default_slice || manifest.slices[0].id;
+  await page.route(`**/data/${slice}.json*`, async (route) => {
+    const ranked = await route.fetch();
+    const stats = await ranked.json();
+    for (const comp of Object.values(stats.comps)) comp.team_code = teamCode;
+    await route.fulfill({ json: stats });
+  });
+  await page.goto("/");
+  await page.locator(".comp-title button").first().click();
+}
 
 test.beforeEach(async ({ page }) => {
-  await page.route("https://**", (route) => route.abort());
+  await page.route(/^https:\/\//, (route) => route.abort());
 });
 
 test.afterEach(async ({ page }) => {
@@ -37,10 +56,10 @@ test("bookmarks persist and a saved comp opens its board and full guide", async 
   await button(page, "Saved 1").click();
   await expect(page.getByRole("article")).toHaveCount(1);
   await button(page, "View build for " + name).click();
-  await expect(page.getByRole("region", { name: "Recommended Positioning" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^(Recommended Positioning|Sample lineup)$/ })).toBeVisible();
   await button(page, "Full build guide").click();
   const dialog = page.getByRole("dialog", { name, exact: true });
-  await expect(dialog.getByRole("region", { name: "Recommended Positioning" })).toBeVisible();
+  await expect(dialog.getByRole("region", { name: /^(Recommended Positioning|Sample lineup)$/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await button(page, "Unsave " + name).click();
@@ -58,7 +77,7 @@ test("compare two distinct comps and open one of their guides", async ({ page })
   const comparison = page.getByRole("dialog", { name: "Compare comps" });
   await expect(comparison.getByRole("columnheader")).toHaveCount(3);
   await button(comparison, "View build").first().click();
-  await expect(page.getByRole("dialog").getByRole("region", { name: "Recommended Positioning" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("region", { name: /^(Recommended Positioning|Sample lineup)$/ })).toBeVisible();
 });
 
 test("keyboard search deep-links to a ranked comp and filters can be cleared", async ({ page }) => {
@@ -81,19 +100,85 @@ test("keyboard search deep-links to a ranked comp and filters can be cleared", a
 });
 
 test("the advisor keeps a draft across reloads and resets it", async ({ page }) => {
+  await page.route(augmentUrl, (route) => route.fulfill({ json: augments }));
   await page.goto("/#/advisor");
-  await page.getByRole("button", { name: /^Choose .+ for 2-1$/ }).first().click();
+  await button(page, "Choose Test Income for 2-1").click();
   const stages = page.getByRole("heading", { name: /Your augments/ });
   await expect(stages).toContainText("1 / 3");
   await page.reload();
   await expect(stages).toContainText("1 / 3");
+  await expect(button(page, "Stage 2-1, Test Income")).toBeVisible();
   await expect(page.getByRole("button", { name: /^View build for / }).first()).toBeVisible();
   await button(page, "Reset").click();
   await expect(stages).toContainText("0 / 3");
 });
 
-test("the planner can complete a recipe, consume its parts and undo", async ({ page }) => {
+test("an empty augment catalogue still lets players find builds by carry", async ({ page }) => {
+  await page.route(augmentUrl, (route) => route.fulfill({ json: {} }));
+  await page.goto("/#/augments");
+  await expect(page.getByRole("heading", { name: "Augment catalogue unavailable" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("main").getByRole("link", { name: "Build Advisor" }).click();
+  const carry = page.getByRole("combobox", { name: "Carry", exact: true });
+  const [name] = await carry.selectOption({ index: 1 });
+  const results = page.getByRole("region", { name: "Comp suggestions" });
+  const build = results.getByRole("button", { name: /^View build for / }).first();
+  await expect(build.getByTitle(name, { exact: true })).toBeVisible();
+  await build.click();
+  const guide = page.getByRole("dialog");
+  await expect(guide.getByRole("region", { name: /^(Recommended Positioning|Sample lineup)$/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await button(page, "Reset").click();
+  await expect(carry).toHaveValue("");
+});
+
+test("a failed augment catalogue can be retried and searched by effect", async ({ page }) => {
+  await page.route(augmentUrl, (route) => route.fulfill({ json: augments }));
+  await page.route(augmentUrl, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.goto("/#/augments");
+  await expect(page.getByRole("alert")).toContainText("Some reference data");
+  await button(page, "Try again").click();
+  const library = page.getByRole("region", { name: "Augment catalogue" });
+  await expect(library.getByText("Test Shield")).toBeVisible();
+  await library.getByLabel("Search augments").fill("4 gold");
+  await expect(library.getByRole("status")).toHaveText("1 augment");
+  await expect(library.getByText("Test Income")).toBeVisible();
+  await expect(library.getByText("Test Shield")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("unrated augments keep their effect variants in the catalogue and advisor", async ({ page }) => {
+  const variants = {
+    first: { name: "Test Income", description: "Gain 4 gold." },
+    second: { name: "Test Income", description: "Gain 6 gold." },
+    distinct: { name: "TEST Income", description: "Gain 12 gold." },
+  };
+  await page.route(augmentUrl, (route) => route.fulfill({ json: variants }));
+  const rarity = page.getByRole("group", { name: "Filter by rarity" });
+  await page.goto("/#/augments");
+  await page.getByText("Test Income", { exact: true }).click();
+  await expect(page.getByText("TEST Income", { exact: true })).toBeVisible();
+  await expect(rarity).toHaveCount(0);
+  const detail = page.locator("details[open] .aug-detail");
+  await expect(detail).toContainText("Gain 4 gold.");
+  await expect(detail).toContainText("Gain 6 gold.");
+  await expect(detail).not.toContainText("Gain 12 gold.");
+
+  await page.goto("/#/advisor");
+  await button(page, "Effect of Test Income").click();
+  await expect(button(page, "Choose TEST Income for 2-1")).toBeVisible();
+  await expect(rarity).toHaveCount(0);
+  const effect = page.locator(".advisor-effect");
+  await expect(effect).toContainText("2 effect variants");
+  await expect(effect).toContainText("Gain 4 gold.");
+  await expect(effect).toContainText("Gain 6 gold.");
+});
+
+test("the planner can retry missing recipes, consume their parts and undo", async ({ page }) => {
+  await page.route("**/data/item-meta.json*", (route) => route.fulfill({ json: {} }), { times: 1 });
   await page.goto("/#/planner");
+  await expect(page.getByRole("status")).toContainText("Recipes are unavailable");
+  await button(page, "Retry").click();
   await page.locator(".ip-row").first().click();
   await button(page, "Add both components").click();
   const inventory = page.getByRole("heading", { name: /Your components/ });
@@ -127,7 +212,7 @@ test("the local journal recalculates results and confirms deletion", async ({ pa
 test("all nine pages fit a narrow phone without horizontal page scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const pages = {
-    comps: ".comp-entry", advisor: ".advisor-stage", planner: ".ip-row",
+    comps: ".comp-entry", advisor: ".advisor-stage, .advisor-preferences", planner: ".ip-row",
     champions: ".roster-toolbar", items: 'input[placeholder="Search items"]',
     traits: 'input[placeholder="Search traits"]', augments: ".aug-library",
     trends: ".trends, .feed-message", review: ".journal-form",
@@ -143,6 +228,17 @@ test("all nine pages fit a narrow phone without horizontal page scrolling", asyn
   }
 });
 
+test("a build without a team code has no copy action in rankings, details or guide", async ({ page }) => {
+  await openCompWithCode(page);
+  const openGuide = button(page, "Full build guide");
+  await expect(openGuide).toBeVisible();
+  await expect(button(page, "Copy team code")).toHaveCount(0);
+  await openGuide.click();
+  const guide = page.getByRole("dialog");
+  await expect(guide.getByRole("region", { name: /^(Recommended Positioning|Sample lineup)$/ })).toBeVisible();
+  await expect(button(guide, "Copy team code")).toHaveCount(0);
+});
+
 test("the team code stays accessible when clipboard permission is denied", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
@@ -150,15 +246,15 @@ test("the team code stays accessible when clipboard permission is denied", async
       value: { writeText: async () => { throw new Error("Permission denied"); } },
     });
   });
-  await page.goto("/");
-  await page.locator(".comp-title button").first().click();
+  const teamCode = "test-only-team-code";
+  await openCompWithCode(page, teamCode);
   const detail = page.locator(".comp-detail");
   await button(detail, "Full build guide").click();
   const guide = page.getByRole("dialog");
   await button(guide, "Copy team code").click();
   const manual = page.getByRole("dialog", { name: "Copy team code", exact: true });
   const code = manual.getByLabel("Team code", { exact: true });
-  await expect(code).toHaveValue(/\S{5,}/);
+  await expect(code).toHaveValue(teamCode);
   await page.keyboard.press("Escape");
   await expect(manual).toHaveCount(0);
   await expect(guide).toBeVisible();

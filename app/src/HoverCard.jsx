@@ -62,7 +62,8 @@ export function HoverCard({ children, card, width = 260, className = "", as: Tag
 
   return (
     <Tag ref={anchorRef} className={className}
-         onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+         onPointerEnter={(e) => { if (e.pointerType !== "touch") setHover(true); }}
+         onPointerLeave={() => setHover(false)}>
       {children}
       {hover && card && createPortal(
         <span

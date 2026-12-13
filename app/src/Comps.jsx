@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Check, ChevronDown, Columns2, Crown,
-  Layers, Search, SlidersHorizontal, X, Repeat2, ChevronsUp,
+  Layers, Search, SlidersHorizontal, X, Repeat2, ChevronsUp, LayoutGrid, List, ArrowUpToLine, ArrowUpRight,
 } from "lucide-react";
 import { usePageQuery } from "./Navigation.jsx";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
@@ -15,6 +15,10 @@ import { TeamCodeButton } from "./TeamCodeButton.jsx";
 import "./comps.css";
 
 const BATCH = 20;
+const VIEWS = [
+  { id: "rows", label: "List view", Icon: List },
+  { id: "cards", label: "Card view with champion names", Icon: LayoutGrid },
+];
 const DEFAULT_SORT = { key: "avg_placement", asc: true };
 const TIERS = ["S", "A", "B", "C", "D"];
 
@@ -53,8 +57,9 @@ function Portrait({ unit, meta, items }) {
       ))}
     </>}>
       <span className="comp-frame" style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
-        <ChampionIcon src={icon} name={name} size={40} />
+        <ChampionIcon src={meta?.icon || icon} name={name} size={40} />
       </span>
+      <span className="unit-name">{name}</span>
       {carry && <Crown className="carry" size={15} aria-label="Carry" />}
       {!!unit.items?.length && <span className="comp-gear">
         {unit.items.slice(0, 3).map((id, i) => (
@@ -106,6 +111,7 @@ function Options({ label, value, onChange, children }) {
 
 export default function Comps(props) {
   const { stats, championMeta, itemMeta, onOpenComp, sliceId } = props;
+  const firstTab = useRef(null);
   const [tier, setTier] = useState("");
   const [style, setStyle] = useState("");
   const [minimum, setMinimum] = useState(0);
@@ -117,6 +123,16 @@ export default function Comps(props) {
   const [comparing, setComparing] = useState(false);
   const [limit, setLimit] = useState(BATCH);
   const [more, setMore] = useState(false);
+  const [view, setView] = useState(() => {
+    try { return localStorage.getItem("hexcall:comp-layout") === "cards" ? "cards" : "rows"; }
+    catch { return "rows"; }
+  });
+  const cards = view === "cards";
+  function switchLayout(id) {
+    setView(id);
+    setExpanded(null);
+    try { localStorage.setItem("hexcall:comp-layout", id); } catch { /* Keep the view in memory. */ }
+  }
   function reset() {
     setTier(""); setStyle(""); setMinimum(0); setSort(DEFAULT_SORT);
     setExpanded(null); setLimit(BATCH);
@@ -139,6 +155,17 @@ export default function Comps(props) {
   const filtered = selectComps(rows, { query, tier, style, minimum, sort, saved: onlySaved && saved });
   const styles = [...new Set(rows.map((r) => r.style).filter(Boolean))].sort();
   const active = Boolean(query || tier || style || minimum);
+  const hasCodes = rows.some((r) => r.team_code);
+  const toolCount = Number(!!style) + Number(minimum > 0);
+  const sortMenu = <div className="mobile-sort">
+    <Options label="Sort comps" value={sort.key} onChange={(v) => sortBy(metrics.find((m) => m.key === v))}>
+      {metrics.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+    </Options>
+    <button className="hc-control" aria-label="Reverse sort" title={sort.asc ? "Ascending" : "Descending"}
+            onClick={() => setSort({ ...sort, asc: !sort.asc })}>
+      {sort.asc ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
+    </button>
+  </div>;
   const chosen = rows.filter((c) => selected?.includes(c.sig));
   const shown = Math.min(limit, filtered.length);
   function sortBy(metric) {
@@ -158,14 +185,22 @@ export default function Comps(props) {
     }
   }
   return (
-    <section className="comp-browser" aria-label="Team comp rankings">
+    <section className="comp-browser" aria-label="Team comp rankings" data-layout={view} data-codes={hasCodes}
+             data-comparing={!!selected}>
       <div className="comp-tabs">
-        <button aria-pressed={!onlySaved} onClick={() => switchView(false)}>
+        <button ref={firstTab} aria-pressed={!onlySaved} onClick={() => switchView(false)}>
           <Layers size={17} />All comps <span>{rows.length}</span>
         </button>
         <button aria-pressed={onlySaved} onClick={() => switchView(true)}>
           <Bookmark size={16} />Saved <span>{savedCount}</span>
         </button>
+        <div className="view-controls" role="group" aria-label="Ranking layout">
+          {VIEWS.map(({ id, label, Icon }) => (
+            <button key={id} aria-label={label} title={label} aria-pressed={view === id} onClick={() => switchLayout(id)}>
+              <Icon size={16} />
+            </button>
+          ))}
+        </div>
         <button className="hc-control compare-start" aria-pressed={!!selected}
                 onClick={() => { setSelected(selected ? null : []); setExpanded(null); }}>
           {selected ? <X size={16} /> : <Columns2 size={16} />}{selected ? "Cancel" : "Compare"}
@@ -175,12 +210,12 @@ export default function Comps(props) {
       <div className="comp-tools">
         <div className="comp-search hc-control">
           <Search size={17} />
-          <input aria-label="Search comps, champions or traits" placeholder="Search comp, champion or trait"
+          <input aria-label="Search comps, champions or traits" placeholder="Comp, champion or trait"
                  value={query} onChange={(e) => { edit(e.target.value); setLimit(BATCH); }} />
           {query && <button aria-label="Clear search" onClick={() => edit("")}><X size={16} /></button>}
         </div>
-        <button className="hc-control filter-more" aria-expanded={more} onClick={() => setMore(!more)}>
-          <SlidersHorizontal size={15} /> Filters{(style || minimum > 0) && " •"}
+        <button className="hc-control filter-more" aria-label="Filters and sorting" aria-expanded={more} onClick={() => setMore(!more)}>
+          <SlidersHorizontal size={15} /> <span>Filters</span>{toolCount > 0 && <b>{toolCount}</b>}
         </button>
         <div className="tier-group" role="group" aria-label="Filter by tier">
           {["", ...TIERS].map((t) => <button key={t} aria-pressed={tier === t} aria-label={t ? `Tier ${t}` : "All tiers"}
@@ -197,14 +232,7 @@ export default function Comps(props) {
             <option value="0">All samples</option>
             {[250, 500, 1000, 2000].map((n) => <option key={n} value={n}>{n.toLocaleString()}+ boards</option>)}
           </Options>
-          <div className="mobile-sort">
-            <Options label="Sort comps" value={sort.key} onChange={(v) => sortBy(metrics.find((m) => m.key === v))}>
-              {metrics.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
-            </Options>
-            <button className="hc-control" aria-label="Reverse sort" onClick={() => setSort({ ...sort, asc: !sort.asc })}>
-              {sort.asc ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
-            </button>
-          </div>
+          {sortMenu}
         </div>
       </div>
       {active && <div className="comp-results">
@@ -220,7 +248,7 @@ export default function Comps(props) {
       {filtered.length > 0 ? <>
         <div className="comp-columns comp-grid">
           <span>Tier</span><span>Composition</span><span>Champions</span>
-          {metrics.map((m) => <button key={m.key} data-sorted={sort.key === m.key}
+          {metrics.map((m) => <button key={m.key} className={m.key} data-sorted={sort.key === m.key}
             aria-label={`Sort by ${m.label}${sort.key === m.key ? sort.asc ? ", ascending" : ", descending" : ""}`}
             onClick={() => sortBy(m)}>
             {m.label}{sort.key === m.key ? sort.asc ? <ArrowUp size={13} /> : <ArrowDown size={13} /> : <ArrowUpDown size={11} />}
@@ -231,15 +259,19 @@ export default function Comps(props) {
             const open = expanded === c.sig && !selected;
             const marked = selected?.includes(c.sig);
             const blocked = !!selected && chosen.length === 2 && !marked;
-            const activate = () => selected ? select(c.sig) : setExpanded(open ? null : c.sig);
+            const activate = () => {
+              if (selected) select(c.sig);
+              else if (cards) onOpenComp(c);
+              else setExpanded(open ? null : c.sig);
+            };
             return (
-              <article key={c.sig} data-open={open} data-selected={marked} className="comp-entry">
+              <article key={c.sig} data-open={open} data-selected={marked} className="comp-entry" style={{ "--tier": TIER_COLORS[c.tier] }}>
                 <div className="comp-grid comp-summary" onClick={(e) => {
                   if (!e.target.closest("button, dialog") && !blocked) activate();
                 }}>
-                  <span className="comp-tier" style={{ "--tier": TIER_COLORS[c.tier] }}>{c.tier}</span>
+                  <span className="comp-tier">{c.tier}</span>
                   <div className="comp-title">
-                    <button onClick={activate} disabled={blocked} aria-expanded={selected ? undefined : open}
+                    <button onClick={activate} disabled={blocked} aria-expanded={selected || cards ? undefined : open} aria-haspopup={cards && !selected ? "dialog" : undefined}
                             aria-pressed={marked}>{c.name}</button>
                     <span className="comp-subtitle" data-style={c.style}>
                       {c.style && (c.style === "Reroll" ? <Repeat2 size={13} /> : <ChevronsUp size={13} />)}
@@ -252,6 +284,9 @@ export default function Comps(props) {
                   {metrics.map((m) => (
                     <span className={`comp-metric ${m.key}`} key={m.key} data-good={m.key === "avg_placement" && c.avg_placement < stats.baseline_placement}>
                       <small>{m.label}</small>{m.format(c[m.key])}
+                    {m.key === "top4_rate" && <i className="rate-track" aria-hidden="true">
+                      <i style={{ width: `${100 * c.top4_rate}%` }} />
+                    </i>}
                     </span>
                   ))}
                   <div className="comp-actions">
@@ -266,9 +301,9 @@ export default function Comps(props) {
                               aria-pressed={saved.has(c.sig)} onClick={() => toggle(c.sig)}>
                         <Bookmark size={17} fill={saved.has(c.sig) ? "currentColor" : "none"} />
                       </button>
-                      <button className="icon-btn" onClick={activate} aria-expanded={open}
+                      <button className="icon-btn" onClick={activate} aria-expanded={cards ? undefined : open} aria-haspopup={cards ? "dialog" : undefined}
                               aria-label={`${open ? "Close" : "View"} build for ${c.name}`}>
-                        <ChevronDown size={18} />
+                        {cards ? <ArrowUpRight size={18} /> : <ChevronDown size={18} />}
                       </button>
                     </>}
                   </div>
@@ -281,6 +316,10 @@ export default function Comps(props) {
         <div className="comp-end">
           <span>Showing {shown} of {filtered.length} comps</span>
           {shown < filtered.length && <button className="hc-control" onClick={() => setLimit(limit + BATCH)}>Show more <ChevronDown size={15} /></button>}
+          <button className="back-to-start" onClick={() => {
+            firstTab.current.focus({ preventScroll: true });
+            firstTab.current.scrollIntoView({ block: "start" });
+          }}><ArrowUpToLine size={15} />Back to filters</button>
         </div>
       </> : <div className="comp-empty">
         {onlySaved && !savedCount ? <>

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Crown, FlipHorizontal2 } from "lucide-react";
 import { ChampionIcon } from "./icons.jsx";
+import { COST_COLORS } from "./table.jsx";
 
 // Stagger tanks across the middle, leave room behind them for short-range
 // carries, and separate long-range units along the back edge.
@@ -50,11 +51,46 @@ function suggestFormation(view, catalogue) {
   return { slots, missing };
 }
 
+// Match history gives us a real final lineup, even on sets where we lack
+// the attack ranges needed for a suggested formation. Don't invent hexes.
+function SampleLineup({ view, championMeta }) {
+  const carry = view.carries?.[0]?.id;
+  const ordered = [...view.lineup.units].sort((a, b) =>
+    Number(b === carry) - Number(a === carry) || (championMeta[b]?.cost || 0) - (championMeta[a]?.cost || 0));
+  return (
+    <section className="position-guide sampled-lineup" aria-label="Sample lineup">
+      <div className="position-header">
+        <h4 className="section-title">Level {view.lineup.level} lineup</h4>
+        {carry && ordered.includes(carry) && <span><Crown size={14} /> Carry</span>}
+      </div>
+      <ul>
+        {ordered.map((id, index) => {
+          const meta = championMeta[id];
+          const unit = view.units?.find((u) => u.id === id);
+          const name = meta?.name || unit?.name || id;
+          return <li key={index} style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
+            <div className="sample-portrait">
+              <ChampionIcon src={meta?.icon || unit?.icon} name={name} size={48} />
+              {id === carry && <Crown size={16} aria-label="Carry" />}
+            </div>
+            <span title={name}>{name}</span>
+            {meta?.cost > 0 && <small>{meta.cost} gold</small>}
+          </li>;
+        })}
+      </ul>
+      <p className="position-intro">This lineup appeared in ranked play. Attack ranges are unavailable, so the order doesn’t indicate positioning.</p>
+    </section>
+  );
+}
+
 export default function Positioning({ view, championMeta = {} }) {
   const [mirrored, setMirrored] = useState(false);
   const [selected, setSelected] = useState(null);
   const { slots, missing } = suggestFormation(view, championMeta);
   const active = slots.find((u) => u && u.index === selected) || slots.find((u) => u?.carry) || slots.find(Boolean);
+  if (!active && view?.lineup?.units?.length) {
+    return <SampleLineup view={view} championMeta={championMeta} />;
+  }
   const cell = active ? slots.indexOf(active) : -1;
   const columnAt = (col) => mirrored ? 6 - col : col;
   return (

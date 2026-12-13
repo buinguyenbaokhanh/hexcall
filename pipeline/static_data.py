@@ -10,10 +10,9 @@ Note from Riot's docs: Data Dragon updates are a manual process on their side,
 so it is "not always updated immediately after a patch." Cache what you get and
 fall back to prettifying the raw ID when a brand-new augment is missing.
 
-Community Dragon (raw.communitydragon.org) is the unofficial mirror that
-updates faster and includes trait breakpoint values and augment description
-text, which Data Dragon omits. Worth adding as a secondary source once you
-need tooltip text -- just don't make it your only source.
+Community Dragon supplies richer legacy set data. Since Set 19, Riot's
+Unreal exports include the live roster, champion costs, square portraits
+and augment descriptions even when the legacy mirror lacks that set.
 """
 
 from __future__ import annotations
@@ -129,11 +128,10 @@ def team_planner_codes(set_number: int | str | None = None) -> dict[str, int]:
     raw = _cached_json(TEAMPLANNER_CACHE, CDRAGON_TEAMPLANNER_URL)
 
     key = f"TFTSet{set_number}" if set_number is not None else None
-    if key not in raw:
-        # Fall back to the highest set present, matching live_set's behaviour.
+    if key is None:
         keys = [k for k in raw if k.startswith("TFTSet") and k[6:].isdigit()]
         key = max(keys, key=lambda k: int(k[6:])) if keys else None
-    if not key:
+    if not key or key not in raw:
         return {}
     return {c["character_id"]: c["team_planner_code"] for c in raw[key]
             if c.get("character_id") and c.get("team_planner_code")}
@@ -492,7 +490,12 @@ class NameResolver:
             return None
         folder = {"augments": "tft-augment", "champions": "tft-champion",
                   "items": "tft-item", "traits": "tft-trait"}[table]
-        return f"{DDRAGON}/cdn/{self.static['version']}/img/{folder}/{entry['image']['full']}"
+        image = entry.get("image") or {}
+        filename = image.get("icon") if table == "champions" else None
+        filename = filename or image.get("full")
+        if not filename:
+            return None
+        return f"{DDRAGON}/cdn/{self.static['version']}/img/{folder}/{filename}"
 
     def champion_portrait(self, raw_id: str) -> str | None:
         """Real champion square icon, falling back to the base LoL roster.
@@ -589,6 +592,30 @@ def _role_group(raw_role: str | None) -> str | None:
     return None
 
 
+def _unreal_catalogue(resolver: NameResolver, set_number: int | str | None) -> dict:
+    """Use Riot's single-set exports only when the entire roster identifies the set.
+
+    load_all() reads one release for every table. Its CDN version can be a
+    League patch (16.24.1 for Set 19), so check the actual champion IDs.
+    Augments, unlike champions, can retain IDs from earlier sets.
+    """
+    tables = resolver.static
+    champions = tables.get("champions", {})
+    if not champions or not str(set_number).isdigit() or int(set_number) < 19:
+        return {}
+    # DA_19_Ahri, DA_Akali_TrueDamage19 and DA_Seraphine19_Indie.
+    marker = re.compile(rf"^DA_(?:{set_number}_|[a-zA-Z_]+{set_number}(?:_|$))")
+    if not all(marker.match(key) for key in champions):
+        return {}
+    augments = {k: v for k, v in tables.get("augments", {}).items()
+                if k.startswith("DA_") and v.get("name") and v.get("description")}
+    return {
+        "champions": champions,
+        "traits": {k: v for k, v in tables.get("traits", {}).items() if marker.match(k)},
+        "augments": augments if any(marker.match(k) for k in augments) else {},
+    }
+
+
 def build_trait_meta(resolver: NameResolver, set_number: int | str | None = None) -> dict[str, dict]:
     """Trait icons and breakpoints for the live set.
 
@@ -608,9 +635,12 @@ def build_trait_meta(resolver: NameResolver, set_number: int | str | None = None
     except Exception:
         raw = {}
 
-    cd_traits = {t["apiName"]: t for t in live_set(raw, set_number).get("traits", [])
+    live = live_set(raw, set_number)
+    cd_traits = {t["apiName"]: t for t in live.get("traits", [])
                  if t.get("apiName")}
     dd_traits = resolver.static.get("traits", {})
+    if not live:
+        cd_traits = _unreal_catalogue(resolver, set_number).get("traits", {})
 
     out: dict[str, dict] = {}
     for api_name, cd in cd_traits.items():
@@ -650,14 +680,20 @@ def build_augment_meta(resolver: NameResolver, set_number: int | str | None = No
     except Exception:
         raw = {}
 
-    pool = live_set(raw, set_number).get("augments") or []
-    by_api = {i["apiName"]: i for i in raw.get("items", [])
-              if i.get("isAugment") and i.get("apiName")}
-
     live = live_set(raw, set_number)
-    champ_names = {c["name"]: c["apiName"] for c in live.get("champions", [])
-                   if c.get("name") and c.get("traits")}
-    trait_names = {t["name"]: t["apiName"] for t in live.get("traits", []) if t.get("name")}
+    if live:
+        pool = live.get("augments") or []
+        by_api = {i["apiName"]: i for i in raw.get("items", [])
+                  if i.get("isAugment") and i.get("apiName")}
+        champ_names = {c["name"]: c["apiName"] for c in live.get("champions", [])
+                       if c.get("name") and c.get("traits")}
+        trait_names = {t["name"]: t["apiName"] for t in live.get("traits", []) if t.get("name")}
+    else:
+        tables = _unreal_catalogue(resolver, set_number)
+        pool = tables.get("augments", {})
+        by_api = {}
+        champ_names = {c["name"]: k for k, c in tables.get("champions", {}).items() if c.get("name")}
+        trait_names = {t["name"]: k for k, t in tables.get("traits", {}).items() if t.get("name")}
 
     out = {}
     for aug_id in pool:
@@ -674,6 +710,10 @@ def build_augment_meta(resolver: NameResolver, set_number: int | str | None = No
             entry["traits"] = cd.get("associatedTraits") or []
             if not entry["icon"]:
                 entry["icon"] = cdragon_asset(cd.get("icon"))
+        elif not live:
+            # These files lack rarity. Numerals in names indicate variants
+            # and cannot reliably distinguish Silver, Gold and Prismatic.
+            entry["description"] = render_description(pool[aug_id]["description"], {})
 
         # What this augment is actually tied to. Riot publishes
         # associatedTraits for only 6 of the 274 augments in the pool, so the
@@ -683,6 +723,10 @@ def build_augment_meta(resolver: NameResolver, set_number: int | str | None = No
         # guesswork a keyword heuristic would involve. Augments with no such
         # reference get nothing rather than an invented pairing.
         text = f"{entry.get('name') or ''} {entry.get('description') or ''}"
+        if not live:
+            # e.g. Bodyguard Training is generic and Kennen's ability adds
+            # True Damage. Neither implies a bonus to the namesake trait.
+            text = entry["description"].replace("adds True Damage to", "")
         entry["refs"] = {
             "champions": sorted({cid for name, cid in champ_names.items()
                                  if re.search(rf"\b{re.escape(name)}\b", text)}),
@@ -753,8 +797,17 @@ def build_champion_meta(resolver: NameResolver, set_number: int | str | None = N
     except Exception:
         raw = {}
 
+    live = live_set(raw, set_number)
+    if not live:
+        champions = _unreal_catalogue(resolver, set_number).get("champions", {})
+        return {
+            cid: {"name": c["name"], "icon": resolver.champion_portrait(cid),
+                  "cost": c.get("cost"), "traits": [], "stats": {}}
+            for cid, c in champions.items() if c.get("name")
+        }
+
     out = {}
-    for c in live_set(raw, set_number).get("champions", []):
+    for c in live.get("champions", []):
         champ_id = c.get("apiName")
         if not champ_id or not c.get("traits"):
             continue

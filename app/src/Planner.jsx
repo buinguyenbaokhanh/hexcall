@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight, ChevronDown, ChevronRight, Loader2, Minus, Plus,
   Search, Undo2, X,
@@ -177,9 +177,13 @@ function PlannerBoard({ components, recipes, stats, onOpenComp, storageKey }) {
       else sessionStorage.removeItem(storageKey);
     } catch { /* Private browsing can disable tab storage. */ }
   }, [storageKey, have]);
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 780));
-    observer.observe(planner.current);
+  useLayoutEffect(() => {
+    // Measure before first paint so the desktop detail pane never overflows a phone.
+    const element = planner.current;
+    const resize = (width) => setCompact(width < 780);
+    resize(element.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => resize(entry.contentRect.width));
+    observer.observe(element);
     return () => observer.disconnect();
   }, []);
   // A recipe action can collapse a long mobile list. Keep the result or

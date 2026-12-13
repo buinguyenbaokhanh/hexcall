@@ -1,0 +1,147 @@
+.database-page {
+  container: database / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.database-page .roster-toolbar {
+  padding: 0;
+  gap: 10px 14px;
+  background: none;
+  border: 0;
+  margin-bottom: 10px;
+}
+.database-page .roster-search,
+.database-page .roster-role {
+  height: 40px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.database-page .roster-search { min-width: 0; flex: 1 1 195px; }
+.database-page .roster-search svg { flex: none; }
+.database-page .roster-search input { width: 100%; flex: 1; outline: none; }
+.database-page .roster-search:focus-within { border-color: var(--signal); color: var(--signal); }
+.database-page .roster-role { font-size: 13px; }
+.database-page .roster-toolbar button { min-height: 34px; font-weight: 550; font-size: 12px; }
+.database-page .filter-chips button { border-radius: 8px; background: var(--surface) !important; }
+.database-page .roster-toolbar button:hover { background: var(--raised) !important; }
+.database-page .roster-toolbar button[aria-pressed=true] {
+  color: var(--signal) !important;
+  border-color: color-mix(in srgb, var(--signal) 40%, transparent) !important;
+  background: color-mix(in srgb, var(--signal) 11%, var(--surface)) !important;
+}
+.database-page .reset-filters, .database-page .more-columns { color: var(--signal); }
+.db-summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  color: var(--muted); font-size: 12px; margin-bottom: 10px;
+}
+.db-hint { margin-left: 16px; }
+.db-empty { padding: 32px; text-align: center; font-size: 14px; color: var(--dim); }
+.database-page .stat-grid-wrap table { min-width: 0; table-layout: fixed; font-size: 14px; }
+.database-page .stat-grid-wrap th { font-size: 12px; font-weight: 600; padding-block: 4px; }
+.database-page th button { white-space: nowrap; min-height: 34px; }
+.database-page th button:hover:not(:disabled),
+.database-page .stat-grid-wrap th[aria-sort] button,
+.database-page th[aria-sort] svg { color: var(--signal) !important; }
+.database-page tbody:last-child tr:last-child { border-bottom: 0; }
+.database-page .stat-grid-wrap td { padding-block: 10px; }
+.database-page .stat-grid-wrap .db-detail td { padding: 8px 18px 18px; }
+.database-page [data-column=tier] > span { margin: auto; }
+.database-page .row-toggle[aria-expanded=true], .database-page .row-toggle:hover { color: var(--signal); }
+.database-page .row-hover:has(.row-toggle[aria-expanded=true]) { box-shadow: inset 3px 0 var(--signal); }
+.db-identity, .db-name-line { display: flex; align-items: center; min-width: 0; gap: 11px; overflow-wrap: anywhere; }
+.db-identity > :first-child { flex: none; }
+.db-identity > :is(.rounded-full, .rounded), .db-identity > .inline-flex > .rounded,
+.database-page .unit-portrait > span { border-radius: 6px; }
+.db-name-line { flex-wrap: wrap; gap: 3px 6px; }
+.db-name { display: block; font-size: 14px; font-weight: 620; line-height: 1.35; }
+.db-identity small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.db-frequency { display: inline-grid; gap: 1px; font-weight: 540; font-size: 13px; }
+.db-frequency span { color: var(--muted); font-size: 11px; font-weight: 450; }
+.db-popular, .db-levels { display: flex; justify-content: flex-end; gap: 5px; flex-wrap: wrap; color: var(--dim); }
+.db-popular > .rounded-full { border-radius: 6px; }
+.db-levels > span { display: grid; place-items: center; font-size: 12px; font-weight: 650; min-width: 23px; height: 24px; background: var(--raised); border-radius: 5px; }
+.db-levels [data-best] { background: color-mix(in srgb, var(--signal) 14%, var(--surface)); color: var(--signal); }
+.db-trait > span { padding: 0; border: 0; }
+.db-trait .mono { display: none; }
+.db-column-label { display: none; }
+
+@container database (max-width: 1020px) {
+  .database-page .stat-grid-wrap :is(th, td) { padding-inline: 8px; font-size: 13px; }
+  .database-page .stat-grid-wrap th { font-size: 11.5px; }
+  .database-page th[data-column] { width: 76px !important; }
+  .database-page th[data-column]:first-child { width: auto !important; }
+  .database-page th[data-column=tier] { width: 54px !important; }
+  .database-page th[data-column=place] { width: 95px !important; }
+  .database-page th:is([data-column=items], [data-column=holders], [data-column=levels]) { width: 165px !important; }
+  .db-popular { gap: 3px; }
+  .db-name { font-size: 13px; }
+  .db-identity { gap: 8px; }
+  .database-page th:not([aria-sort]) svg { display: none; }
+}
+@container database (max-width: 800px) {
+  .database-page .more-columns { display: block; padding: 5px 0; margin: 0; font-size: 12px; font-weight: 600; }
+  .db-summary { margin-block: -3px 6px; }
+  .db-hint { display: none; }
+  .database-page .stat-grid-wrap :is(table, thead, tbody) { display: block; }
+  .database-page .stat-grid-wrap tr { display: flex; flex-wrap: wrap; align-items: center; }
+  .database-page .stat-grid-wrap thead tr { background: var(--raised); }
+  .database-page .stat-grid-wrap [data-column] {
+    min-width: 0; padding-inline: 5px; flex: 0 0 76px;
+  }
+  .database-page .stat-grid-wrap [data-column]:first-child { flex: 1 1 0; }
+  .database-page .stat-grid-wrap [data-column=tier] { flex-basis: 48px; }
+  .database-page .stat-grid-wrap [data-column=place] { flex-basis: 92px; }
+  .database-page .stat-grid-wrap [data-column=top4_rate] { padding-right: 12px; }
+  /* Additional numbers stay beneath the same entry at every phone width. */
+  .database-page .stat-grid-wrap [data-column][data-secondary] { order: 2; flex: 1 0 0; text-align: center; padding-block: 4px 10px; }
+  .database-page .stat-grid-wrap [data-column][data-secondary]:is([data-column=items], [data-column=holders], [data-column=levels]) {
+    flex-grow: 2;
+  }
+  .database-page .stat-grid-wrap tr:not(.db-detail)::before { content: ""; flex-basis: 100%; order: 1; }
+  .database-page .compact-stats [data-column][data-secondary] { display: none; }
+  .database-page .stat-grid-wrap .db-detail td { display: block; width: 100%; max-width: none; padding: 6px 10px 14px; }
+  .database-page th:first-child button { margin-left: 7px; }
+  .database-page .db-frequency { display: block; }
+  .database-page .db-frequency span { display: block; }
+  .db-column-label { display: block; font-size: 10.5px; color: var(--muted); margin-bottom: 3px; }
+  .db-popular, .db-levels { justify-content: center; }
+  .db-popular > .rounded-full, .db-popular > .inline-flex > * { width: 22px !important; height: 22px !important; }
+}
+@container database (max-width: 510px) {
+  .database-page .roster-toolbar { gap: 8px; }
+  .database-page .roster-search { flex-basis: 130px; }
+  .database-page .roster-search, .database-page .roster-role { padding-inline: 9px; }
+  .database-page .roster-toolbar .filter-chips { gap: 5px; }
+  .database-page .roster-toolbar .filter-chips > span { display: none; }
+  .database-page .roster-toolbar .filter-chips button { min-height: 31px; padding-inline: 8px; font-size: 11.5px; gap: 4px; }
+  .database-page .stat-grid-wrap [data-column] { padding-inline: 3px; }
+  .database-page .stat-grid-wrap th[data-column] { font-size: 11px; }
+  .database-page .stat-grid-wrap [data-column=tier] { flex-basis: 36px; }
+  .database-page .stat-grid-wrap [data-column=place] { flex-basis: 74px; }
+  .database-page .stat-grid-wrap [data-column=top4_rate] { flex-basis: 58px; padding-right: 9px; }
+  .database-page .stat-grid-wrap [data-column=tier] > span { width: 22px; height: 24px; font-size: 12px; }
+  .database-page .stat-grid-wrap [data-column] button { gap: 1px; }
+  .database-page .stat-grid-wrap th[aria-sort] svg { width: 10px; }
+  .database-page .row-heading { gap: 3px; }
+  .db-identity { gap: 6px; }
+  .db-identity > :is(.rounded-full,.rounded), .db-identity > .inline-flex > .rounded,
+  .database-page .unit-portrait > * { width: 30px !important; height: 30px !important; }
+  .database-page .roster-toolbar .filter-chips:has(> span) button { padding-inline: 6px; }
+  .db-holder { gap: 6px; padding-inline: 6px; }
+  .db-holder > .mono > span { display: block; }
+}
+@container database (min-width: 535px) and (max-width: 800px) {
+  .database-page .stat-grid-wrap [data-column][data-secondary]:is([data-column=win_rate], [data-column=freq]) {
+    display: block; order: 0; flex: 0 0 82px; text-align: right; padding: 6px 11px 6px 3px;
+  }
+  .database-page .more-columns[data-phone-only],
+  .database-page .stat-grid-wrap :is([data-column=win_rate], [data-column=freq]) .db-column-label { display: none; }
+}
+@container database (max-width: 325px) {
+  .database-page .roster-toolbar .filter-chips button .mono { display: none; }
+  .database-page .roster-toolbar .filter-chips:has(> span) button { padding-inline: 5px; }
+  .database-page .roster-toolbar .filter-chips:has(> span) { gap: 4px; }
+  .db-popular > .rounded-full, .db-popular > .inline-flex > * { width: 19px !important; height: 19px !important; }
+  .db-name { font-size: 12px; }
+}

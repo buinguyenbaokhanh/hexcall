@@ -70,7 +70,7 @@ export function TraitBadge({ name, units, meta, size = 26, showName = true, pct,
           }}>
       <HexIcon icon={meta?.icon} color={color} size={size} name={label} />
       {units != null && (
-        <span className="mono text-[12px] font-bold" style={{ color }}>{units}</span>
+        <span className="mono text-[12px] font-bold" style={{ color: style ? color : "var(--dim)" }}>{units}</span>
       )}
       {showName && (
         <span className="text-[12px] truncate" style={{ color: "var(--text)" }}>{label}</span>

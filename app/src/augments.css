@@ -40,7 +40,24 @@
 .aug-links a:hover { color: var(--accent); border-color: var(--accent); }
 .aug-help { margin-top: 16px; font-size: 12px; color: var(--dim); align-items: flex-start; }
 .aug-help svg { margin-top: 2px; flex: none; }
+.aug-availability { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; }
+.aug-status, .aug-availability nav a { display: flex; align-items: center; gap: 12px; }
+.aug-status { padding: 22px 20px; }
+.aug-availability svg { flex-shrink: 0; }
+.aug-status > svg, .aug-availability a > svg:first-child { color: var(--signal); }
+.aug-status h2 { font: 700 17px/1.4 var(--display-font); letter-spacing: -.025em; }
+.aug-status p { color: var(--dim); margin-top: 4px; }
+.aug-status button { margin-left: auto; }
+.aug-availability nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 9px; gap: 6px; border-top: 1px solid var(--line); }
+.aug-availability nav a { border-radius: 8px; padding: 12px; }
+.aug-availability nav a:hover, .aug-availability nav a:focus-visible { color: var(--signal); background: var(--raised); }
+.aug-availability strong { font-weight: 600; font-size: 14px; }
+.aug-availability small { display: block; color: var(--muted); margin-top: 2px; font-size: 12px; }
+.aug-availability a > svg:last-child { margin-left: auto; }
 @container (max-width: 720px) {
+  .aug-availability nav { grid-template-columns: 1fr; gap: 0; }
+  .aug-status { align-items: start; padding: 18px; display: grid; grid-template-columns: auto minmax(0,1fr); }
+  .aug-status button { grid-column: 2; margin: 0; justify-self: start; }
   .aug-filters button { font-size: 12px; padding-inline: 8px; }
   .aug-tools { flex-wrap: wrap; gap: 8px; }
   .aug-tools .comp-search { flex: 1 0 100%; }
