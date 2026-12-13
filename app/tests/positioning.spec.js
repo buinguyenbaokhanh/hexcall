@@ -22,6 +22,15 @@ async function openGuide(page, ranges = true) {
   return region;
 }
 
+test("a portrait loading under a stationary cursor leaves Escape for the build guide", async ({ page }) => {
+  const guide = await openGuide(page);
+  const hex = guide.locator("button.position-hex").first();
+  // A layout change generates pointerover without a corresponding pointermove.
+  await hex.dispatchEvent("pointerover", { pointerType: "mouse" });
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".hc-dialog")).toHaveCount(0);
+});
+
 test("keyboard selection follows a champion through both board orientations", async ({ page }) => {
   const guide = await openGuide(page);
   const field = guide.locator(".position-field");
