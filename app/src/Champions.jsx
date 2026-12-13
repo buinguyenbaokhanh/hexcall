@@ -1,6 +1,6 @@
 import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo, useState } from "react";
-import { normalize } from "./compRanking.js";
+import { normalize, searchTerm } from "./compRanking.js";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { assignTiers } from "./tiers.jsx";
@@ -168,7 +168,7 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
     if (roleFilter !== "all") out = out.filter((r) => r.roleGroup === roleFilter);
     if (costFilter !== "all") out = out.filter((r) => r.cost === costFilter);
     if (query.trim()) {
-      const terms = normalize(query).split(/\s+/);
+      const terms = searchTerm(query).split(/\s+/);
       out = out.filter((r) => terms.every((term) => r.search.includes(term)));
     }
     return out;

@@ -54,7 +54,7 @@ function playstyle(view) {
   const modal = levels.reduce((a, b) => (b.pct > a.pct ? b : a));
   const reroll = (view.units || []).some((u) => Number(u.stars?.["3"]?.pct || 0) >= 0.30);
   const label = reroll ? `Reroll · Level ${modal.level}`
-    : modal.level >= 9 ? "Fast 9"
+    : modal.level >= 10 ? "Level 10 Cap"
     : modal.level === 8 ? "Level 8"
     : `Level ${modal.level}`;
   return { label, level: modal.level, pct: modal.pct };
@@ -67,7 +67,7 @@ function playstyle(view) {
 export default function CompBuild({
   apiBase, staticMode, sliceId, slug, selectedAugments, augmentNames,
   augmentIcons = {}, itemMeta = {}, traitMeta = {}, augmentMeta = {},
-  compPairs = [], baseline, championMeta, version, comp, stats, onOpenComp,
+  compPairs = [], baseline, championMeta, version, comp, stats, onOpenComp, initialPane, initialLevel, initialItem, initialPlan, onCode,
 }) {
   const [doc, setDoc] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -215,10 +215,12 @@ export default function CompBuild({
         </p>
       )}
 
-      <CompPanels key={lens} inGuide boardCode={lens === "base" ? comp.lineup_code : null}
+      <CompPanels key={lens} inGuide initialLevel={initialLevel} initialItem={initialItem} initialPlan={initialPlan} onCode={onCode}
+                  initialPane={initialPane} augmentMeta={augmentMeta} sliceId={sliceId} boardCode={lens === "base" ? comp.lineup_code : null}
                   comp={comp} stats={stats} onOpenComp={onOpenComp}
                   view={view} championMeta={championMeta} traitMeta={traitMeta} itemMeta={itemMeta} />
 
+      <details className="guide-evidence"><summary>More Ranked Details</summary>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6 mt-6">
         <div className="space-y-6">
           {/* Full synergy list */}
@@ -343,6 +345,7 @@ export default function CompBuild({
         </div>
       </div>
 
+      </details>
     </div>
   );
 }

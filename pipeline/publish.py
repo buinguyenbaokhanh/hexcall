@@ -345,25 +345,16 @@ def assign_calendar_patches(conn: sqlite3.Connection) -> None:
 
 
 def auto_comp_name(shape: dict, resolver) -> str | None:
-    """A readable comp name derived from its defining trait and carry.
-
-    "TFT17_DRX5_TFT17_ASTrait2_TFT17_HPTank2 :: TFT17_Kindred" -> "5 DRX Kindred".
-
-    Without this every comp renders as its raw signature, because COMP_NAMES in
-    providers.py ships empty and community names change every patch. The unit
-    count is kept because it distinguishes comps that share a trait and carry
-    but play completely differently ("5 DRX Kindred" vs "2 DRX Kindred").
-    Hand-written entries always win over this.
-    """
+    """Name the whole trait/carry family, across all observed trait counts."""
     if not resolver:
         return None
     traits, carry = shape.get("traits") or [], shape.get("carry")
     if not traits:
         return None
-    trait_id, units = traits[0]
+    trait_id, _ = traits[0]
     trait_name = resolver.trait(trait_id)
     carry_name = resolver.champion(carry) if carry else ""
-    return " ".join(x for x in (str(units), trait_name, carry_name) if x).strip()
+    return " ".join(x for x in (trait_name, carry_name) if x).strip()
 
 
 # A unit is treated as a reroll target when it hits 3-star on at least this
@@ -383,6 +374,43 @@ def _lineup_code(base: dict, planner_codes: dict[str, int], tft_set: int) -> str
             or len(set(ids)) != len(ids)):
         return None
     return team_planner_code(ids, planner_codes, tft_set)
+
+
+def guide_summary(base: dict, shape: dict) -> dict:
+    """Expose the sampled roster and observed item holders without loading each guide.
+
+    The summary uses only published rows. The top items and their holders are
+    thresholded, so holder shares can total less than one. Keep the original
+    copy counts and denominator, even when only a single holder is shown.
+    """
+    result = {
+        "item_uses": {
+            item["id"]: {
+                "n": item["n"], "avg": item["avg"],
+                "holders": [{k: holder[k] for k in ("id", "n", "share", "avg")}
+                            for holder in item.get("holders", [])],
+            }
+            for item in base.get("top_items", [])
+        },
+    }
+    lineup = base.get("lineup") or {}
+    if lineup.get("units") and lineup.get("level"):
+        result["lineup_ids"] = lineup["units"]
+        result["lineup_level"] = lineup["level"]
+
+    # A trait's overall presence includes several counts. Report the exact
+    # modal count only when it cleared the detail's sample floor.
+    if shape.get("traits"):
+        trait_id, count = shape["traits"][0]
+        trait = next((t for t in base.get("traits", []) if t["name"] == trait_id), None)
+        if trait:
+            level = next((r for r in trait.get("levels", []) if r["units"] == count), None)
+            if level:
+                result["main_trait"] = {
+                    "id": trait_id, "name": trait.get("display") or trait_id,
+                    "units": count, "n": level["n"], "share": level["pct"],
+                }
+    return result
 
 
 def comp_profile(base: dict) -> dict:
@@ -418,11 +446,8 @@ def comp_profile(base: dict) -> dict:
 def name_comps(shapes: dict, overrides: dict | None, resolver) -> dict:
     """{signature: display name}, hand-written entries winning over derived ones.
 
-    Two genuinely different comps often share a headline trait and carry --
-    "5 Space Groove Nami" built around Timebreaker places 4.73, the one built
-    around Sorcerer places 6.00 -- so a name from the top trait alone can
-    collide and put two very different rows under one label. Collisions get
-    their second trait appended to tell them apart.
+    Distinct IDs can share a display label. Prefer the second trait to
+    distinguish these, then a suffix when that still leaves a collision.
     """
     names = dict(overrides or {})
     derived: dict[str, str] = {}
@@ -434,12 +459,20 @@ def name_comps(shapes: dict, overrides: dict | None, resolver) -> dict:
             derived[sig] = name
 
     counts = Counter(derived.values())
-    for sig, name in derived.items():
-        if counts[name] > 1:
+    used = set(names.values())
+    for sig in sorted(derived):
+        name = derived[sig]
+        if counts[name] > 1 or name in used:
             traits = shapes[sig].get("traits") or []
             if len(traits) > 1 and resolver:
                 name = f"{name} ({resolver.trait(traits[1][0])})"
-        names[sig] = name
+        candidate = name
+        suffix = 2
+        while candidate in used:
+            candidate = f"{name} ({suffix})"
+            suffix += 1
+        names[sig] = candidate
+        used.add(candidate)
     return names
 
 
@@ -640,7 +673,7 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
         # Per-comp build detail lives in its own file and is fetched on demand,
         # so the main slice payload stays small.
         detail_filters = {k: v for k, v in filters.items()}
-        published = {sig: {"name": (comp_names or {}).get(sig, sig)} for sig in stats["comps"]}
+        published = {sig: {"name": stats["comp_names"].get(sig, sig)} for sig in stats["comps"]}
         try:
             details = build_comp_details(conn, published, resolver, playable_ids=playable_ids, **detail_filters)
         except Exception:
@@ -662,6 +695,7 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
                 if not doc:
                     continue
                 base = doc.get("base", {})
+                stats["comps"][sig].update(guide_summary(base, stats["comp_shapes"].get(sig, {})))
                 carry_id = (base.get("carries") or [{}])[0].get("id")
                 stats["comps"][sig]["board"] = [
                     {"id": u["id"], "name": u.get("name"), "icon": u.get("icon"),

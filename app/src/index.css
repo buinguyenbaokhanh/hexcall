@@ -294,3 +294,24 @@ select option { color: var(--text); background: var(--raised); }
   .wordmark { font-size: 19px; }
 }
 .sample-portrait > .champion-trigger > :first-child { width: 100% !important; height: 100% !important; border-radius: 7px; }
+
+/* Compact mode leaves the current sample and filters visible on a second monitor. */
+.header-tools .compact-toggle { display: flex; gap: 7px; width: auto; padding: 0 10px; font-size: 12px; font-weight: 580; }
+.compact-toggle[aria-pressed=true] { color: var(--accent); background: #5de4cc15; }
+.workspace-shell[data-focus=true] .page-hero { background: none; box-shadow: none; border-radius: 0; margin-bottom: 12px; }
+.workspace-shell[data-focus=true] .page-hero::before, .workspace-shell[data-focus=true] .page-hero::after,
+.workspace-shell[data-focus=true] .hero-set, .workspace-shell[data-focus=true] .hero-description { display: none; }
+.workspace-shell[data-focus=true] .hero-copy { padding: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; }
+.workspace-shell[data-focus=true] .hero-copy h1 { font-size: 21px; margin: 0; }
+.workspace-shell[data-focus=true] .page-content { padding-top: 12px; }
+.workspace-shell[data-focus=true] .comp-tools { margin-block: 8px; }
+.workspace-shell[data-focus=true] .inspect-hint, .workspace-shell[data-focus=true] .rank-basis { display: none; }
+.hc-dialog.wide:has(.comp-detail) { width: min(1240px, 96vw); }
+@media (max-width: 1100px) {
+  .header-tools .compact-toggle span { display: none; }
+  .header-tools .compact-toggle { width: 32px; padding: 0; justify-content: center; }
+}
+@media (max-width: 480px) {
+  .header-tools .compact-toggle { width: 29px; }
+  .header-inner .header-tools { gap: 1px; }
+}

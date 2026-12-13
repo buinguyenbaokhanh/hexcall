@@ -321,3 +321,8 @@
   .compare-start { padding-inline: 4px; }
   .comp-entry[data-open=false] .comp-stars { padding-inline: 1px; font-size: 7px; }
 }
+
+.comp-subtitle[data-style="Level 10 Cap"] { color: #ffd481; }
+.rank-basis { color: var(--muted); font-size: 11.5px; }
+@container (max-width: 760px) { .rank-basis { display: none; } }
+.comp-browser[data-layout=cards] .comp-title button { line-height: 1.35; }

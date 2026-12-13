@@ -1,6 +1,6 @@
 import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo, useState } from "react";
-import { normalize } from "./compRanking.js";
+import { matchesSearch } from "./compRanking.js";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { assignTiers } from "./tiers.jsx";
@@ -122,8 +122,7 @@ export default function Items({ stats, itemMeta = {} }) {
   const filtered = useMemo(() => {
     let out = activeCategory === "all" ? rows : rows.filter((r) => r.category === activeCategory);
     if (query.trim()) {
-      const q = normalize(query);
-      out = out.filter((r) => normalize(r.name).includes(q));
+      out = out.filter((r) => matchesSearch(r.name, query));
     }
     return out;
   }, [rows, activeCategory, query]);

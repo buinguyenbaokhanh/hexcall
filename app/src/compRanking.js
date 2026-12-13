@@ -5,7 +5,8 @@ export function playstyle(comp) {
   const level = comp.profile?.finish_level ?? levels.reduce((a, b) =>
     !a || b.pct > a.pct ? b : a, null)?.level;
   if (comp.profile?.reroll || (level && level <= 7 && !comp.profile)) return "Reroll";
-  if (level >= 9) return "Fast 9";
+  if (level >= 10) return "Level 10 Cap";
+  if (level === 9) return "Level 9";
   return level ? `Level ${level}` : "";
 }
 
@@ -17,15 +18,51 @@ export const metrics = [
   { key: "top4_rate", label: "Top 4 Rate", format: percent },
   { key: "n", label: "Boards", format: (v) => v.toLocaleString("en-US") },
 ];
-export const normalize = (value) => value.toLowerCase().replace(/['’]/g, "").trim();
+export const normalize = (value) => String(value ?? "").toLowerCase()
+  .replace(/['’./&]/g, "").replace(/\s+/g, " ").trim();
+
+const aliases = new Map(Object.entries({
+  bb: "blue buff", ie: "infinity edge", jg: "jeweled gauntlet", gs: "giant slayer",
+  bt: "bloodthirster", hoj: "hand of justice", lw: "last whisper", eon: "edge of night",
+  rfc: "rapid firecannon", dcap: "rabadons deathcap", tf: "twisted fate", mf: "miss fortune",
+  shojin: "shojin", qss: "quicksilver", db: "deathblade",
+}));
+
+// Expand only whole tokens. A search for "ie" should not match "Annie".
+export const searchTerm = (query) => normalize(query).split(" ").map(s => aliases.get(s) || s).join(" ");
+export function matchesSearch(label, query) {
+  const text = normalize(label);
+  return searchTerm(query).split(" ").every(word => text.includes(word));
+}
+
+export function lineupUnits(comp, championMeta = {}, itemMeta = {}) {
+  const units = comp.board || [];
+  if (!comp.lineup_ids?.length) return units;
+  const observed = new Set(comp.lineup_ids);
+  const carry = units.find(u => u.carry)?.id || comp.profile?.carry;
+  const roster = units.filter(u => observed.has(u.id));
+  for (const id of observed) {
+    if (!roster.some(u => u.id === id)) roster.push({id, name: championMeta[id]?.name || id, icon: championMeta[id]?.icon});
+  }
+  return roster.map(u => {
+    const equipped = u.items?.length;
+    const choices = !equipped && u.id === carry ? Object.entries(comp.item_uses || {})
+      .map(([id, item]) => ({ id, n: item.holders.find(h => h.id === u.id)?.n }))
+      .filter(x => x.n && itemMeta[x.id]).sort((a,b) => b.n - a.n).slice(0,3).map(x => x.id) : [];
+    return { ...u, carry: u.id === carry, popularItems: choices.length > 0,
+      items: equipped ? u.items : choices };
+  }).sort((a, b) => Number(b.carry) - Number(a.carry));
+}
 
 export function selectComps(rows, { query, tier, style, minimum, sort, saved }) {
-  const words = normalize(query).split(/\s+/);
+  const term = searchTerm(query);
+  const words = term.split(/\s+/);
+  const relevance = c => !term ? 0 : normalize(c.name) === term ? 2 : normalize(c.name).includes(term) ? 1 : 0;
   return rows.filter((c) =>
     (!saved || saved.has(c.sig)) && c.n >= minimum
     && (!tier || tier === c.tier) && (!style || style === c.style)
     && words.every((word) => c.search.includes(word))
-  ).sort((a, b) => (a[sort.key] - b[sort.key]) * (sort.asc ? 1 : -1)
+  ).sort((a, b) => relevance(b) - relevance(a) || (a[sort.key] - b[sort.key]) * (sort.asc ? 1 : -1)
     || b.n - a.n || a.name.localeCompare(b.name));
 }
 

@@ -135,3 +135,68 @@ div.advisor-note svg { margin-top: 2px; }
 @media (max-height: 610px) {
   .advisor-columns > div { position: static; }
 }
+
+/* The board is optional. The summary remains visible while adjusting augments. */
+.ad-game { margin-bottom: 15px; padding: 9px 15px; position: relative; z-index: 3; }
+.ad-summary { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; min-height: 34px; text-align: left; }
+.ad-summary > svg:first-child, .ad-summary:hover strong, .ad-controls .hc-control { color: var(--accent); }
+.ad-summary > svg:last-child { margin-left: auto; color: var(--dim); }
+.ad-summary[aria-expanded=true] > svg:last-child { transform: rotate(180deg); }
+.ad-summary strong { flex-shrink: 0; font-size: 14px; }
+.ad-summary small { overflow-wrap: anywhere; }
+.ad-game .advisor-text { flex-shrink: 0; }
+.ad-fields { display: grid; gap: 14px; grid-template-columns: minmax(292px,1.4fr) repeat(3,minmax(0,1fr)); margin-top: 10px; }
+.ad-field { position: relative; min-width: 0; }
+.ad-field label, .ad-budget label { color: var(--dim); font-weight: 540; font-size: 12px; min-width: 0; display: block; }
+.ad-budget { display: grid; grid-template-columns: 1.25fr 1.1fr 1fr 1fr; gap: 7px; }
+.ad-budget label span { display: flex; align-items: center; gap: 5px; }
+.ad-budget label:nth-child(3) svg { color: var(--danger); }
+.ad-budget label:last-child svg { color: #ffce76; }
+.ad-budget select, .ad-budget input, .ad-input {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 7px; margin-top: 5px;
+  width: 100%; height: 37px; font-size: 13px; padding: 0 8px; color: var(--text); font-weight: 450;
+}
+.ad-budget select { padding-right: 1px; }
+.ad-input { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.ad-input input { min-width: 0; width: 100%; height: 100%; background: transparent; outline: none; color: var(--text); }
+.ad-input:focus-within { border-color: var(--accent); }
+.ad-suggestions { z-index: 2; position: absolute; left: 0; right: 0; margin-top: 3px; padding: 4px; max-height: 223px; background: var(--surface); border: 1px solid var(--faint); border-radius: 7px; overflow-y: auto; box-shadow: 0 8px 24px #0007; }
+.ad-suggestions button, .ad-tokens button { display: flex; align-items: center; text-align: left; gap: 6px; border-radius: 5px; overflow-wrap: anywhere; }
+.ad-suggestions button { width: 100%; padding: 6px; font-size: 12px; }
+.ad-suggestions button[aria-selected=true], .ad-suggestions button:hover, .ad-tokens button:hover { color: var(--accent); background: var(--raised); }
+.ad-suggestions svg, .ad-tokens svg { margin-left: auto; color: var(--muted); }
+.ad-tokens { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ad-tokens button { font-size: 11px; background: var(--bg); padding: 4px 6px; max-width: 100%; }
+.ad-controls { margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; }
+.ad-controls small { margin-right: auto; }
+.ad-controls .hc-control { background: var(--accent); border-color: var(--accent); color: var(--bg); font-size: 12px; min-height: 32px; font-weight: 630; }
+.ad-controls .hc-control:hover { color: var(--bg); background: var(--signal); }
+.ad-move { background: linear-gradient(100deg,#59e4d00d,transparent); margin: 12px -3px 0; border-left: 2px solid var(--accent); border-radius: 4px; padding: 8px 12px; }
+.ad-move h4, .ad-reason strong { color: var(--accent); }
+.ad-move p, .ad-reason p { color: var(--dim); margin-top: 4px; line-height: 1.5; font-size: 12.5px; }
+.ad-reason { margin-top: 8px; }
+.ad-move strong, .ad-equipped b { color: var(--text); font-weight: 580; margin-right: 3px; }
+.advisor p.ad-caution { color: var(--warn); }
+.ad-equipped { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.ad-equipped small { margin-left: auto; }
+@container (max-width: 925px) {
+  .ad-fields { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+  .ad-budget { grid-column: 1/-1; }
+}
+@container (max-width: 749px) {
+  .advisor[data-current] .advisor-picker:not(:focus-within) .advisor-list { height: 110px; }
+  .ad-input input, .ad-budget select, .ad-budget input { font-size: 16px; }
+  .ad-input input::placeholder { font-size: 12px; }
+  .ad-controls .hc-control { margin-left: auto; }
+}
+@container (max-width: 540px) {
+  .ad-game { padding: 9px 11px; }
+  .ad-summary { display: grid; gap: 3px 6px; grid-template-columns: 18px 1fr 18px; }
+  .ad-summary small { grid-column: 1/-1; font-size: 11px; }
+  .ad-summary > svg:last-child { grid-row: 1; grid-column: 3; }
+  .ad-fields { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .ad-field:last-child { grid-column: 1/-1; }
+  .ad-budget { gap: 4px; }
+  .ad-budget input, .ad-budget select { padding-left: 4px; }
+  .ad-controls small { width: 100%; }
+}

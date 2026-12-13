@@ -3,11 +3,6 @@
 .detail-tabs button { font-size: 13px; font-weight: 580; color: var(--dim); border-radius: 20px; padding: 7px 14px; }
 .detail-tabs button:hover { background: var(--raised); }
 .detail-tabs button[aria-pressed=true] { color: #062019; background: var(--accent); }
-.quick-picks, .quick-picks section, .quick-picks section > div { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 9px; }
-.quick-picks { margin: 12px 0 18px; align-items: stretch; }
-.quick-picks section { flex: 1 1 185px; min-width: 0; gap: 7px 14px; background: var(--surface); border-radius: 11px; padding: 10px; }
-.quick-picks h4 { font-weight: 620; font-size: 12.5px; color: var(--dim); }
-.quick-picks section > div { gap: 5px; }
 .cc-levels, .cc-pairs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px),1fr)); }
 .cc-card { padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .cc-levels, .cc-matchups { font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -45,7 +40,6 @@
   .cc-opponent { column-gap: 3px; }
 }
 .dialog-body .comp-detail { border: 1px solid var(--line); border-radius: 12px; }
-.dialog-body .quick-picks { margin-bottom: 0; }
 .build-overview { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin: 0 0 13px; }
 .build-overview div { padding: 9px 13px; border-radius: 9px; background: var(--bg); }
 .build-overview dt { font-size: 11.5px; font-weight: 540; color: var(--muted); }
@@ -63,5 +57,4 @@
 .cc-levels .cc-only { font-size: 14px; color: var(--dim); margin-block: 14px; }
 .cc-only strong { color: var(--accent); }
 @container detail (680px <= width < 1030px) {
-  .quick-picks section { flex-direction: column; }
 }

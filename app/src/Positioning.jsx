@@ -186,7 +186,7 @@ function PositionDetail({ unit, meta, traitMeta, row, column }) {
   );
 }
 
-export default function Positioning({ view, boardCode, championMeta = {}, traitMeta = {} }) {
+export default function Positioning({ view, boardCode, compact, suggested, championMeta = {}, traitMeta = {} }) {
   const [mirrored, setMirrored] = useState(false);
   const [showNames, setShowNames] = useState(true);
   const [selected, setSelected] = useState(null);
@@ -200,7 +200,7 @@ export default function Positioning({ view, boardCode, championMeta = {}, traitM
   return (
     <section className="position-guide" aria-label="Recommended Positioning">
       <div className="position-header">
-        <h4 className="section-title">Recommended Positioning</h4>
+        <h4 className="section-title">{compact ? "Positioning" : "Recommended Positioning"}</h4>
         {view?.lineup?.level && <span className="position-level"><Layers3 size={14} aria-hidden="true" />Level {view.lineup.level}</span>}
         {active && <button type="button" className="position-toggle" role="switch"
                            aria-checked={showNames} onClick={() => setShowNames(!showNames)}>
@@ -235,8 +235,8 @@ export default function Positioning({ view, boardCode, championMeta = {}, traitM
         <div className="position-footer">
           <p className="position-intro">
             <Info size={13} aria-hidden="true" />
-            <span>This lineup appeared together in a ranked game. Suggested positions use range and durability.
-              {slots.some((u) => u?.threeStarShare > 0.5) && " Gold stars mark champions that finished at 3★ more than half the time."}
+            <span>{suggested ? "Suggested lineup and positions." : compact ? "Ranked lineup · Suggested positions." : "This lineup appeared together in a ranked game. Suggested positions use range and durability."}
+              {!compact && slots.some((u) => u?.threeStarShare > 0.5) && " Gold stars mark champions that finished at 3★ more than half the time."}
               {missing.length > 0 && ` Missing range data for ${missing.join(", ")}.`}</span>
           </p>
           {!missing.length && <BoardCodeButton code={boardCode} />}

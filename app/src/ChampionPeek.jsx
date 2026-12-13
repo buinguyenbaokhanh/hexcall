@@ -113,7 +113,7 @@ function Equipment({ unit, id, stats, itemMeta, pinned }) {
   return (
     <section className="peek-block peek-build">
       <div className="peek-section">
-        <strong>{inComp ? "Items in This Comp" : "Ranked Build"}</strong>
+        <strong>{unit?.popularItems ? "Popular Item Options" : inComp ? "Items in This Comp" : "Ranked Build"}</strong>
         {!inComp && <span>{build.n.toLocaleString("en-US")} Uses
           {Number.isFinite(build.avg_placement) && ` · ${build.avg_placement.toFixed(2)} Avg. Place`}</span>}
       </div>
