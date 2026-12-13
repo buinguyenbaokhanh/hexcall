@@ -36,6 +36,7 @@ from pathlib import Path
 
 from ingest import crawl
 from publish import publish
+from providers import PATCH_CALENDAR
 
 log = logging.getLogger("scheduler")
 LOCK = Path("scheduler.lock")
@@ -68,12 +69,14 @@ def load_state() -> dict:
 
 
 def save_state(s: dict) -> None:
-    STATE.write_text(json.dumps(s, indent=2))
+    tmp = STATE.with_name(STATE.name + ".tmp")
+    tmp.write_text(json.dumps(s, indent=2))
+    tmp.replace(STATE)
 
 
 def cycle(platforms: list[str], tiers: list[str], players_per_tier: int,
           matches_per_player: int, lookback_days: int, db: str,
-          tft_set: int | None, comp_names: dict | None) -> int:
+          tft_set: int | None, comp_names: dict | None, *, refresh_calendar: bool = False) -> int:
     """One crawl + publish pass. Returns how many platforms failed to crawl."""
     state = load_state()
 
@@ -90,14 +93,20 @@ def cycle(platforms: list[str], tiers: list[str], players_per_tier: int,
     if failed == len(platforms):
         return failed
 
-    try:
-        out = publish(db, tft_set, comp_names)
-        state["last_publish"] = int(time.time())
-        state["last_build"] = out.name
-        log.info("published build %s", out.name)
-    except Exception:
-        log.exception("publish failed -- previous build stays live")
+    calendar = None
+    if refresh_calendar:
+        from patch_schedule import update_schedule
+        extra = update_schedule(PATCH_CALENDAR, state.get("calendar", {}))
+        state["calendar"] = extra
+        calendar = {**extra, **PATCH_CALENDAR}
+        save_state(state)
 
+    # A publication error must reach a one-shot caller, even if collection
+    # succeeded. The service loop handles retries at its normal interval.
+    out = publish(db, tft_set, comp_names, calendar=calendar)
+    state["last_publish"] = int(time.time())
+    state["last_build"] = out.name
+    log.info("published build %s", out.name)
     save_state(state)
     return failed
 
@@ -111,6 +120,8 @@ def main() -> None:
     ap.add_argument("--lookback-days", type=int, default=3)
     ap.add_argument("--interval-hours", type=float, default=6.0)
     ap.add_argument("--once", action="store_true", help="single cycle, then exit (for cron)")
+    ap.add_argument("--refresh-calendar", action="store_true",
+                    help="read new TFT patch dates from Riot and cache validated dates")
     ap.add_argument("--db", default="tft.db")
     ap.add_argument("--set", type=int, dest="tft_set")
     ap.add_argument("--comp-names")
@@ -124,18 +135,18 @@ def main() -> None:
         while True:
             started = time.time()
             log.info("=== cycle start: %s ===", ", ".join(args.platforms))
-            failed = cycle(args.platforms, args.tiers, args.players_per_tier,
-                           args.matches_per_player, args.lookback_days, args.db,
-                           args.tft_set, names)
+            try:
+                failed = cycle(args.platforms, args.tiers, args.players_per_tier,
+                               args.matches_per_player, args.lookback_days, args.db,
+                               args.tft_set, names, refresh_calendar=args.refresh_calendar)
+            except Exception:
+                if args.once:
+                    raise
+                log.exception("cycle failed -- retrying at the next interval")
             elapsed = time.time() - started
             log.info("=== cycle done in %.1f min ===", elapsed / 60)
 
             if args.once:
-                # Every region failing is almost always the key (missing,
-                # revoked, regenerated) rather than Riot. The loop above
-                # swallows it so publishing still runs, which is right for a
-                # long-lived service but turns a scheduled CI run green while
-                # it does nothing -- so a one-shot run reports it.
                 if failed == len(args.platforms):
                     raise SystemExit(f"all {failed} platform crawls failed -- check RIOT_API_KEY")
                 return

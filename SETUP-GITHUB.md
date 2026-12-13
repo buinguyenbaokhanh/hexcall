@@ -24,13 +24,19 @@ Open [the local preview](http://localhost:4173/hexcall/).
 1. Obtain an appropriate [Riot developer key](https://developer.riotgames.com/) for your deployment.
 2. Create the repository secret `RIOT_API_KEY` under **Settings → Secrets and variables → Actions**. Keep it out of the client bundle, including all `VITE_` variables.
 3. Ensure your repository allows the [crawl workflow](.github/workflows/crawl.yml) to update `data/` on the default branch and dispatch the deploy workflow. Check branch protection and Actions permissions if a push fails.
-4. Run **Actions → crawl-and-publish** on the default branch. It also runs daily. Review the logs and the resulting data commit. When no sample passes the publication thresholds, the existing site stays available.
+4. To force a collection, run **Actions → crawl-and-publish** on the default branch and leave the pairings-only box unchecked. For routine operation, the workflow runs without a manual start.
+
+### Daily refresh and recovery
+
+The primary check is scheduled for **02:23 UTC**. A second check at **10:23 UTC** covers a missed or failed run. Both use the latest ranked match in the global sample on the default branch. A matching live sample with games from today (UTC) skips collection. If the repository is current but Pages is behind, the workflow retries deployment only. A workflow edit on the default branch runs this same check.
+
+When a crawl is needed, the job collects from NA, EU West and Singapore and rebuilds the stats. It keeps the previous rankings during a patch transition until newer games qualify. A failed publication or an older global sample fails the job. Review the [workflow history](https://github.com/buinguyenbaokhanh/hexcall/actions/workflows/crawl.yml) for results.
 
 The crawler caches its SQLite store between runs. The publisher chooses the set from ranked matches. Changing `CACHE_GENERATION` starts a clean cache when needed.
 
 ## Keep patch labels accurate
 
-Check [Riot’s TFT schedule](https://support.riotgames.com/en-us/tft/events/patch-schedule-teamfight-tactics/) and update `PATCH_CALENDAR` in [providers.py](pipeline/providers.py) when Riot confirms dates. Verify the rollout window when a release moves. The publisher excludes ambiguous dates from patch rankings. Trend charts can include later match days.
+The scheduled collector uses `--refresh-calendar` to look for new dates on [Riot’s TFT schedule](https://support.riotgames.com/en-us/tft/events/patch-schedule-teamfight-tactics/). The cache retains validated additions if the page is unavailable. For corrections or conflicts, check the official schedule and update `PATCH_CALENDAR` in [providers.py](pipeline/providers.py). The bundled dates take priority. The publisher excludes ambiguous dates from patch rankings. Trend charts can include later match days.
 
 If the latest ranked match stays old despite successful builds, inspect the set, patch, unassigned matches and sample counts in the crawl logs. A new build timestamp alone does not establish fresh rankings.
 

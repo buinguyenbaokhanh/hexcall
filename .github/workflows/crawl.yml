@@ -25,18 +25,15 @@ name: crawl-and-publish
 
 on:
   schedule:
-    # Daily. A patch needs MIN_PATCH_MATCHES (1,200) before the build switches
-    # to it, and one run at the settings below stores well over that, so a
-    # daily crawl picks up a new patch the day after it lands. More often buys
-    # little at this rate limit and adds a data commit each time.
-    - cron: "23 2 * * *"
+    # Primary and recovery checks in UTC. Both skip a fresh publication.
+    - cron: "23 2,10 * * *"
   workflow_dispatch:
     inputs:
       pairings_only:
         description: Recalculate pairings from the matching cached boards without crawling
         type: boolean
         default: false
-  # Refresh the existing ranked snapshots when rolling out paired stats.
+  # Exercise the same freshness check when the workflow changes.
   push:
     branches: [main]
     paths: [".github/workflows/crawl.yml"]
@@ -56,16 +53,52 @@ concurrency:
   cancel-in-progress: false   # never kill a crawl mid-flight; it wastes rate limit
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Check ranked match freshness
+        id: plan
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            action=crawl
+          else
+            url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/manifest.json"
+            action=$(python3 pipeline/daily.py --live-url "$url")
+          fi
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+          case "$action" in
+            skip) echo "Today's ranked games are already live. No crawl needed." ;;
+            deploy) echo "Today's sample is in the repository. Retrying Pages only." ;;
+            crawl) echo "Proceeding with the collector." ;;
+            *) exit 1 ;;
+          esac | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Retry the existing publication
+        if: steps.plan.outputs.action == 'deploy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref "$GITHUB_REF_NAME"
+
   crawl:
+    needs: check
+    if: needs.check.outputs.action == 'crawl'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      PAIRINGS_ONLY: ${{ github.event_name == 'push' || inputs.pairings_only == true }}
+      PAIRINGS_ONLY: ${{ inputs.pairings_only == true }}
     steps:
       - uses: actions/checkout@v4
         with:
           # A crawl may have published newer data while this job was queued.
-          ref: ${{ env.PAIRINGS_ONLY == 'true' && github.ref || github.sha }}
+          ref: ${{ github.ref }}
 
       - uses: actions/setup-python@v5
         with:
@@ -95,7 +128,7 @@ jobs:
             pipeline/tft.db
             pipeline/tft.db-journal
             pipeline/scheduler_state.json
-          key: tft-db-set${{ env.CACHE_GENERATION }}-${{ github.run_id }}
+          key: tft-db-set${{ env.CACHE_GENERATION }}-${{ github.run_id }}-${{ github.run_attempt }}
           # The migration is complete. An exact legacy cache key can win
           # over a prefix match for a newer store and lose recent boards.
           restore-keys: tft-db-set${{ env.CACHE_GENERATION }}-
@@ -117,7 +150,7 @@ jobs:
         env:
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
         run: |
-          python scheduler.py --once \
+          python scheduler.py --once --refresh-calendar \
             --platforms na1 euw1 sg2 \
             --tiers challenger grandmaster \
             --players-per-tier 100 \
@@ -132,7 +165,7 @@ jobs:
             pipeline/tft.db
             pipeline/tft.db-journal
             pipeline/scheduler_state.json
-          key: tft-db-set${{ env.CACHE_GENERATION }}-${{ github.run_id }}
+          key: tft-db-set${{ env.CACHE_GENERATION }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # A run that published nothing (too few matches yet for any slice to
       # clear its floor) leaves data/ exactly as it is: the previous build stays
@@ -142,11 +175,14 @@ jobs:
         run: |
           if [ "$PAIRINGS_ONLY" = "true" ]; then
             git add -u data
-          elif [ ! -e pipeline/public/current/manifest.json ]; then
-            echo "::warning::no build was published this run -- data/ left unchanged"
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
           else
+            status=$(python pipeline/daily.py --candidate pipeline/public/current/manifest.json)
+            if [ "$status" = "hold" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+              echo "::warning::No newer eligible boards. Check patch coverage if this persists."
+              echo "Kept the last good ranking. New matches remain cached." >> "$GITHUB_STEP_SUMMARY"
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             scripts/stage-data.sh
             git add -A data
           fi
@@ -175,6 +211,7 @@ jobs:
           if [ "$PAIRINGS_ONLY" = "true" ]; then
             msg="Add ranked pairing counts and win rates to existing samples"
           fi
+          printf '%s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
           git commit -m "$msg"
           # Pick up anything pushed while the crawl ran. Only data/ changes
           # here, so this rebases cleanly unless someone else also committed
