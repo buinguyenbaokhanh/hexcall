@@ -298,14 +298,16 @@ def _patch_at(game_datetime_ms: int | None, starts: list[tuple[float, str]]) -> 
     for start, patch in reversed(starts):
         if t < start - ROLLOUT_BEFORE_S:
             continue
-        rollout_end = start + ROLLOUT_AFTER_S + (86400 if patch in EXTENDED_ROLLOUTS else 0)
+        # Recent Tuesday releases span two dates across the sampled regions.
+        extended = patch in EXTENDED_ROLLOUTS or (patch not in PATCH_CALENDAR and time.gmtime(start).tm_wday == 1)
+        rollout_end = start + ROLLOUT_AFTER_S + (86400 if extended else 0)
         if t < rollout_end or t >= start + CALENDAR_MAX_PATCH_DAYS * 86400:
             return None
         return patch
     return None
 
 
-def assign_calendar_patches(conn: sqlite3.Connection) -> None:
+def assign_calendar_patches(conn: sqlite3.Connection, calendar: dict[str, str] | None = None) -> None:
     """Give matches whose client reported no version a patch from the calendar.
 
     Re-derived every run for every match without a real version, so editing
@@ -319,7 +321,7 @@ def assign_calendar_patches(conn: sqlite3.Connection) -> None:
     if not rows:
         return
     updates, assigned, late = [], Counter(), 0
-    starts = _calendar_starts(PATCH_CALENDAR)
+    starts = _calendar_starts(calendar or PATCH_CALENDAR)
     cutoff = starts[-1][0] + CALENDAR_MAX_PATCH_DAYS * 86400 if starts else None
     for mid, dt, old, tft_set in rows:
         patch = _patch_at(dt, starts)
@@ -580,13 +582,14 @@ def _explain_missing_patch(conn: sqlite3.Connection, tft_set: int | None) -> Non
 
 def publish(db_path: str = "tft.db", tft_set: int | None = None,
             comp_names: dict | None = None, keep_builds: int = 5,
-            patch: str | None = None, asset_version: str | None = None) -> Path:
+            patch: str | None = None, asset_version: str | None = None,
+            calendar: dict[str, str] | None = None) -> Path:
     conn = sqlite3.connect(db_path)
     if tft_set is None:
         tft_set = current_set(conn)
     if tft_set is None:
         raise RuntimeError("no ranked set in the match store")
-    assign_calendar_patches(conn)
+    assign_calendar_patches(conn, calendar)
     forced = patch is not None
     patch = patch or current_patch(conn, tft_set=tft_set)
     if patch:

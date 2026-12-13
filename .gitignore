@@ -31,6 +31,7 @@ pipeline/public/
 pipeline/ddragon_cache/
 pipeline/scheduler.lock
 pipeline/scheduler_state.json
+pipeline/scheduler_state.json.tmp
 pipeline/stats*.json
 pipeline/review.json
 crawl.log

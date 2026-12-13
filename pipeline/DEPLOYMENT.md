@@ -4,7 +4,7 @@
 
 The [Pages workflow](../.github/workflows/deploy.yml) builds the React client with `VITE_STATIC_MODE=true` and `VITE_BASE=/<repository>/`. It copies the committed `data/` beside the built assets and deploys the result. Follow the [setup guide](../SETUP-GITHUB.md) to configure the repository.
 
-The [daily workflow](../.github/workflows/crawl.yml) collects matches, restores and updates the cached database and stages a successful publication. It commits only aggregate files and dispatches the Pages workflow. The site stays on the previous publication when the new sample cannot support a ranking. Check the latest match date as well as the workflow result.
+The [daily workflow](../.github/workflows/crawl.yml) checks the newest global ranked match at 02:23 UTC and again at 10:23 UTC for recovery. If the site is current it skips collection. If only Pages is behind it retries deployment. Otherwise it restores the cached database, collects matches and stages a successful publication. It commits only aggregate files and dispatches the Pages workflow. The site stays on the previous publication when the new sample cannot support a ranking. Check the latest match date as well as the workflow result.
 
 ## Serve the optional API
 
