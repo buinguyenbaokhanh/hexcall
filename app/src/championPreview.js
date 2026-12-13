@@ -11,6 +11,7 @@ export function useChampionPreview(unitId, name, unit) {
     anchor: e.currentTarget, unitId, name, unit, pinned, pointer: e.type === "pointerenter",
   });
   return {
+    dismiss: actions.close,
     hover: {
       "data-champion-id": unitId,
       onPointerEnter: (e) => { if (e.pointerType !== "touch") inspect(e); },
