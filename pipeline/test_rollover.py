@@ -1,11 +1,98 @@
 """Rollover regressions that need both seasons in the same store."""
 import json
 import unittest
-from unittest.mock import Mock
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 
 from ingest import collect_ladder_puuids, open_db
-from publish import current_patch, current_set, slice_scope
+from publish import (UNASSIGNED, assign_calendar_patches, calendar_patch, current_patch,
+                     current_set, patch_source, publish, slice_scope)
 from static_data import live_set
+from trends import build_trends
+
+
+def utc_ms(when):
+    return int(datetime.fromisoformat(when).replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+
+class PatchCalendarTests(unittest.TestCase):
+    def test_rollout_and_missing_dates_are_excluded(self):
+        for when, expected in [
+            ("2026-10-20 11:59", "18.4"),
+            ("2026-10-20 12:00", None),
+            ("2026-10-21", None),
+            ("2026-10-22", "18.5"),
+            ("2026-11-05", "18.6"),
+            ("2026-11-17", None),
+            ("2026-11-18", None),
+            ("2026-11-19", "18.7"),
+            ("2026-12-02", None),
+            ("2026-12-03", "19.1"),
+            ("2026-12-15", None),
+            ("2026-12-16", None),
+        ]:
+            with self.subTest(when=when):
+                self.assertEqual(calendar_patch(utc_ms(when)), expected)
+        gap = {"18.4": "2026-10-07", "18.6": "2026-11-04"}
+        self.assertIsNone(calendar_patch(utc_ms("2026-10-23"), gap))
+
+    def test_rebuild_corrects_old_labels_and_respects_ranked_set(self):
+        conn = open_db(":memory:")
+        self.addCleanup(conn.close)
+        conn.executemany("INSERT INTO matches VALUES (?, 'na1', ?, ?, ?, ?, '{}', 0)", [
+            ("old", utc_ms("2026-10-22"), "Calendar Version 18.4.0", 18, 1100),
+            ("new", utc_ms("2026-12-06"), "TFT Unreal Version ?.?.?.?", 19, 1100),
+            ("wrong_set", utc_ms("2026-12-06"), None, 18, 1100),
+            ("normal", utc_ms("2026-11-29"), None, 18, 1090),
+            ("reported", utc_ms("2026-12-06"), "Linux Version 16.16.123", 17, 1100),
+        ])
+        assign_calendar_patches(conn)
+        versions = dict(conn.execute("SELECT match_id, game_version FROM matches"))
+        self.assertEqual(versions["wrong_set"], UNASSIGNED)
+        self.assertEqual(versions["reported"], "Linux Version 16.16.123")
+        self.assertEqual(current_patch(conn, min_matches=1, tft_set=18), "18.5")
+        self.assertEqual(current_patch(conn, min_matches=1, tft_set=19), "19.1")
+        self.assertEqual(patch_source(conn, "19.1", 19), "calendar")
+
+    def test_unassigned_days_can_still_extend_trends(self):
+        conn = open_db(":memory:")
+        self.addCleanup(conn.close)
+        raw = json.dumps({"info": {"queue_id": 1100, "participants": [{"placement": 1}]}})
+        conn.executemany("INSERT INTO matches VALUES (?, 'na1', ?, NULL, 19, 1100, ?, 0)", [
+            ("baseline", utc_ms("2026-12-06"), raw),
+            ("rollout", utc_ms("2026-12-15"), raw),
+        ])
+        assign_calendar_patches(conn)
+        selected = current_patch(conn, tft_set=19)
+        self.assertEqual(selected, "19.1")
+        _, _, last_match = slice_scope(conn, {}, selected, 19)
+        self.assertEqual(last_match, utc_ms("2026-12-06") // 1000)
+        with patch("trends.MIN_DAY_TOTAL", 1):
+            trends = build_trends(conn, tft_set=19)
+        self.assertEqual(trends["days"], ["2026-12-06", "2026-12-15"])
+        self.assertIsNone(trends["day_patches"]["2026-12-15"])
+
+    def test_no_eligible_patch_keeps_previous_build(self):
+        with TemporaryDirectory() as tmp:
+            db = Path(tmp) / "test.db"
+            conn = open_db(db)
+            conn.execute("INSERT INTO matches VALUES ('m', 'na1', ?, NULL, 19, 1100, '{}', 0)",
+                         (utc_ms("2026-12-02"),))
+            conn.commit()
+            conn.close()
+            root = Path(tmp) / "public"
+            root.mkdir()
+            current = root / "current"
+            current.symlink_to("existing")
+            with patch.multiple("publish", PUBLIC_DIR=root, BUILD_DIR=root / "builds", CURRENT=current), \
+                    patch("static_data.load_all") as assets, patch("publish.team_planner_codes") as codes, \
+                    self.assertLogs("publish", level="WARNING"), self.assertRaisesRegex(RuntimeError, "no ranked patch"):
+                publish(str(db), tft_set=19)
+            self.assertEqual(current.readlink(), Path("existing"))
+            assets.assert_not_called()
+            codes.assert_not_called()
 
 
 class RolloverTests(unittest.TestCase):

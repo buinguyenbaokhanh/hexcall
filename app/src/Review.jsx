@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
+import LocalReview from "./LocalReview.jsx";
 import { SegmentedToggle, COST_COLORS, num } from "./table.jsx";
 
 const PLATFORMS = [
@@ -186,7 +187,12 @@ function LeakCard({ leak }) {
  * happened during a game; it reports the state you ended in and how that
  * compares with the players who ended alongside you.
  */
-export default function Review({ apiBase, sliceId, staticMode, traitMeta = {} }) {
+export default function Review({ apiBase, sliceId, staticMode, stats, traitMeta = {} }) {
+  if (staticMode) return <LocalReview key={stats?.tft_set} stats={stats} />;
+  return <ServerReview apiBase={apiBase} sliceId={sliceId} traitMeta={traitMeta} />;
+}
+
+function ServerReview({ apiBase, sliceId, traitMeta }) {
   const [riotId, setRiotId] = useState("");
   const [platform, setPlatform] = useState("na1");
   const [data, setData] = useState(null);
@@ -219,25 +225,6 @@ export default function Review({ apiBase, sliceId, staticMode, traitMeta = {} })
   const s = qview?.summary;
 
   const noKey = error && error.toLowerCase().includes("api key");
-
-  // Unlike every other tab, this one can't run off published files: it queries
-  // Riot for YOUR match history at request time, which needs a server holding
-  // the API key. On a static deploy there's nothing to call, so say so rather
-  // than letting the fetch fail with a confusing parse error.
-  if (staticMode) {
-    return (
-      <div className="max-w-[760px]">
-        <div className="rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-          <h2 className="display text-[13px] mb-1">Review Your Recent Games</h2>
-          <p className="text-[12px] leading-relaxed" style={{ color: "var(--dim)" }}>
-            This feature needs the stats server running, because it looks up your match history
-            from Riot at request time — the rest of the app reads pre-published files and works
-            without one. Run <code className="mono">./run-dev.sh</code> locally to use it.
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="max-w-[900px]">

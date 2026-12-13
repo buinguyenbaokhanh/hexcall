@@ -1,24 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ChevronRight, Gem, History, Layers, LayoutGrid, Shield, Sparkles,
+  BookOpen, Gem, History, Layers, LayoutGrid, Shield, Sparkles,
   Swords, TrendingUp, Users, Zap,
 } from "lucide-react";
 
 export const groups = [
-  { label: "Explore the Meta", pages: [
+  { label: "Meta", pages: [
     { id: "comps", title: "Team Comps", Icon: Swords,
       description: "Explore ranked boards, their carries, and the items that tie them together." },
-    { id: "trends", title: "Meta Trends", navLabel: "Trends", Icon: TrendingUp,
+    { id: "trends", title: "Meta Trends", Icon: TrendingUp,
       description: "Track placements and play rates across match days." },
   ] },
-  { label: "Plan a Build", pages: [
+  { label: "Tools", pages: [
     { id: "advisor", title: "Build Advisor", Icon: Sparkles,
       description: "Find boards that fit your augment choices." },
     { id: "planner", title: "Item Planner", Icon: Layers,
       description: "Turn your components into items and find the units that use them." },
   ] },
-  { label: "Game Reference", pages: [
-    { id: "champions", title: "Unit Tier List", navLabel: "Units", Icon: Users,
+  { label: "Database", pages: [
+    { id: "champions", title: "Champion Tier List", navLabel: "Champions", Icon: Users,
       description: "Compare unit placements, traits, and item builds." },
     { id: "items", title: "Item Tier List", navLabel: "Items", Icon: Gem,
       description: "Find strong item holders and the components for each recipe." },
@@ -27,7 +27,7 @@ export const groups = [
     { id: "augments", title: "Augment Library", navLabel: "Augments", Icon: Zap,
       description: "Look up effects, rarity, and related champions." },
   ] },
-  { label: "My Games", pages: [
+  { label: "Personal", pages: [
     { id: "review", title: "Match Review", Icon: History,
       description: "Look up your games and compare your boards with the ranked sample." },
   ] },
@@ -38,7 +38,7 @@ const pages = new Map(groups.flatMap((group) =>
 export const pageFor = (id) => pages.get(id);
 export const currentPage = () => {
   const id = window.location.hash.slice(2).split("?")[0];
-  return pages.has(id) ? id : "advisor";
+  return pages.has(id) ? id : "comps";
 };
 
 export function pageLink(id, query) {
@@ -81,7 +81,7 @@ export function usePageQuery(page, onLinkedSearch) {
   return [query, edit];
 }
 
-export default function Navigation({ active, onBrowse }) {
+export default function Navigation({ active, onBrowse, onInfo }) {
   return (
     <nav className="site-navigation" aria-label="Main navigation">
       <div className="section-links">
@@ -91,20 +91,20 @@ export default function Navigation({ active, onBrowse }) {
             {entries.map(({ id, title, navLabel, Icon }) => (
               <a key={id} href={`#/${id}`} aria-current={active === id ? "page" : undefined}>
                 <Icon size={17} aria-hidden="true" />{navLabel || title}
-                {active === id && <ChevronRight className="nav-pointer" size={14} />}
               </a>
             ))}
           </div>
         ))}
+        <button className="nav-guide" onClick={onInfo}><BookOpen size={17} />How it works</button>
       </div>
       <div className="mobile-nav">
-        {[["comps", "Comps"], ["champions", "Units"], ["planner", "Planner"]].map(([id, name]) => {
+        {[["comps", "Comps"], ["advisor", "Advisor"], ["planner", "Planner"], ["champions", "Units"]].map(([id, name]) => {
           const { Icon } = pageFor(id);
           return <a key={id} href={`#/${id}`} aria-current={active === id ? "page" : undefined}>
             <Icon size={19} />{name}
           </a>;
         })}
-        <button onClick={onBrowse} aria-haspopup="dialog" data-selected={!(["comps", "champions", "planner"].includes(active)) || undefined}><LayoutGrid size={19} />All Pages</button>
+        <button onClick={onBrowse} aria-haspopup="dialog" data-selected={!(["comps", "advisor", "champions", "planner"].includes(active)) || undefined}><LayoutGrid size={19} />More</button>
       </div>
     </nav>
   );

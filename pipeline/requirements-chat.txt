@@ -1,0 +1,2 @@
+# Optional tool definitions for the API chat endpoint, including Ollama.
+anthropic>=0.72

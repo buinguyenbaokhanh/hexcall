@@ -31,7 +31,7 @@
 <main>
   <h1>Privacy Policy</h1>
   <p class="meta">Applies to the HexCall website and its stats API.
-     Last updated: 14 August 2026</p>
+     Last updated 13 December 2026</p>
 
 
   <h2>Who runs this</h2>
@@ -44,9 +44,14 @@
      pre-computed statistics files that your browser downloads and reads locally.</p>
 
   <h2>What the site stores in your browser</h2>
-  <p>Nothing. HexCall does not set cookies and does not write to local storage or session
-     storage. The components you enter exist only in the page's memory and are gone when you
-     close the tab.</p>
+  <p>Saved comp identifiers and the manual match journal stay in your browser’s local storage,
+     separated by TFT set. Journal entries include the comp identifier and label, placement and
+     time recorded. HexCall does not upload these entries. Other people using the same browser
+     profile can see them. Remove individual bookmarks, delete matches or use Clear all in Match Review.
+     Clearing this site’s data in your browser also removes entries from earlier sets.</p>
+  <p>Build Advisor and Item Planner keep your draft selections in session storage for this tab.
+     Reset or clear the draft to remove it. If chat is available, local storage remembers whether
+     the chat panel was open. The site serves its own fonts.</p>
 
   <h2>Aggregate statistics</h2>
   <p>The composition, champion, item and trait statistics are computed in advance from
@@ -61,18 +66,23 @@
      "Challenger" statistic counts only Challenger players' boards) and are never published,
      displayed, or shared. This store lives on the machine running the crawler.</p>
 
-  <h2>"Review My Games"</h2>
-  <p>This is the only feature that sends anything anywhere, and it is only available when the
-     site is run against its own stats server:</p>
+  <h2>Riot ID lookup on an API server</h2>
+  <p>GitHub Pages uses the manual journal. Deployments with a stats server can offer Riot ID lookup.</p>
   <ul>
     <li>You type a Riot ID. It is sent to the server, which passes it to the Riot Games API to
         look up that account's recent ranked match history.</li>
     <li>The result is analysed and returned to you, and held in the server's memory for about
         ten minutes so a repeated lookup doesn't cost another set of Riot API calls.</li>
-    <li>It is not written to disk, not associated with you, and not shared with anyone.
-        Restarting the server clears it.</li>
+    <li>Restarting the server clears its in-memory cache. The request URL can contain the Riot ID
+        and may appear in server logs.</li>
   </ul>
   <p>Only submit your own Riot ID. The feature exists to show a player their own history.</p>
+
+  <h2>Optional chat on an API server</h2>
+  <p>When you send a question, the server receives your message, the conversation history,
+     the selected sample and the current page or focused game entity. It can pass that context
+     and relevant aggregate statistics to the configured model provider, such as Anthropic or a
+     locally hosted Ollama instance. Avoid including personal information in messages.</p>
 
   <h2>Server logs</h2>
   <p>If you use a deployment that runs the stats server, that server — like essentially any
@@ -88,7 +98,6 @@
     <li><strong>Data Dragon and Community Dragon</strong> — champion, item, trait and augment
         artwork and reference data. Your browser loads images directly from these, so those
         hosts will see the requests.</li>
-    <li><strong>Google Fonts</strong> — the site loads its typefaces from Google's font CDN.</li>
     <li><strong>Your hosting provider</strong> — whoever serves the site.</li>
   </ul>
   <p>No data is sold, and nothing is shared with advertisers.</p>

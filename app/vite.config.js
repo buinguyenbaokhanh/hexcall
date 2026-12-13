@@ -1,19 +1,34 @@
+import { cpSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import sirv from "sirv";
 
-export default defineConfig({
-  // GitHub Pages serves a project site from https://<user>.github.io/<repo>/,
-  // so the built asset URLs need that prefix. The workflow sets VITE_BASE;
-  // local dev and user/organisation sites stay at the root.
-  base: process.env.VITE_BASE || "/",
-  plugins: [react()],
-  server: {
-    port: 5173,
-    // Proxy /api to the local stats server so the browser sees a single origin.
-    // This is why you don't need to think about CORS in development.
-    proxy: {
-      "/api": { target: "http://localhost:8787", changeOrigin: true },
+const data = fileURLToPath(new URL("../data/", import.meta.url));
+
+export default defineConfig(({ mode }) => {
+  const snapshot = mode === "snapshot";
+  return {
+    base: process.env.VITE_BASE || "/",
+    plugins: [
+      react(),
+      snapshot && {
+        name: "hexcall-snapshot",
+        configureServer(server) {
+          server.middlewares.use(server.config.base + "data", sirv(data, { dev: true }));
+        },
+        writeBundle(options) {
+          cpSync(data, resolve(options.dir, "data"), { recursive: true });
+        },
+      },
+    ],
+    define: snapshot ? { "import.meta.env.VITE_STATIC_MODE": JSON.stringify("true") } : {},
+    server: {
+      port: 5173,
+      proxy: snapshot ? undefined : {
+        "/api": { target: "http://127.0.0.1:8787", changeOrigin: true },
+      },
     },
-  },
-  build: { outDir: "dist" },
+  };
 });

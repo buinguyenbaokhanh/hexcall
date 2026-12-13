@@ -34,7 +34,7 @@ from pathlib import Path
 log = logging.getLogger("chat")
 
 CURRENT = Path("public/current")
-MODEL = "claude-opus-5"
+MODEL = os.environ.get("HEXCALL_CLAUDE_MODEL", "claude-opus-5")
 
 # Non-streaming, so this stays under the SDK's HTTP timeout. Answers here are
 # short by design -- the tools do the retrieval, the model does the phrasing.

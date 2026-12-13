@@ -47,7 +47,7 @@ from static_data import team_planner_codes, team_planner_code
 from trends import build_trends
 from calendar import timegm
 
-from providers import PATCH_NAMES, PATCH_CALENDAR
+from providers import EXTENDED_ROLLOUTS, PATCH_NAMES, PATCH_CALENDAR
 
 log = logging.getLogger("publish")
 
@@ -199,12 +199,12 @@ def _set_clause(tft_set: int | None) -> tuple[str, tuple]:
 
 def patch_counts(conn: sqlite3.Connection,
                  tft_set: int | None = None) -> dict[tuple[int, int], int]:
-    """{(major, minor): matches}, across the whole store or within one set."""
+    """Count the ranked matches eligible for a build, optionally within one set."""
     clause, params = _set_clause(tft_set)
     counts: dict[tuple[int, int], int] = {}
     for gv, n in conn.execute(
             "SELECT game_version, COUNT(*) FROM matches "
-            f"WHERE game_version IS NOT NULL{clause} GROUP BY game_version", params):
+            f"WHERE queue_id = 1100 AND game_version IS NOT NULL{clause} GROUP BY game_version", params):
         m = _PATCH_RE.search(gv)
         if not m:
             continue
@@ -270,9 +270,7 @@ UNASSIGNED = "Unassigned (patch rollout window or past the calendar)"
 # from this window around each listed date could be on either patch.
 ROLLOUT_BEFORE_S = 12 * 3600
 ROLLOUT_AFTER_S = 24 * 3600
-# Patches land every two weeks. Past this, the table has not been updated for
-# the next patch, and assigning later games to the last entry would blend two
-# patches under one label.
+# Stop at this limit even inside a gap in the hand-maintained calendar.
 CALENDAR_MAX_PATCH_DAYS = 16
 
 
@@ -289,19 +287,19 @@ def calendar_patch(game_datetime_ms: int | None,
     the last one -- an unassigned match is left out of every patch rather than
     risk putting it in the wrong one.
     """
+    starts = _calendar_starts(PATCH_CALENDAR if table is None else table)
+    return _patch_at(game_datetime_ms, starts)
+
+
+def _patch_at(game_datetime_ms: int | None, starts: list[tuple[float, str]]) -> str | None:
     if not game_datetime_ms:
         return None
-    starts = _calendar_starts(PATCH_CALENDAR if table is None else table)
     t = game_datetime_ms / 1000
-    for i, (start, patch) in enumerate(starts):
+    for start, patch in reversed(starts):
         if t < start - ROLLOUT_BEFORE_S:
-            return None
-        if t < start + ROLLOUT_AFTER_S:
-            return None                      # rolling out: could be either
-        nxt = starts[i + 1][0] if i + 1 < len(starts) else None
-        if nxt is not None and t >= nxt - ROLLOUT_BEFORE_S:
             continue
-        if nxt is None and t >= start + CALENDAR_MAX_PATCH_DAYS * 86400:
+        rollout_end = start + ROLLOUT_AFTER_S + (86400 if patch in EXTENDED_ROLLOUTS else 0)
+        if t < rollout_end or t >= start + CALENDAR_MAX_PATCH_DAYS * 86400:
             return None
         return patch
     return None
@@ -315,7 +313,7 @@ def assign_calendar_patches(conn: sqlite3.Connection) -> None:
     publish without re-crawling.
     """
     rows = conn.execute(
-        "SELECT match_id, game_datetime, game_version FROM matches "
+        "SELECT match_id, game_datetime, game_version, tft_set FROM matches "
         "WHERE game_version IS NULL OR game_version NOT GLOB '*[0-9].[0-9]*' "
         f"OR game_version LIKE '{CALENDAR_PREFIX}%'").fetchall()
     if not rows:
@@ -323,8 +321,12 @@ def assign_calendar_patches(conn: sqlite3.Connection) -> None:
     updates, assigned, late = [], Counter(), 0
     starts = _calendar_starts(PATCH_CALENDAR)
     cutoff = starts[-1][0] + CALENDAR_MAX_PATCH_DAYS * 86400 if starts else None
-    for mid, dt, old in rows:
-        patch = calendar_patch(dt)
+    for mid, dt, old, tft_set in rows:
+        patch = _patch_at(dt, starts)
+        # Regions transition separately. Never relabel a previous set's
+        # matches as the new set, even when the calendar suggests it.
+        if patch and patch.partition(".")[0] != str(tft_set):
+            patch = None
         new = f"{CALENDAR_PREFIX}{patch}.0" if patch else UNASSIGNED
         if patch:
             assigned[patch] += 1
@@ -441,7 +443,7 @@ def build_slice(conn: sqlite3.Connection, slice_def: dict, patch: str | None,
     # is accurate but not the label anyone else uses.
     stats["patch_label"] = PATCH_NAMES.get(patch, patch)
     stats["patch_build"] = patch
-    stats["patch_source"] = patch_source(conn, patch)
+    stats["patch_source"] = patch_source(conn, patch, tft_set)
     stats["generated_at"] = int(time.time())
     stats["comp_names"] = name_comps(stats.get("comp_shapes", {}), comp_names, resolver)
     carry_ids = {sig.partition(" :: ")[2] for sig in stats["comps"]} - {""}
@@ -498,22 +500,21 @@ def _write(path: Path, payload: dict) -> dict:
     }
 
 
-def patch_source(conn: sqlite3.Connection, patch: str | None) -> str | None:
+def patch_source(conn: sqlite3.Connection, patch: str | None, tft_set: int | None = None) -> str | None:
     """"build" when the client reported the patch, "calendar" when it was
     assigned from PATCH_CALENDAR -- so the UI can say which it is showing."""
     if not patch:
         return None
-    hit = conn.execute("SELECT 1 FROM matches WHERE game_version LIKE ? LIMIT 1",
-                       (f"{CALENDAR_PREFIX}{patch}.%",)).fetchone()
+    clause, params = _set_clause(tft_set)
+    hit = conn.execute("SELECT 1 FROM matches WHERE queue_id = 1100 AND game_version LIKE ?"
+                       + clause + " LIMIT 1", (f"{CALENDAR_PREFIX}{patch}.%", *params)).fetchone()
     return "calendar" if hit else "build"
 
 
 def _explain_missing_patch(conn: sqlite3.Connection, tft_set: int | None) -> None:
     """Log why no patch could be read, with what the parser was given.
 
-    With no patch the build still publishes, just unfiltered by patch -- and
-    nothing else says so. The first Set 18 crawl did exactly that across 3,340
-    matches. Only info-level version fields are logged, never participants.
+    Only info-level version fields are logged, never participants.
     """
     clause, params = _set_clause(tft_set)
     n = conn.execute("SELECT COUNT(*) FROM matches WHERE 1=1" + clause, params).fetchone()[0]
@@ -526,8 +527,8 @@ def _explain_missing_patch(conn: sqlite3.Connection, tft_set: int | None) -> Non
     info = json.loads(row[0]).get("info", {}) if row else {}
     version_like = {k: v for k, v in info.items()
                     if any(w in k.lower() for w in ("version", "patch", "build"))}
-    log.warning("no patch readable from %d stored matches; publishing them unfiltered by "
-                "patch. game_version values: %r; version-like info fields: %r; info keys: %s",
+    log.warning("no ranked patch readable from %d stored matches. "
+                "game_version values: %r; version-like info fields: %r; info keys: %s",
                 n, versions, version_like, sorted(info))
 
 
@@ -548,9 +549,9 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
         # patch and how close it is to taking over are logged every run.
         counts = patch_counts(conn, tft_set)
         clause, params = _set_clause(tft_set)
-        n_patch = conn.execute("SELECT COUNT(*) FROM matches WHERE game_version LIKE ?" + clause,
+        n_patch = conn.execute("SELECT COUNT(*) FROM matches WHERE queue_id = 1100 AND game_version LIKE ?" + clause,
                                (patch_filter(patch), *params)).fetchone()[0]
-        n_all = conn.execute("SELECT COUNT(*) FROM matches WHERE 1=1" + clause,
+        n_all = conn.execute("SELECT COUNT(*) FROM matches WHERE queue_id = 1100" + clause,
                              params).fetchone()[0]
         log.info("building for patch %s%s: %d of %d stored %smatches (%.0f%%)",
                  patch, " (forced)" if forced else "", n_patch, n_all,
@@ -567,6 +568,7 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
                 MIN_PATCH_MATCHES - have)
     else:
         _explain_missing_patch(conn, tft_set)
+        raise RuntimeError(f"no ranked patch for Set {tft_set} — check PATCH_CALENDAR before publishing")
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     out = BUILD_DIR / stamp
     out.mkdir(parents=True, exist_ok=True)
@@ -586,7 +588,7 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
 
     manifest = {"generated_at": int(time.time()), "patch": patch,
                 "patch_label": PATCH_NAMES.get(patch, patch) if patch else None,
-                "patch_source": patch_source(conn, patch),
+                "patch_source": patch_source(conn, patch, tft_set),
                 "tft_set": tft_set, "slices": []}
 
     champion_meta = {}
@@ -700,6 +702,7 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
         manifest["slices"].append({
             "id": sd["id"], "label": sd["label"],
             "sample_size": stats["sample_size"],
+            "last_match_at": stats["last_match_at"],
             "comps": len(stats["comps"]),
             "augments": len(stats["augments"]),
             "pairs": len(stats["augment_comp_pairs"]),

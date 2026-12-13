@@ -57,7 +57,7 @@ function playstyle(view) {
   const levels = view.level_curve || [];
   if (levels.length === 0) return null;
   const modal = levels.reduce((a, b) => (b.pct > a.pct ? b : a));
-  const reroll = (view.units || []).some((u) => Number(u.stars?.["3"]?.pct || 0) > 0.35);
+  const reroll = (view.units || []).some((u) => Number(u.stars?.["3"]?.pct || 0) >= 0.30);
   const label = reroll ? `Reroll · level ${modal.level}`
     : modal.level >= 9 ? "Fast 9"
     : modal.level === 8 ? "Level 8"
@@ -93,10 +93,15 @@ export default function CompBuild({
   const [doc, setDoc] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [lens, setLens] = useState("base");
 
   useEffect(() => {
-    if (!slug || !sliceId) return;
+    if (!slug || !sliceId) {
+      setLoading(false);
+      setError("missing");
+      return;
+    }
     let cancelled = false;
     setLoading(true); setError(null); setDoc(null);
     const url = staticMode
@@ -107,7 +112,7 @@ export default function CompBuild({
       .then((d) => { if (!cancelled) { setDoc(d); setLoading(false); } })
       .catch((e) => { if (!cancelled) { setError(String(e.message || e)); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [apiBase, staticMode, sliceId, slug, version]);
+  }, [apiBase, staticMode, sliceId, slug, version, attempt]);
 
   const availableCuts = useMemo(() => {
     if (!doc) return [];
@@ -156,9 +161,8 @@ export default function CompBuild({
            style={{ color: "var(--warn)", borderColor: "var(--warn)33", background: "color-mix(in srgb, var(--warn) 8%, transparent)" }}>
         <AlertTriangle size={13} className="mt-[2px] shrink-0" />
         <span>
-          No build detail published for this comp yet. Re-run the crawl and publish step —
-          detail files are written to <code className="mono">public/current/comps/</code>.
-          <span className="opacity-60 mono ml-1">({error})</span>
+          Build details are unavailable for this sample.
+          {slug && <button className="underline ml-2" onClick={() => setAttempt((n) => n + 1)}>Retry</button>}
         </span>
       </div>
     );

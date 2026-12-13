@@ -1,41 +1,36 @@
 #!/usr/bin/env bash
-# Crawl the ladder and publish a stats build.
+# Usage: ./run-crawl.sh [platform] [set]. Omit set for automatic selection.
 set -euo pipefail
-
-# Load .env if present, so the key lives in a gitignored file rather than
-# having to be re-exported in every new shell. An already-exported
-# RIOT_API_KEY wins, which is what CI relies on.
-if [ -f .env ]; then
+cd "$(dirname "$0")"
+if [[ -z "${RIOT_API_KEY:-}" && -f .env ]]; then
   set -a
   # shellcheck disable=SC1091
   . ./.env
   set +a
 fi
-
-if [ -z "${RIOT_API_KEY:-}" ]; then
-  echo "RIOT_API_KEY is not set."
-  echo "Copy .env.example to .env and put your key in it, or:  export RIOT_API_KEY=RGAPI-..."
-  echo "Get one at https://developer.riotgames.com (development keys expire every 24h)."
+if [[ -z "${RIOT_API_KEY:-}" ]]; then
+  echo "Set RIOT_API_KEY in your environment or in a local copy of .env.example named .env." >&2
   exit 1
 fi
 
-PLATFORM="${1:-na1}"
-SET_NUM="${2:-18}"
+args=(--once --platforms "${1:-na1}" --tiers challenger grandmaster
+      --players-per-tier 60 --matches-per-player 20 --lookback-days 3)
+if [[ -n "${2:-}" ]]; then args+=(--set "$2"); fi
 
 cd pipeline
-../.venv/bin/python scheduler.py --once \
-  --platforms "$PLATFORM" \
-  --tiers challenger grandmaster \
-  --players-per-tier 60 \
-  --matches-per-player 20 \
-  --lookback-days 3 \
-  --set "$SET_NUM"
+before=$(readlink public/current || true)
+../.venv/bin/python scheduler.py "${args[@]}"
+if [[ ! -f public/current/manifest.json || "$(readlink public/current || true)" == "$before" ]]; then
+  echo "No new build. Check the sample size and patch calendar in the log above." >&2
+  exit 1
+fi
 
-echo
-echo "Published slices:"
-../.venv/bin/python -c "
-import json,pathlib
-m=json.loads(pathlib.Path('public/current/manifest.json').read_text())
-for s in m['slices']:
-    print(f\"  {s['id']:16s} {s['sample_size']:>7,} boards  {s['comps']} comps\")
-"
+../.venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+
+manifest = json.loads(Path("public/current/manifest.json").read_text())
+print(f"Published Set {manifest['tft_set']} · Patch {manifest['patch_label']}")
+for row in manifest["slices"]:
+    print(f"  {row['id']:16s} {row['sample_size']:>7,} boards  {row['comps']} comps")
+PY

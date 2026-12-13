@@ -196,7 +196,7 @@ export default function Traits({ stats, traitMeta, championMeta }) {
         <div className="relative shrink-0">
           <Search size={12} className="absolute left-2.5 top-[9px]" style={{ color: "var(--dim)" }} />
           <input value={query} onChange={(e) => setQuery(e.target.value)}
-                 placeholder="Search traits"
+                 aria-label="Search traits" placeholder="Search traits"
                  className="rounded pl-7 pr-2 py-1.5 text-[12px] border outline-none focus:border-[var(--accent)] transition-colors w-52"
                  style={{ background: "var(--surface)", borderColor: "var(--line)", color: "var(--text)" }} />
         </div>

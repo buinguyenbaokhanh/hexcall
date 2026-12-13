@@ -1,142 +1,35 @@
-# Going live: from hardcoded stats to a real feed
+# Publishing and serving HexCall
 
-## The constraint that shapes everything
+## GitHub Pages
 
-**The client must never call the Riot API.** Three independent reasons:
+The [Pages workflow](../.github/workflows/deploy.yml) builds the React client with `VITE_STATIC_MODE=true` and `VITE_BASE=/<repository>/`. It copies the committed `data/` beside the built assets and deploys the result. Follow the [setup guide](../SETUP-GITHUB.md) to configure the repository.
 
-1. Your API key would ship inside the client bundle. Riot's security policy:
-   *"Your API key may not be included in your code, especially if you plan on
-   distributing a binary."*
-2. Rate limits are **per key, not per user**. A personal key gets ~100 requests
-   per 2 minutes — shared across your entire userbase. You'd die at ten players.
-3. Building a tier list requires thousands of matches. That's minutes of
-   crawling, not a request/response cycle.
+The [daily workflow](../.github/workflows/crawl.yml) collects matches, restores and updates the cached database and stages a successful publication. It commits only aggregate files and dispatches the Pages workflow. The site stays on the previous publication when the new sample cannot support a ranking. Check the latest match date as well as the workflow result.
 
-So "dynamic" doesn't mean "fetch on demand." It means:
+## Serve the optional API
 
-```
-  scheduler.py  (holds the key, runs every 6h)
-       │
-       ├─ ingest.py    ladder → puuids → matches → SQLite
-       ├─ aggregate.py matches → comp/augment/pair statistics
-       └─ publish.py   statistics → immutable JSON, atomic symlink swap
-                              │
-                              ▼
-                       public/current/
-                       ├── manifest.json      ← what slices exist
-                       ├── global-apex.json
-                       ├── na1-apex.json
-                       └── *.json.gz
-                              │
-              ┌───────────────┴───────────────┐
-              ▼                               ▼
-        server.py (Flask)              static CDN (S3/R2/Netlify)
-        ETag, CORS, filtering          cheaper, faster, no ops
-              │                               │
-              └───────────────┬───────────────┘
-                              ▼
-                         React client
-                    fetch manifest → fetch slice
-                    refresh every 15 min
+For local development, [install dependencies and publish a sample](../START-HERE.md). Run `./run-dev.sh` from the root. To run the services separately, start the following commands from `pipeline/` with the server credentials already in the environment.
+
+```sh
+../.venv/bin/python scheduler.py --platforms na1 euw1 sg2 --once
+../.venv/bin/python server.py
 ```
 
-## Run it
+The scheduler also supports continuous operation with `--interval-hours` in place of `--once`. Run one collector per match store. A publication writes a new build directory before switching the `public/current` symlink. The browser checks for another build every 15 minutes and keeps a working sample during a failed refresh.
 
-```bash
-export RIOT_API_KEY=RGAPI-...
+Run `npm run dev:api` from `app/` for the Vite proxy. For a production API deployment, build the web app with `npm run build` and route `/api` to the server. If the API is on a separate origin, configure `VITE_API_BASE` at build time and review the server's allowed origins. Values in the client bundle are public.
 
-# one cycle (use this from cron)
-python scheduler.py --platforms na1 --interval-hours 6 --once
+On a Linux host, a typical local upstream for a reverse proxy is `../.venv/bin/gunicorn -w 2 -b 127.0.0.1:8787 server:app` from `pipeline/`. Set server-side limits before exposing paid chat or live lookups. The built-in cache and throttle are in memory per process. Avoid logging Riot IDs in request URLs.
 
-# or run continuously
-python scheduler.py --platforms na1 euw1 kr --interval-hours 6
+## Operational checks
 
-# serve
-python server.py            # dev
-gunicorn -w 2 server:app -b 0.0.0.0:8787    # production
-```
+| Symptom | What to inspect |
+| --- | --- |
+| No API build | Check `GET /api/health`, the `public/current` link and the last scheduler log. Health measures build age. |
+| Rankings look old | Compare the sample's `last_match_at` with `generated_at`, then check the set, release calendar and patch counts. |
+| A regional sample disappears | Check the participant and comp counts against the [publication thresholds](README.md#coverage-and-patch-boundaries). |
+| The site opens but data fails | Check the project base path and `data/manifest.json`. A project site normally has a repository prefix. |
+| A team guide fails | Confirm that `data/comps/<sample>/<slug>.json` was staged with the corresponding rankings. |
+| Collection fails | Check the Riot credential and platform routing. Retry after rate limits have cleared. Do not commit the database or raw match payloads. |
 
-Cron alternative:
-
-```cron
-0 */6 * * * cd /srv/tft && RIOT_API_KEY=... /usr/bin/python3 scheduler.py --once >> crawl.log 2>&1
-```
-
-## Point the client at it
-
-In `tft-comp-advisor-v3.jsx`:
-
-```js
-const API_BASE = "http://localhost:8787/api";   // or "https://cdn.you/data"
-const STATIC_MODE = false;                       // true for the CDN shape
-```
-
-The client fetches `manifest` → picks `default_slice` → fetches that slice, and
-re-checks every 15 minutes. If the feed is unreachable it keeps the bundled
-snapshot and shows an amber banner saying the numbers aren't current — silently
-serving stale stats is worse than admitting the gap.
-
-## Recommendation: skip the server
-
-`publish.py` writes plain static files. Pushing `public/current/` to S3+CloudFront,
-Cloudflare R2, or Netlify gets you edge caching, TLS, and effectively free
-hosting with no process to keep alive. Use `server.py` only when you want
-request-time filtering or usage metrics.
-
-```bash
-aws s3 sync public/current/ s3://your-bucket/data/ --delete \
-  --cache-control "public, max-age=900, stale-while-revalidate=86400"
-```
-
-Payloads are ~5 KB gzipped per slice, so bandwidth cost is negligible even at
-scale. With ETags, repeat fetches transfer **zero bytes** (verified: 36,390 →
-0 on conditional request).
-
-## Design decisions worth knowing
-
-**Slices are precomputed, not queried.** Users want "Challenger NA" vs "all
-ranks EUW". Aggregating over the whole match table per request is too slow, so
-each cut is built ahead of time and listed in the manifest.
-
-**Tier filtering applies to participants, not matches.** A Challenger game
-contains seven opponents who may be Master or Diamond. Filtering by match would
-quietly contaminate an "apex only" slice with lower-tier boards. The publisher checks individual participants against ladder observations from the sampled set.
-
-**Under-sampled slices are dropped, not published.** `MIN_SAMPLE_TO_PUBLISH`
-(4,000 participants) — a slice below that produces noise dressed up as a tier
-list. In testing, EUW and KR were correctly withheld at ~3,850.
-
-**Patch history powers Trends.** The scheduler retains older matches. Published
-rankings use the selected set and client build. When Riot supplies no build
-number for a Set 18 match, the publisher assigns the patch from its match date and the release calendar.
-
-**Publishing is atomic.** Each build writes to `builds/<timestamp>/`, then flips
-a `current` symlink. A client mid-fetch never sees a half-written file, and
-rollback is one symlink change. The last 5 builds are retained.
-
-**Crawl failure never takes down serving.** If one region's crawl throws, the
-others continue and the previous build stays live. Stale data beats no data.
-
-## Capacity planning
-
-| Key type | Realistic scope |
-|---|---|
-| Development (20/s, 100/2min, expires daily) | one region, shallow crawl, dev only |
-| Personal, registered (20/s, 100/2min, no expiry) | daily crawl of three regions' apex ladders — what HexCall runs on |
-| Production | multi-region, 6h cadence, deeper ladders |
-
-HexCall is registered and approved on the developer portal as a personal
-product (app 870684). A production key would only be needed for more depth or
-frequency than the daily crawl; it requires Riot to review the live product.
-Note their approved use case list includes *"aggregate player stats (no specific
-players)"* without RSO, which is exactly what this pipeline does.
-
-## Still to build
-
-- `COMP_NAMES` in `providers.py` needs hand-editing each patch; community comp
-  names shift and auto-generated labels from trait signatures read awkwardly.
-- Browse-tab tier letters use fixed placement thresholds. Percentile-based
-  cutoffs would be better once you see real distributions — a patch where
-  everything clusters at 4.4 currently shows zero S-tiers.
-- Data Dragon lags patches by a day or two. `NameResolver.unresolved` tracks
-  IDs it couldn't name; watch it spike after each patch.
+A local publication can also be staged with `scripts/stage-data.sh` from the repository root. Review the diff before committing. Keep the synthetic demo separate from the public data.
