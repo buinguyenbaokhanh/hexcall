@@ -301,19 +301,17 @@ function SharedCarry({ stats, comp, view }) {
   </div>;
 }
 
-export function StatsPane({ view, comp, stats, contested = [] }) {
+export function StatsPane({ view, comp, stats, contested = [], commonFinish }) {
   const hist = view.placements || [];
-  const total = view.boards || comp.n;
+  const total = view.boards ?? comp.n;
   const filtered = comp.n != null && total !== comp.n;
-  const levels = view.level_curve || (!filtered && comp.levels) || [];
-  const usual = levels.reduce((best, l) => !best || l.pct > best.pct ? l : best, null);
   const contestedRate = Math.min(1, contested.reduce((sum, c) => sum + (c.others > 0 ? c.pct : 0), 0));
   const avg = view.avg_placement ?? comp.avg_placement;
   return (
     <div className="ci">
       <div className="ci-context">
         <Layers3 size={17} aria-hidden />
-        <p>{usual?.level > 0 && <strong>{usual.pct === 1 ? "All " + num(total) + " boards" : pct(usual.pct) + " of " + num(total) + " boards"} finished at level {usual.level}. </strong>}
+        <p>{commonFinish?.level > 0 && <strong>{commonFinish.pct === 1 ? "All " + num(total) + " boards" : pct(commonFinish.pct) + " of " + num(total) + " boards"} finished at level {commonFinish.level}. </strong>}
           Results describe final boards. Players who aimed for this comp and missed it may be absent.</p>
       </div>
       <div className="ci-grid ci-stats">

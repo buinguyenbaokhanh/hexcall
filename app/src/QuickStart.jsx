@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from "react";
 import {
-  ArrowRight, Check, ChevronRight, Coins, Crown, Pencil, RotateCcw,
-  Search, Sparkles, X,
+  ArrowRight, BarChart3, Check, ChevronRight, Coins, Crown, Pencil, RotateCcw,
+  Search, Sparkles,
 } from "lucide-react";
 import Positioning from "./Positioning.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
-import { COST_COLORS, pct } from "./table.jsx";
+import { COST_COLORS, num, pct } from "./table.jsx";
 import { matchesSearch } from "./compRanking.js";
 import { levelPlans } from "./levelPlans.js";
 import { unitGuide } from "./unitGuide.js";
@@ -37,8 +37,8 @@ function PlanRow({ option, title, context, active, select, label, early, swapOut
   return <div className="qs-option" data-active={active} data-early={early}
       onClick={e => { if (!e.target.closest("button")) select(); }}>
     <button className="qs-pick" onClick={select} aria-pressed={active} aria-label={label}>
-      <span>{active && <Check size={13} />}{title}{swapOut && <small>− {swapOut}</small>}</span>
-      <ChevronRight size={14} />
+      <span>{title}{swapOut && <small>− {swapOut}</small>}</span>
+      {active ? <Check size={15} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
     </button>
     <div className="qs-roster" style={{"--slots": Math.max(8,option.ids.length)}}>
       {option.ids.map(id => <PlanPortrait key={id} id={id} meta={championMeta[id]} unit={byId[id]}
@@ -104,7 +104,7 @@ function PriorityItems({ carry, itemMeta }) {
   </div>;
 }
 
-export default function QuickStart({ comp, view, stats, championMeta, itemMeta, traitMeta, boardCode,
+export default function QuickStart({ comp, view, stats, championMeta, itemMeta, traitMeta, boardCode, commonFinish,
   initialPlan, onPlan, onShowLevels, onCode }) {
   const plans = useMemo(() => levelPlans({comp, view, championMeta, itemMeta}), [comp,view,championMeta,itemMeta]);
   const [level, setLevel] = useState(initialPlan.level || view.lineup?.level);
@@ -132,13 +132,13 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
     counts.set(trait, (counts.get(trait) || 0) + 1);
   }
   const sharedTraits = [...counts].filter(([,n]) => n > 1).sort((a,b) => b[1]-a[1]).slice(0,5);
-  const finalLevels = view.level_curve || comp.levels || [];
-  const share = finalLevels.find(l => l.level === plan.level);
-  const shown = early ? plans.filter(p => p.level <= 6) : plan.variants;
+  const openings = plans.filter(p => p.level <= 6);
+  const openingRange = openings.length > 1 ? openings[0].level + "–" + openings.at(-1).level : openings[0]?.level;
+  const shown = early ? openings : plan.variants;
 
   const formation = { ...view, lineup: { level: plan.level, units: ids },
     carries: holder ? [{id:holder}] : [], units: early ? [] : view.units };
-  const source = custom ? "Custom Lineup" : observed ? "Ranked Example" : "Suggested Lineup";
+  const source = custom ? "Custom Lineup" : observed ? "Ranked Example" : early ? "Suggested Openers" : "Suggested Lineup";
   function choose(next, index = 0) {
     setLevel(next); setVariant(index); setCustom(null); setEditing(false);
     onPlan({level:next,variant:index});
@@ -150,31 +150,32 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
       advice: "Your lineup uses suggested positions. Copy the board to save these champions in Team Planner." };
     setCustom(edited); onPlan({level:plan.level,variant,custom:edited});
   }
-  const openings = plans.filter(p => p.level < 7);
-  const planTitle = observed && plan.level >= 10 ? "Level 10 Cap" :
-    comp.profile?.reroll && !early ? "Reroll Plan" : early ? "Opening Shops" : "Level " + plan.level + " Plan";
-  const advice = observed && plan.level >= 10 && share?.pct === 1 ?
-    "Every recorded board finished at level 10. Keep an upgraded carry until you can afford this finish." : current.advice;
+  const planTitle = observed && plan.level >= 10 ? "Level 10 Cap" : early ? "Opening Strategy" : "Next Move";
+  const advice = observed && plan.level === 10 && commonFinish?.level === 10 && commonFinish.pct === 1 ?
+    "Keep your upgraded carry in play. Save enough gold to roll after reaching level 10." : current.advice;
+  const finish = commonFinish && (commonFinish.pct === 1 ? "All " + num(view.boards ?? comp.n) + " boards" : pct(commonFinish.pct) + " of boards")
+    + " finished at Lv. " + commonFinish.level;
   return <div className="quick-start">
     <section className="qs-build" aria-label="Board Progression">
-      <div className="qs-levels" role="group" aria-label="Board Level">
-        {openings.length > 0 && <button onClick={() => choose(openings[0].level)} aria-pressed={!editing && early}>
-          Early<small>Lv. 4–6</small></button>}
-        {plans.filter(p => p.level >= 7).map(p => {
-          const rate = finalLevels.find(l => l.level === p.level);
-          return <button key={p.level} aria-label={"Level " + p.level} title={rate ? pct(rate.pct) + " of final boards" : "Suggested progression"}
-            aria-pressed={!editing && p.level === plan.level} onClick={() => choose(p.level)}>
-            Lv. {p.level}<small>{rate ? pct(rate.pct) : "Plan"}</small>
-          </button>;
-        })}
+      <div className="qs-caption">
+        <h4 className="section-title">{editing ? "Edit Level " + plan.level : source}</h4>
+        {finish && <button onClick={onShowLevels} aria-label={"Final Level Shares. " + finish} title="View Final Levels">
+          <BarChart3 size={15} aria-hidden="true" />{finish}<ChevronRight size={14} aria-hidden="true" />
+        </button>}
+      </div>
+      <div className="qs-toolbar">
+        <div className="qs-levels" role="group" aria-label="Board Level">
+          {openings.length > 0 && <button onClick={() => choose(openings[0].level)} aria-pressed={early}
+            aria-label={"Early Game, Lv. " + openingRange}>Lv. {openingRange}</button>}
+          {plans.filter(p => p.level >= 7).map(p =>
+            <button key={p.level} aria-label={"Level " + p.level} aria-pressed={p.level === plan.level}
+              onClick={() => choose(p.level)}>Lv. {p.level}</button>)}
+        </div>
         {Number(stats.tft_set) === 19 && Object.keys(championMeta).length > 0 &&
           <button className="qs-edit" aria-label={editing ? "Done Editing" : "Custom Board"} aria-pressed={editing}
-            onClick={() => setEditing(!editing)}>{editing ? <X size={15} /> : <Pencil size={14} />}
-            <small>{editing ? "Done" : "Custom"}</small></button>}
-      </div>
-      <div className="qs-caption">
-        <span>{editing ? "Edit Level " + plan.level : early ? "Suggested Openers" : source}</span>
-        <button onClick={onShowLevels}>Final Level Shares <ChevronRight size={13} /></button>
+            title={editing ? "Done Editing" : "Custom Board"} onClick={() => setEditing(!editing)}>
+            {editing ? <Check size={16} aria-hidden="true" /> : <Pencil size={14} aria-hidden="true" />}
+            <span>{editing ? "Done" : "Custom"}</span></button>}
       </div>
       {editing ? <Customize current={current} change={replace} championMeta={championMeta}
         reset={() => choose(plan.level, variant)} /> :
@@ -196,7 +197,7 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
       </div>}
       <div className="qs-call">
         <h4><Sparkles size={14}/>{custom ? "Custom Board" : planTitle}
-          {!custom && holder && holder !== carry?.id && <span>Holder · {name(holder)}</span>}</h4>
+          {!custom && holder && holder !== carry?.id && <span>Item Holder · {name(holder)}</span>}</h4>
         <p>{advice}</p>
         {!custom && !early && !!current.drop?.length && !!current.add?.length &&
           <div className="qs-swap"><span>{current.drop.map(name).join(", ")}</span><ArrowRight size={14}/>

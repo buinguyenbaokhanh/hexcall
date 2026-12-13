@@ -6,10 +6,16 @@ const roster = JSON.parse(readFileSync(new URL("../../data/champion-meta.json", 
 const names = new Map(Object.entries(codes).map(([id, n]) => [n, roster[id]?.name]));
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const picked = (root) => root.locator('.qs-option[data-active="true"] .qs-name');
+const finalLevels = root => root.getByRole("button", { name: /^Final Level Shares/ });
 
-async function openRow(page, context) {
+async function openRow(page, context, sample) {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.route(/^https:\/\//, route => route.abort());
+  if (sample) await page.route("**/data/comps/*/*.json*", async route => {
+    const detail = await (await route.fetch()).json();
+    Object.assign(detail.base, sample);
+    await route.fulfill({ json: detail });
+  });
   await page.goto("/");
   const row = page.locator(".comp-entry").first();
   await row.locator(".comp-title button").click();
@@ -40,8 +46,32 @@ async function verifyBoard(page, root, level) {
   return selected;
 }
 
+test("level controls stay separate from the ranked finish across board changes", async ({ page, context }) => {
+  const row = await openRow(page, context, {
+    boards: 73, level_curve: [{ level: 10, pct: 1, avg: 2.29 }],
+  });
+  const levels = row.getByRole("group", { name: "Board Level", exact: true });
+  await expect(levels.getByRole("button")).toHaveText(["Lv. 4–6", "Lv. 7", "Lv. 8", "Lv. 9", "Lv. 10"]);
+  await expect(levels.locator("small")).toHaveCount(0);
+  await expect(finalLevels(row)).toHaveText("All 73 boards finished at Lv. 10");
+  await button(levels, "Level 7").click();
+  await expect(button(levels, "Level 7")).toHaveAttribute("aria-pressed", "true");
+  await expect(finalLevels(row)).toHaveText("All 73 boards finished at Lv. 10");
+});
+
+test("unreported final levels do not borrow a summary from the overall comp", async ({ page, context }) => {
+  const row = await openRow(page, context, { boards: 11, level_curve: [] });
+  await expect(row.locator(".qs-caption button")).toHaveCount(0);
+  await expect(button(row, "Level 7")).toBeVisible();
+});
+
 test("Quick Start follows the selected opener, level and flex lineup through the guide", async ({ page, context }) => {
-  const row = await openRow(page, context);
+  const row = await openRow(page, context, {
+    boards: 250, level_curve: [
+      { level: 8, pct: 0.372, avg: 4.84 },
+      { level: 9, pct: 0.628, avg: 3.25 },
+    ],
+  });
   const rankedLevel = await picked(row).count();
   const ranked = await verifyBoard(page, row, rankedLevel);
   await row.getByRole("button", { name: /^Early/ }).click();
@@ -53,8 +83,11 @@ test("Quick Start follows the selected opener, level and flex lineup through the
   await button(row, "Alternative 1").click();
   const alternative = await verifyBoard(page, row, 7);
   expect(alternative).not.toEqual(core);
-  await button(row, "Final Level Shares").click();
+  await expect(finalLevels(row)).toHaveText("62.8% of boards finished at Lv. 9");
+  await finalLevels(row).click();
   await expect(button(row, "Final Levels")).toHaveAttribute("aria-pressed", "true");
+  await expect(row.locator(".cc-levels")).toContainText("62.8%");
+  await expect(row.locator(".cc-levels")).toContainText("37.2%");
   await button(row, "Quick Start").click();
   await expect(picked(row)).toHaveText(alternative);
   await button(row, "Full Build Guide").click();
