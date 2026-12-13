@@ -26,6 +26,7 @@ import math
 import sqlite3
 from collections import defaultdict, Counter
 from dataclasses import dataclass, field, asdict
+from itertools import combinations
 
 # Augment IDs matching these are excluded from all published stats.
 LEGEND_AUGMENT_PREFIXES = ("TFT_Augment_Legend", "TFT9_Augment_Legend", "Legend_")
@@ -48,6 +49,7 @@ MIN_SAMPLES_CHAMPION = 40
 # spread of where a unit gets played without turning into a second tier list.
 TOP_COMPS_PER_CHAMPION = 4
 TOP_HOLDERS_PER_ITEM = 8
+TOP_PAIRINGS_PER_GROUP = 3
 
 MIN_SAMPLES_ITEM = 40
 MIN_SAMPLES_TRAIT = 40
@@ -322,6 +324,28 @@ def iter_lobbies(conn: sqlite3.Connection, game_version_like: str | None = None,
     yield from _iter_lobbies_sql(conn, sql, params, queue_id, puuid_filter)
 
 
+def _top_pairings(boards: Counter, wins: Counter, published: dict) -> dict:
+    """Most frequent partners per category, with firsts among shared boards.
+
+    Both IDs must have published stats in this slice, so every result can be
+    looked up in the catalogue. Each direction has its own top three.
+    """
+    result = {group: {} for group in published}
+    for (a, b), n in boards.items():
+        if n < MIN_SAMPLES_PAIR or a[1] not in published[a[0]] or b[1] not in published[b[0]]:
+            continue
+        win_rate = round(wins[a, b] / n, 4)
+        for (source, key), (target, partner) in ((a, b), (b, a)):
+            rows = result[source].setdefault(key, {}).setdefault(target, [])
+            rows.append({"id": partner, "n": n, "win_rate": win_rate})
+    for sources in result.values():
+        for groups in sources.values():
+            for rows in groups.values():
+                rows.sort(key=lambda r: (-r["n"], r["id"]))
+                del rows[TOP_PAIRINGS_PER_GROUP:]
+    return result
+
+
 def build_stats(conn: sqlite3.Connection, **filters) -> dict:
     comp_stats: dict[str, Stat] = defaultdict(Stat)
     aug_stats: dict[str, Stat] = defaultdict(Stat)
@@ -334,6 +358,7 @@ def build_stats(conn: sqlite3.Connection, **filters) -> dict:
     item_stats: dict[str, Stat] = defaultdict(Stat)
     item_holder_stats: dict[tuple[str, str], Stat] = defaultdict(Stat)
     trait_stats: dict[tuple[str, int], Stat] = defaultdict(Stat)
+    paired_boards, paired_wins = Counter(), Counter()
     comp_shapes: dict[str, dict] = {}
     comp_breakpoints: dict[str, Counter] = defaultdict(Counter)
     versus: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
@@ -389,9 +414,11 @@ def build_stats(conn: sqlite3.Connection, **filters) -> dict:
         # the list would shift every later augment into the wrong slot and
         # silently mislabel 3rd picks as 2nd.
         raw_augs = p.get("augments") or []
+        seen_augs: set[str] = set()
         for slot, a in enumerate(raw_augs):
-            if is_legend_augment(a):
+            if not a or is_legend_augment(a) or a in seen_augs:
                 continue
+            seen_augs.add(a)
             aug_stats[a].add(placement)
             pair_stats[(a, sig)].add(placement)
             if slot < AUGMENT_SLOTS:
@@ -423,10 +450,22 @@ def build_stats(conn: sqlite3.Connection, **filters) -> dict:
             if len(items) >= 2:
                 unit_items[cid]["+".join(items)].add(placement)
 
+        seen_traits: set[str] = set()
         for t in p.get("traits", []):
             name, units = t.get("name"), t.get("num_units", 0)
             if name and t.get("tier_current", 0) > 0 and units:
                 trait_stats[(name, units)].add(placement)
+                seen_traits.add(name)
+
+        # Pair on one player's final board, across holders and active trait
+        # counts. Stable ordering gives each unordered pair just one key.
+        present = [(group, key)
+                   for group, ids in (("items", seen_items), ("traits", seen_traits),
+                                      ("augments", seen_augs))
+                   for key in sorted(ids)]
+        paired_boards.update(combinations(present, 2))
+        if placement == 1:
+            paired_wins.update(combinations(present, 2))
 
     baseline = sum(s.placement_sum for s in comp_stats.values()) / max(total, 1)
 
@@ -585,6 +624,9 @@ def build_stats(conn: sqlite3.Connection, **filters) -> dict:
         "items": item_rows,
         "item_holders": dict(item_holders),
         "traits": dict(traits),
+        "pairings": _top_pairings(paired_boards, paired_wins, {
+            "items": item_rows, "traits": traits, "augments": augments,
+        }),
     }
 
 

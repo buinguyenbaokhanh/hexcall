@@ -31,7 +31,12 @@ on:
     # little at this rate limit and adds a data commit each time.
     - cron: "23 2 * * *"
   workflow_dispatch:
-  # One-time refresh while migrating the match store to Set 19.
+    inputs:
+      pairings_only:
+        description: Recalculate pairings from the matching cached boards without crawling
+        type: boolean
+        default: false
+  # Refresh the existing ranked snapshots when rolling out paired stats.
   push:
     branches: [main]
     paths: [".github/workflows/crawl.yml"]
@@ -54,6 +59,8 @@ jobs:
   crawl:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    env:
+      PAIRINGS_ONLY: ${{ github.event_name == 'push' || inputs.pairings_only == true }}
     steps:
       - uses: actions/checkout@v4
 
@@ -66,6 +73,7 @@ jobs:
       - run: pip install -r pipeline/requirements.txt
 
       - name: Check the API key is configured
+        if: env.PAIRINGS_ONLY != 'true'
         env:
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
         run: |
@@ -90,6 +98,10 @@ jobs:
             tft-db-set${{ env.CACHE_GENERATION }}-
             tft-db-set18-49001300654
 
+      - name: Update pairings from the published sample
+        if: env.PAIRINGS_ONLY == 'true'
+        run: python pipeline/refresh_pairings.py
+
       # Roughly 600 ladder players across the three regions the site
       # publishes. Matches already in the store cost nothing, so after the
       # first run of a set most of the budget goes on new games. At 100
@@ -97,6 +109,7 @@ jobs:
       # timeout leaves room for a cold store without letting a stuck run eat
       # the job's whole allowance before the store is saved.
       - name: Crawl and publish
+        if: env.PAIRINGS_ONLY != 'true'
         working-directory: pipeline
         timeout-minutes: 150
         env:
@@ -111,7 +124,7 @@ jobs:
 
       - name: Save match store
         uses: actions/cache/save@v4
-        if: always()
+        if: always() && env.PAIRINGS_ONLY != 'true'
         with:
           path: |
             pipeline/tft.db
@@ -125,13 +138,16 @@ jobs:
       - name: Stage published data
         id: stage
         run: |
-          if [ ! -e pipeline/public/current/manifest.json ]; then
+          if [ "$PAIRINGS_ONLY" = "true" ]; then
+            git add -u data
+          elif [ ! -e pipeline/public/current/manifest.json ]; then
             echo "::warning::no build was published this run -- data/ left unchanged"
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
+          else
+            scripts/stage-data.sh
+            git add -A data
           fi
-          scripts/stage-data.sh
-          git add -A data
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
@@ -154,6 +170,9 @@ jobs:
           print(head + "\n\n" + "\n".join(lines))
           PY
           )
+          if [ "$PAIRINGS_ONLY" = "true" ]; then
+            msg="Add ranked pairing counts and win rates to existing samples"
+          fi
           git commit -m "$msg"
           # Pick up anything pushed while the crawl ran. Only data/ changes
           # here, so this rebases cleanly unless someone else also committed
