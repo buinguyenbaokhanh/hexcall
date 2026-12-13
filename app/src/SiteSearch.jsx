@@ -8,7 +8,7 @@ const normalize = (text) => text.toLowerCase().replace(/['’]/g, "").trim();
 function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta) {
   const results = [];
   const seen = new Set();
-  function add(page, label, kind, isPage = false, alias, icon, unitId) {
+  function add(page, label, kind, isPage = false, alias, icon, unitId, itemId) {
     if (!label) return;
     const term = normalize(label);
     const key = [page, kind, kind === "Unit" ? unitId : kind === "Augment" ? label : term].join("|");
@@ -16,7 +16,7 @@ function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta)
     seen.add(key);
     const terms = alias ? [term, normalize(alias)] : [term];
     if (isPage && page === "champions") terms.push("units");
-    results.push({ key, page, label, terms, kind, isPage, icon, unitId });
+    results.push({ key, page, label, terms, kind, isPage, icon, unitId, itemId });
   }
   for (const group of groups)
     for (const { id, title, navLabel } of group.pages) add(id, title, group.label, true, navLabel);
@@ -25,7 +25,7 @@ function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta)
       championMeta[id]?.icon || stats.champion_icons?.[id], id);
   for (const id of Object.keys(stats.items || {}))
     add("items", itemMeta[id]?.name || stats.item_names?.[id] || id, "Item", false, null,
-      itemMeta[id]?.icon || stats.item_icons?.[id]);
+      itemMeta[id]?.icon || stats.item_icons?.[id], null, id);
   for (const id of Object.keys(stats.traits || {}))
     add("traits", traitMeta[id]?.name || stats.trait_names?.[id] || id, "Trait");
   for (const id of Object.keys(stats.comps || {})) {
@@ -103,7 +103,7 @@ export default function SiteSearch({ onClose, stats, championMeta, augmentMeta, 
             const Art = r.kind === "Augment" ? AugmentIcon : r.kind === "Item" ? ItemIcon : ChampionIcon;
             return <button key={r.key} onClick={() => choose(r)}>
               <span className="search-icon" aria-hidden="true">
-                {r.icon ? <Art size={27} unitId={r.unitId} src={r.icon} name={r.label} /> : <Icon size={17} />}
+                {r.icon ? <Art size={27} unitId={r.unitId} meta={itemMeta[r.itemId]} src={r.icon} name={r.label} /> : <Icon size={17} />}
               </span>
               <span>{r.label}</span><small>{description}</small><ArrowUpRight size={14} />
             </button>;

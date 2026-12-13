@@ -57,7 +57,7 @@ function Portrait({ unit, meta, items, index, compact = false }) {
         carry && <Crown className="carry" size={15} aria-label="Carry" />)}
       {!compact && !!unit.items?.length && <span className="comp-gear">
         {unit.items.slice(0, 3).map((id, i) => (
-          <ItemIcon key={i} src={unit.item_icons?.[i]} name={items[id]?.name || id} size={14} />
+          <ItemIcon key={i} src={items[id]?.icon || unit.item_icons?.[i]} name={items[id]?.name || id} size={14} meta={items[id]} />
         ))}
       </span>}
     </ChampionButton>

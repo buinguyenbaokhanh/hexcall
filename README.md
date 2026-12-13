@@ -16,7 +16,7 @@
 
 In [Units](docs/hexcall-units.png), select a champion to compare star levels and see the items they held most often. **Find an Item Holder** shows who used a particular item in this comp. **3-Star Targets** appears when at least one champion has enough three-star results. **Matchups** compares opponents in shared lobbies, with up to six of the toughest reported pairings first.
 
-Hover over any lineup portrait to see the champion’s **class, origin, role and stats**. Click or tap to keep the card open. With a keyboard, tab to a lineup, move with **←** and **→**, press **Enter** to open and **Esc** to close. Search **Champions** by name, class, origin or role.
+Hover over any lineup portrait to see the champion’s **class, origin, role and stats**. Hover over an item icon or its name in the card to see [both crafting components](docs/hexcall-recipe.png). Click or tap the portrait to keep the card open, then select an item for its recipe. With a keyboard, tab to a lineup, move with **←** and **→**, press **Enter** to open and **Esc** to close. Search **Champions** by name, class, origin or role.
 
 Use **Ctrl/⌘ + K** to search across pages and game data. Collapse the desktop sidebar for more room. On mobile, tap **More** to reach the full directory. **Meta Trends** lets you inspect daily values and sample sizes.
 

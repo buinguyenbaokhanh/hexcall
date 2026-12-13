@@ -219,7 +219,7 @@ export default function App() {
               {tab === "champions" && <ChampionsTab stats={stats} {...catalogs} />}
               {tab === "items" && <ItemsTab stats={stats} {...catalogs} />}
               {tab === "traits" && <TraitsTab stats={stats} {...catalogs} />}
-              {tab === "trends" && <TrendsTab stats={stats} {...source} traitMeta={traits.data} />}
+              {tab === "trends" && <TrendsTab stats={stats} {...source} traitMeta={traits.data} itemMeta={items.data} />}
               {tab === "review" && <Review stats={stats} {...source} traitMeta={traits.data} />}
             </React.Fragment>}
           </main>

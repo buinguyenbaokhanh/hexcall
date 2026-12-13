@@ -1,0 +1,10 @@
+.item-recipe {
+  display: grid; grid-template-columns: minmax(0,1fr) 20px minmax(0,1fr); align-items: center;
+  gap: 6px; margin-top: 9px; color: var(--text); text-align: center;
+}
+.recipe-part {
+  display: flex; flex-direction: column; align-items: center; align-self: start; gap: 6px;
+  font: 560 11.5px/1.3 Inter, sans-serif; text-wrap: balance; overflow-wrap: anywhere;
+}
+.recipe-part > :first-child { border-radius: 6px; }
+.recipe-plus { color: var(--accent); font: 500 19px/1 Inter, sans-serif; align-self: start; margin-top: 4px; }
