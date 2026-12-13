@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   AlertTriangle, CalendarDays, ChevronDown, CircleHelp, Database, Globe2,
-  RefreshCw, Search, WifiOff, Layers, History, PanelLeftClose, PanelLeftOpen,
+  RefreshCw, Search, WifiOff, Layers, History, PanelLeftClose, PanelLeftOpen, Monitor,
 } from "lucide-react";
 import { ChampionProvider } from "./ChampionPeek.jsx";
 import SiteSearch from "./SiteSearch.jsx";
@@ -70,14 +70,15 @@ function Guide({ onClose, stats, label }) {
         <p>Average placement runs from 1st to 8th. Lower is better. Top 4 and win rate show how often a board finished in the top four or took first. Play rate is its share of the sample.</p>
         <p>Green marks stronger results, yellow is close to an even lobby and red marks weaker results. For Play Rate, deeper orange means the comp appears more often.</p>
         <p>Tiers rank comps by average placement within the selected sample. S covers roughly the top 10%. Smaller samples can move more from game to game.</p>
+        <p>Quick Start marks the lineup from a real match as a ranked example. Other lineups, stage timings and starting hexes are suggestions. Level shares describe where games ended. A Level 10 Cap is an expensive finish and can be risky to plan for early.</p>
         <h3>Choosing Units and Items</h3>
-        <p>Open a comp and select Units to see frequent partners and their most common star levels. Pick an item to compare holders. Item counts include duplicate copies. Popular Components ranks the ingredients in the comp’s most frequently equipped items.</p>
+        <p>Open Units &amp; Items in a comp to see frequent partners and their most common star levels. Pick an item to compare holders. Item counts include duplicate copies. Carousel Priority ranks the components used in the carry’s most frequent items.</p>
         <h3>Reading a Champion</h3>
         <p>Hover over a lineup portrait to see the champion’s class, origin and role. Click or tap to keep the card open. With a keyboard, tab to a lineup and use the left and right arrows to explore it.</p>
-        <p>Base stats describe a one-star champion before items. Ranked results cover all boards containing that champion in the selected sample. Stars describe the selected lineup. Items in This Comp shows a recorded combination for that comp. Ranked Build shows an example from the wider sample.</p>
+        <p>Base stats describe a one-star champion before items. Ranked results cover all boards containing that champion in the selected sample. Gold stars in Quick Start mark champions that reached three stars more than half the time in this comp. Items in This Comp shows a recorded combination for that comp. Ranked Build shows an example from the wider sample.</p>
         <h3>Building a Team</h3>
-        <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. The overlapping squares copy the champions in the ranking row. Use Copy Board Code under Positioning to import the exact example lineup into the TFT Team Planner. The codes include champions only. The chain icon copies a link to the guide with the same ranked sample. Use Show Hidden to restore a comp you hid.</p>
-        <p>Build Advisor uses available augment descriptions to find matching boards. When descriptions are missing, browse by carry, trait or style. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
+        <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. The overlapping squares copy the sampled lineup. Use Copy Board Code to import the champions you are currently viewing. The codes include champions only. The chain icon copies a link to the guide with the same ranked sample. Use Show Hidden to restore a comp you hid.</p>
+        <p>Build Advisor uses your stage, resources, champions, items and augment descriptions to suggest boards. When descriptions are missing, browse by carry, trait or style. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
         <h3>Data Coverage</h3>
         {stats && <p>{label} · {stats.sample_size.toLocaleString()} boards.
           {tiers && ` The crawler starts from the ${tiers} ladders. The All Ranks option includes other players in those lobbies.`}
@@ -100,7 +101,15 @@ export default function App() {
   const traits = useCatalog("trait-meta", version);
   const [tab, setTab] = useState(currentPage);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [guideCode, setGuideCode] = useState();
   const [openComp, setOpenComp] = useState(null);
+  const [focusMode, setFocusMode] = useState(() => {
+    try { return localStorage.getItem("hexcall:compact") === "1"; } catch { return false; }
+  });
+  function toggleFocus() {
+    setFocusMode(!focusMode);
+    try { localStorage.setItem("hexcall:compact", focusMode ? "0" : "1"); } catch { /* session only */ }
+  }
   const [showInfo, setShowInfo] = useState(false);
   const [compactNav, setCompactNav] = useState(() => {
     try {
@@ -128,10 +137,22 @@ export default function App() {
   const failedCatalogs = [items, champions, augments, traits].filter((c) => c.failed);
 
   function changeComp(next) {
+    setGuideCode(undefined);
     clearCompLink();
     setPendingComp(null);
     setMissingComp(false);
-    setOpenComp(next);
+    // Give locally opened guides one history entry. Back restores the same page,
+    // filters, item selection and scroll position without a hash navigation.
+    if (next) {
+      const { sig, name, initialItem, initialLevel, initialPlan, initialPane } = next;
+      const state = { hexcallGuide: { sig, name, initialItem, initialLevel, initialPlan, initialPane }, sliceId };
+      if (window.history.state?.hexcallGuide) window.history.replaceState(state, "");
+      else window.history.pushState(state, "");
+      setOpenComp(state.hexcallGuide);
+    } else {
+      setOpenComp(null);
+      if (window.history.state?.hexcallGuide) window.history.back();
+    }
   }
 
   useEffect(() => {
@@ -154,9 +175,15 @@ export default function App() {
       mainRef.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }
+    function onHistory(e) {
+      setGuideCode(undefined);
+      setOpenComp(e.state?.hexcallGuide || null);
+    }
+    window.addEventListener("popstate", onHistory);
     window.addEventListener("hashchange", onRoute);
     window.addEventListener("keydown", shortcut);
     return () => {
+      window.removeEventListener("popstate", onHistory);
       window.removeEventListener("hashchange", onRoute);
       window.removeEventListener("keydown", shortcut);
     };
@@ -183,24 +210,28 @@ export default function App() {
     <FocusProvider>
     <ChampionProvider stats={stats} sliceId={sliceId} {...catalogs}>
       <button className="skip-nav" onClick={() => mainRef.current?.focus()}>Skip to Page Content</button>
-      <header className="site-header" data-compact={compactNav}>
+      <header className="site-header" data-compact={compactNav || focusMode}>
         <div className="header-inner">
           <div className="brand">
             <a href="#/comps" className="wordmark" aria-label="HexCall home">
               <img src={`${import.meta.env.BASE_URL}hexcall.svg`} width="32" height="36" alt="" />
               <span>Hex<b>Call</b></span>
             </a>
-            <button className="icon-btn rail-toggle" aria-controls="main-nav" aria-expanded={!compactNav}
+            {!focusMode && <button className="icon-btn rail-toggle" aria-controls="main-nav" aria-expanded={!compactNav}
                     aria-label={compactNav ? "Expand Sidebar" : "Collapse Sidebar"}
                     title={compactNav ? "Expand Sidebar" : "Collapse Sidebar"} onClick={toggleNav}>
               {compactNav ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-            </button>
+            </button>}
           </div>
           <button className="jump-trigger" onClick={() => setSearchOpen(true)} aria-haspopup="dialog" aria-label="Search HexCall">
             <Search size={17} /><span>Search HexCall…</span>
             <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd>
           </button>
           <div className="header-tools">
+            <button className="icon-btn compact-toggle" aria-label="Compact Mode" aria-pressed={focusMode}
+                    onClick={toggleFocus} title={focusMode ? "Exit Compact Mode" : "Compact Mode for In-Game Use"}>
+              <Monitor size={17} /><span>Compact</span>
+            </button>
             {manifest && <label className="sample-select">
               <Globe2 size={16} />
               <span aria-hidden="true">{{"global-all": "Global", "global-apex": "Apex", "sg2-all": "SEA"}[sliceId] || sliceId?.split("-")[0].toUpperCase()}</span>
@@ -220,7 +251,7 @@ export default function App() {
         </div>
       </header>
 
-      <div className="workspace-shell" data-compact={compactNav}>
+      <div className="workspace-shell" data-compact={compactNav || focusMode} data-focus={focusMode}>
         <Navigation active={tab} onInfo={() => setShowInfo(true)} />
         <div className="content-wrap">
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
@@ -243,9 +274,9 @@ export default function App() {
             </div>}
             {stats && <React.Fragment key={setNumber}>
               {tab === "comps" && <CompsTab stats={stats} {...catalogs} {...source} version={version} onOpenComp={changeComp} />}
-              {tab === "advisor" && <Advisor stats={stats} {...catalogs} onOpenComp={setOpenComp}
+              {tab === "advisor" && <Advisor stats={stats} {...catalogs} onOpenComp={changeComp}
                                              catalogLoading={augments.loading} onRetry={augments.retry} />}
-              {tab === "planner" && <Planner stats={stats} {...catalogs} onOpenComp={setOpenComp}
+              {tab === "planner" && <Planner stats={stats} {...catalogs} onOpenComp={changeComp}
                                              catalogLoading={items.loading} onRetry={items.retry} />}
               {tab === "augments" && <AugmentsTab {...catalogs} catalogLoading={augments.loading} onRetry={augments.retry} />}
               {tab === "champions" && <ChampionsTab stats={stats} {...catalogs} />}
@@ -273,8 +304,8 @@ export default function App() {
       {!staticMode && stats && <ChatDock {...source} datasetLabel={`Set ${setNumber} · Patch ${patch}`} tabLabel={page.navLabel || page.title} />}
       {searchOpen && <SiteSearch onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
       {comp && <Dialog title={openComp.name} onClose={() => changeComp(null)} wide
-                       actions={<CompCopyActions comp={{ ...comp, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact />}>
-        <CompBuild key={openComp.sig} {...source} {...catalogs} comp={{ ...comp, sig: openComp.sig, name: openComp.name }}
+                       actions={<CompCopyActions linkOnly={guideCode === null} comp={{ ...comp, lineup_code:guideCode ?? comp.lineup_code, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact />}>
+        <CompBuild onCode={setGuideCode} key={openComp.sig} initialLevel={openComp.initialLevel} initialPlan={openComp.initialPlan} initialPane={openComp.initialPane} initialItem={openComp.initialItem} {...source} {...catalogs} comp={{ ...comp, sig: openComp.sig, name: openComp.name }}
                    stats={stats} onOpenComp={changeComp} version={version} slug={stats.comp_slugs?.[openComp.sig]}
                    selectedAugments={[]} augmentNames={stats.augment_names} augmentIcons={stats.augment_icons}
                    compPairs={(stats.augment_comp_pairs || []).filter((p) => p.comp === openComp.sig)}

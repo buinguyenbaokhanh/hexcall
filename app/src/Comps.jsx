@@ -8,7 +8,8 @@ import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { assignTiers, TIER_COLORS } from "./tiers.jsx";
 import { COST_COLORS } from "./table.jsx";
-import { metricColor, metrics, normalize, playstyle, selectComps } from "./compRanking.js";
+import { lineupUnits, metricColor, metrics, normalize, playstyle, searchTerm, selectComps } from "./compRanking.js";
+import { PivotComparison } from "./Pivots.jsx";
 import Dialog from "./Dialog.jsx";
 import CompDetail from "./CompDetail.jsx";
 import { CompCopyActions } from "./TeamCodeButton.jsx";
@@ -75,9 +76,10 @@ function moveAlongLineup(event) {
   portraits[(index + (event.key === "ArrowRight" ? 1 : -1) + portraits.length) % portraits.length].focus();
 }
 
-function Comparison({ rows, onClose, onOpen }) {
+function Comparison({ rows, onClose, onOpen, championMeta, itemMeta }) {
   return (
     <Dialog title="Compare Comps" onClose={onClose} wide>
+      <PivotComparison from={rows[0]} to={rows[1]} championMeta={championMeta} itemMeta={itemMeta} />
       <div className="compare-wrap">
         <table className="compare-table">
           <thead><tr><th scope="col">Comp</th>
@@ -97,7 +99,6 @@ function Comparison({ rows, onClose, onOpen }) {
               </tr>;
             })}
             <tr><th scope="row">Style</th>{rows.map((r) => <td key={r.sig}>{r.style || "—"}</td>)}</tr>
-            <tr><th scope="row">Units</th>{rows.map((r) => <td key={r.sig}>{r.board?.map((u) => u.name).join(", ")}</td>)}</tr>
             <tr><th scope="row">Guide</th>{rows.map((r) => <td key={r.sig}>
               <button className="hc-control" onClick={() => { onClose(); onOpen(r); }}>View Build</button>
             </td>)}</tr>
@@ -191,10 +192,16 @@ export default function Comps(props) {
 
   const rows = useMemo(() => assignTiers(Object.entries(stats.comps).map(([sig, comp]) => {
     const name = stats.comp_names?.[sig] || sig;
-    const tokens = [name, ...(comp.board || []).map((u) => u.name),
-      ...(comp.traits || []).map((t) => t.display || t.name)];
-    return { sig, name, ...comp, style: playstyle(comp), search: normalize(tokens.join(" ")) };
-  })), [stats]);
+    const board = lineupUnits(comp, championMeta, itemMeta).map(u => ({
+      ...u, name: championMeta[u.id]?.name || stats.champion_names?.[u.id] || u.name,
+    }));
+    const itemNames = Object.keys(comp.item_uses || {}).map(id => itemMeta[id]?.name || stats.item_names?.[id]);
+    const tokens = [name, ...board.map(u => u.name), ...itemNames,
+      ...(comp.traits || []).map(t => t.display || stats.trait_names?.[t.name] || t.name)];
+    return { ...comp, sig, name, board, style: playstyle(comp), search: normalize(tokens.join(" ")) };
+  })), [stats, championMeta, itemMeta]);
+  const searchItem = query && Object.keys(stats.item_names || {}).find(id =>
+    normalize(itemMeta[id]?.name || stats.item_names[id]) === searchTerm(query));
   useEffect(() => {
     setComparing(false);
     setShowHidden(false);
@@ -203,7 +210,9 @@ export default function Comps(props) {
     setLimit(BATCH);
   }, [sliceId]);
   const savedCount = rows.filter((c) => saved.has(c.sig)).length;
-  const matched = selectComps(rows, { query, tier, style, minimum, sort, saved: onlySaved && saved });
+  const candidates = searchItem ? rows.filter(c => Object.hasOwn(c.item_uses || {}, searchItem)) : rows;
+  const matched = selectComps(candidates, { query, tier, style, minimum, sort, saved: onlySaved && saved });
+  const openBuild = c => onOpenComp({ ...c, initialItem:searchItem || undefined });
   const hiddenCount = matched.filter((c) => hidden.has(c.sig)).length;
   const viewingHidden = showHidden && hiddenCount > 0;
   const filtered = matched.filter((c) => hidden.has(c.sig) === viewingHidden);
@@ -224,7 +233,7 @@ export default function Comps(props) {
       {sort.asc ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
     </button>
   </div>;
-  const chosen = rows.filter((c) => selected?.includes(c.sig));
+  const chosen = (selected || []).map(sig => rows.find(c => c.sig === sig)).filter(Boolean);
   const shown = tiers ? filtered.length : Math.min(limit, filtered.length);
   function sortBy(metric) {
     setSort({ key: metric.key, asc: sort.key === metric.key ? !sort.asc : !!metric.asc });
@@ -268,7 +277,7 @@ export default function Comps(props) {
       <div className="comp-tools">
         <div className="comp-search hc-control">
           <Search size={17} />
-          <input aria-label="Search Comps, Champions or Traits" placeholder="Comp, Champion or Trait"
+          <input aria-label="Search Comps, Champions, Traits or Items" placeholder="Comp, Champion, Trait or Item"
                  value={query} onChange={(e) => { edit(e.target.value); setLimit(BATCH); }} />
           {query && <button aria-label="Clear Search" onClick={() => edit("")}><X size={16} /></button>}
         </div>
@@ -308,6 +317,7 @@ export default function Comps(props) {
           <span className="with-pointer">Hover over champions for stats and items for recipes</span>
           <span className="with-touch">Tap a champion for class and stats</span>
         </div>
+        {!hiddenCount && <span className="rank-basis">Tiers reflect final placement · {searchItem ? "Includes reported item holders" : "Open Quick Start for a game plan"}</span>}
         {hiddenCount > 0 && <button className="show-hidden" type="button" aria-pressed={showHidden}
           onClick={() => { setShowHidden(!showHidden); setLimit(BATCH); }}>
           {showHidden ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -316,7 +326,7 @@ export default function Comps(props) {
       </div>
       {filtered.length > 0 ? <>
         {tiers ? <TierOverview rows={filtered} championMeta={championMeta} sort={sort} saved={saved}
-                              toggle={toggle} chosen={chosen} selecting={!!selected} onOpen={onOpenComp}
+                              toggle={toggle} chosen={chosen} selecting={!!selected} onOpen={openBuild}
                               onSelect={select} hidden={hidden} onHide={hide} /> : <>
         <div className="comp-list">
           {filtered.slice(0, limit).map((c) => {
@@ -325,7 +335,7 @@ export default function Comps(props) {
             const blocked = !!selected && chosen.length === 2 && !marked;
             const activate = () => {
               if (selected) select(c.sig);
-              else if (cards) onOpenComp(c);
+              else if (cards) openBuild(c);
               else setExpanded(open ? null : c.sig);
             };
             return (
@@ -337,7 +347,7 @@ export default function Comps(props) {
                   <div className="comp-title">
                     <button onClick={activate} disabled={blocked} aria-expanded={selected || cards ? undefined : open} aria-haspopup={cards && !selected ? "dialog" : undefined}
                             aria-pressed={marked}>{c.name}</button>
-                    <span className="comp-subtitle" data-style={c.style}>
+                    <span className="comp-subtitle" data-style={c.style} title="Based on final levels and three-star shares">
                       {c.style && (c.style === "Reroll" ? <Repeat2 size={13} /> : <ChevronsUp size={13} />)}
                       {c.style}<span className="board-label">{c.style && " · "}{c.n.toLocaleString()} Boards</span>
                     </span>
@@ -376,7 +386,7 @@ export default function Comps(props) {
                     </>}
                   </div>
                 </div>
-                {open && <CompDetail key={sliceId} {...props} comp={c} />}
+                {open && <CompDetail key={sliceId + (searchItem || "")} {...props} comp={c} initialItem={searchItem || undefined} />}
               </article>
             );
           })}
@@ -400,10 +410,10 @@ export default function Comps(props) {
           <button className="hc-control" onClick={() => switchView(false)}>Browse All Comps</button>
         </> : <>
           <Search size={25} /><h3>{rows.length ? "No Matching Comps" : "No Ranked Comps in This Sample"}</h3>
-          <p>{rows.length ? "Try a different champion or clear your filters." : "Choose another ranked sample above."}</p>
+          <p>{rows.length ? "Try a champion, item or trait, or clear your filters." : "Choose another ranked sample above."}</p>
         </>}
       </div>}
-      {comparing && chosen.length === 2 && <Comparison rows={chosen} onClose={() => setComparing(false)} onOpen={onOpenComp} />}
+      {comparing && chosen.length === 2 && <Comparison rows={chosen} championMeta={championMeta} itemMeta={itemMeta} onClose={() => setComparing(false)} onOpen={openBuild} />}
     </section>
   );
 }

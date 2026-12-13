@@ -46,11 +46,12 @@ export function BoardCodeButton({ code }) {
                      help="Paste this code into the TFT Team Planner to import the champions on the positioning board." />;
 }
 
-export function CompCopyActions({ comp, sliceId, compact = false }) {
+export function CompCopyActions({ comp, sliceId, compact = false, linkOnly = false }) {
+  const code = comp.lineup_code || comp.team_code;
   return <>
     <CopyAction compact={compact} value={compLink(comp.sig, sliceId)} field="Comp Link"
                 label="Copy Comp Link" icon={Link2} help="Copy this link to open the same comp guide and ranked sample." />
-    {comp.team_code ? <TeamCodeButton compact={compact} code={comp.team_code} /> :
+    {linkOnly ? null : code ? <TeamCodeButton compact={compact} code={code} /> :
       <CopyAction compact={compact} value={comp.board?.map((u) => u.name).filter(Boolean).join(", ")}
                   field="Champion Names" label="Copy Champion Names" icon={Copy}
                   help="A Team Planner code is unavailable for this lineup. You can copy the champion names here." />}

@@ -12,7 +12,7 @@ const TYPES = {
   Econ: "#ffd083", Items: "#86bfff", Combat: "#ff9989", Scaling: "#8fe3d2",
   Reroll: "#d3a4ff", Level: "#82e792", Traits: "#f8a0cc",
 };
-const normalize = (text) => text.toLowerCase().replace(/['’]/g, "").trim();
+import { normalize, searchTerm } from "./compRanking.js";
 const readable = (name) => name && !/^(DA_|TFT\d*_)/i.test(name);
 
 // Multiple source IDs can describe the same augment. Group by displayed name,
@@ -170,7 +170,7 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
     return totals;
   }, [rows]);
   const filtered = useMemo(() => {
-    const term = normalize(query);
+    const term = searchTerm(query);
     const rank = (r) => !term || r.term === term ? 0 : r.term.startsWith(term) ? 1 : r.term.includes(term) ? 2 : 3;
     const tiers = Object.keys(counts);
     const tier = (r) => sort === "name" ? 0 : tiers.indexOf(r.rarity || "Unrated");

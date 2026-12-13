@@ -3,7 +3,7 @@ import { ArrowUpRight, Search, X } from "lucide-react";
 import { ChampionIcon, ItemIcon, AugmentIcon, carryIdFromSig } from "./icons.jsx";
 import { groups, navigate, pageFor } from "./Navigation.jsx";
 
-const normalize = (text) => text.toLowerCase().replace(/['’]/g, "").trim();
+import { normalize, searchTerm } from "./compRanking.js";
 
 function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta) {
   const results = [];
@@ -44,7 +44,7 @@ export default function SiteSearch({ onClose, stats, championMeta, augmentMeta, 
   const [query, setQuery] = useState("");
   const index = useMemo(() => buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta),
     [stats, championMeta, augmentMeta, traitMeta, itemMeta]);
-  const term = normalize(query);
+  const term = searchTerm(query);
   const results = useMemo(() => {
     if (!term) return index.filter((r) => r.isPage);
     const rank = (r) => r.terms.includes(term) ? 0 : r.terms.some((s) => s.startsWith(term)) ? 1 : 2;

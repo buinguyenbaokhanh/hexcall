@@ -33,7 +33,7 @@ async function openUnits(page) {
   await page.route("**/data/comps/*/*.json*", (route) => route.fulfill({ json: { base } }));
   await page.goto("/");
   await page.locator(".comp-title button").first().click();
-  await page.locator(".comp-detail").getByRole("button", { name: "Units", exact: true }).click();
+  await page.locator(".comp-detail").getByRole("button", { name: "Units & Items", exact: true }).click();
   const guide = page.locator(".units-guide");
   await expect(guide).toBeVisible();
   return {

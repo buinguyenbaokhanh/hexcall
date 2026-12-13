@@ -44,12 +44,12 @@ test("an expired comp link keeps the search usable and clears its stale paramete
   await expect(page.getByText(/shared comp is unavailable/)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/#\/comps\?q=Ahri$/);
-  await expect(page.getByPlaceholder("Comp, Champion or Trait")).toHaveValue("Ahri");
+  await expect(page.getByPlaceholder("Comp, Champion, Trait or Item")).toHaveValue("Ahri");
   await page.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(page.getByText(/shared comp is unavailable/)).toHaveCount(0);
 });
 
-test("the row and the positioning example each copy their own roster", async ({ page, context }) => {
+test("the row and the positioning example copy the same sampled roster", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const rowCode = "023f03f241642e43043f442444000000TFTSet19";
   const boardCode = "023e93ee3fb40141141241842c43943eTFTSet19";
@@ -66,7 +66,7 @@ test("the row and the positioning example each copy their own roster", async ({ 
   await expect(page.getByRole("button", { name: "Refresh Data" })).toBeEnabled();
   const row = page.locator(".comp-entry").first();
   await row.getByRole("button", { name: "Copy Team Code" }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(rowCode);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(boardCode);
   await row.locator(".view-comp").click();
   await row.getByRole("button", { name: "Copy Board Code" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(boardCode);

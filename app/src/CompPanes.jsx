@@ -1,14 +1,18 @@
 import React, { useState } from "react";
-import { ChevronLeft, ChevronRight, Plus, Search, Trophy, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Layers3, Plus, Search, TrendingUp, Trophy, Users } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { COST_COLORS, num, pct } from "./table.jsx";
+import { matchesSearch, metricColor } from "./compRanking.js";
 import "./comp-insights.css";
 
 function Place({ value, average }) {
-  const color = value < average - 0.15 ? "var(--signal)" : value > average + 0.15 ? "var(--danger)" : undefined;
-  return <strong style={{ color }}>{value?.toFixed(2) ?? "—"}</strong>;
+  const diff = value - average;
+  const color = diff < -0.15 ? "var(--signal)" : diff > 0.15 ? "var(--danger)" : undefined;
+  const title = Number.isFinite(diff) && Math.abs(diff) > 0.005 ?
+    Math.abs(diff).toFixed(2) + " places " + (diff < 0 ? "better" : "worse") + " than the comp average" : undefined;
+  return <strong style={{ color }} title={title}>{value?.toFixed(2) ?? "—"}</strong>;
 }
 
 function Unit({ unit, championMeta }) {
@@ -27,13 +31,22 @@ function Unit({ unit, championMeta }) {
 // Keep the selected entry in view when filtering or paging. A native picker
 // replaces the list on small screens so the comparison stays beside its context.
 const PAGE = 6;
-function Browser({ kind, entries, first, columns, row, children }) {
-  const [selected, select] = useState(first);
+function Browser({ kind, entries, first, columns, row, children, onChange }) {
+  const [selected, setSelected] = useState(first);
   const [query, setQuery] = useState("");
-  const results = entries.filter(e => e.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const results = entries.filter(e => matchesSearch(e.label, query));
   const index = Math.max(0, results.findIndex(e => e.key === selected));
   const current = results[index];
   const start = Math.floor(index / PAGE) * PAGE;
+  function select(key) {
+    setSelected(key);
+    onChange?.(key);
+  }
+  function search(value) {
+    setQuery(value);
+    const filtered = entries.filter(e => matchesSearch(e.label, value));
+    if (filtered.length && !filtered.some(e => e.key === selected)) select(filtered[0].key);
+  }
   return (
     <div className="ci">
       <div className="ci-grid">
@@ -44,7 +57,7 @@ function Browser({ kind, entries, first, columns, row, children }) {
               <Search size={15} />
               <input type="search" placeholder={kind === "Item" ? "Find an Item" : "Find a Trait"}
                      aria-label={"Search Comp " + kind + "s"} value={query}
-                     onChange={e => setQuery(e.target.value)} />
+                     onChange={e => search(e.target.value)} />
             </label>
           </div>
           <div className="ci-line ci-label">
@@ -81,21 +94,24 @@ function Browser({ kind, entries, first, columns, row, children }) {
   );
 }
 
-export function ItemsPane({ view, itemMeta, championMeta }) {
+export function ItemsPane({ view, itemMeta, championMeta, initialItem, onItemChange }) {
   const entries = (view.top_items || []).map(i => ({
     ...i, key: i.id, label: itemMeta?.[i.id]?.name || i.name || i.id,
     caption: num(i.n) + " Copies",
   }));
   if (!entries.length) return <p className="ci-note">Too few items were recorded to compare.</p>;
+  const most = Math.max(...entries.map(i => i.n), 1);
   const art = (item, size) => (
     <ItemIcon src={itemMeta?.[item.id]?.icon || item.icon} name={item.label}
               size={size} meta={itemMeta?.[item.id]} />
   );
   return (
-    <Browser kind="Item" entries={entries} first={entries[0].key} columns={["Copies", "Avg. Place"]}
+    <Browser kind="Item" entries={entries} first={initialItem || entries[0].key} onChange={onItemChange} columns={["Copies", "Avg. Place"]}
              row={i => <>
                <span>{art(i, 30)}{i.label}</span>
-               <span>{num(i.n)}</span>
+               <span className="ci-volume">{num(i.n)}
+                 <span className="ci-track"><span style={{ width: pct(i.n / most) }} /></span>
+               </span>
                <Place value={i.avg} average={view.avg_placement} />
              </>}>
       {item => {
@@ -107,7 +123,7 @@ export function ItemsPane({ view, itemMeta, championMeta }) {
             {art(item, 43)}
             <div>
               <h3>{item.label}</h3>
-              <p>{item.caption} · {item.avg?.toFixed(2)} Avg. Place</p>
+              <p>{item.caption}{item.avg != null && " · " + item.avg.toFixed(2) + " Avg. Place"}</p>
             </div>
           </div>
           {!!recipe?.length && (
@@ -122,13 +138,20 @@ export function ItemsPane({ view, itemMeta, championMeta }) {
           )}
           {holders.length > 0 ? (
             <>
+              <p className="ci-answer">
+                <strong>{championMeta?.[holders[0].id]?.name || holders[0].name || holders[0].id}</strong>
+                {" held "}<b>{num(holders[0].n)} of {num(item.n)}</b> copies in this comp.
+              </p>
               <div className="ci-row ci-label">
                 <span>Holder</span><span>Copies</span><span>Share</span><span>Avg. Place</span>
               </div>
               {holders.map(h => (
                 <div className="ci-row" key={h.id}>
                   <Unit unit={h} championMeta={championMeta} />
-                  <span>{num(h.n)}</span><span>{pct(h.n / item.n)}</span>
+                  <span>{num(h.n)}</span>
+                  <span className="ci-volume">{pct(h.n / item.n)}
+                    <span className="ci-track"><span style={{ width: pct(h.n / item.n) }} /></span>
+                  </span>
                   <Place value={h.avg} average={view.avg_placement} />
                 </div>
               ))}
@@ -158,11 +181,13 @@ export function TraitsPane({ view, traitMeta, championMeta }) {
     <TraitBadge name={t.label} meta={traitMeta?.[t.name]} size={size} showName={false} />
   );
   return (
-    <Browser kind="Trait" entries={entries} first={first.key} columns={["Usual Count", "Board Share"]}
+    <Browser kind="Trait" entries={entries} first={first.key} columns={["Most Used", "Active On"]}
              row={t => <>
                <span>{badge(t, 23)}{t.label}</span>
                <span>{t.units}</span>
-               <strong>{pct(t.pct)}</strong>
+               <span className="ci-volume">{pct(t.pct)}
+                 <span className="ci-track"><span style={{ width: pct(t.pct) }} /></span>
+               </span>
              </>}>
       {trait => {
         const champions = (view.units || []).filter(u => championMeta?.[u.id]?.traits?.includes(trait.label));
@@ -171,9 +196,14 @@ export function TraitsPane({ view, traitMeta, championMeta }) {
             {badge(trait, 36)}
             <div>
               <h3>{trait.label}</h3>
-              <p>{trait.caption} · Usually {trait.units} {trait.label}</p>
+              <p>Active on {trait.caption.toLowerCase()}</p>
             </div>
           </div>
+          {trait.levels?.filter(l => l.units === trait.units).map(l => (
+            <p className="ci-answer" key={l.units}>
+              <strong>{l.units} {trait.label}</strong> was most common, appearing on <b>{num(l.n)} of {num(view.boards)}</b> boards ({pct(l.pct)}).
+            </p>
+          ))}
           {champions.length > 0 && (
             <div className="ci-team">
               <span>Common Units</span>
@@ -193,60 +223,129 @@ export function TraitsPane({ view, traitMeta, championMeta }) {
               <Place value={l.avg} average={view.avg_placement} />
             </div>
           ))}
-          <p className="ci-note">Shares use all {num(view.boards)} boards. Counts seen on fewer than 12 boards are excluded.</p>
+          <p className="ci-note">Trait counts can differ from the number of champions. Counts seen on fewer than 12 boards are omitted, including from the active rate.</p>
         </>;
       }}
     </Browser>
   );
 }
 
-export function StatsPane({ view, comp, contested = [] }) {
+function PlacementChart({ hist, total }) {
+  const peak = Math.max(...hist.map(h => h.n), 1);
+  const top = hist.filter(h => h.place <= 4).reduce((n, h) => n + h.n, 0);
+  const bottom = hist.filter(h => h.place >= 7).reduce((n, h) => n + h.n, 0);
+  const wins = hist.find(h => h.place === 1)?.n ?? 0;
+  const measures = [
+    ["Top 4", top, metricColor("top4_rate", top / total)],
+    ["1st Place", wins, metricColor("win_rate", wins / total)],
+    ["Bottom 2", bottom, "var(--danger)"],
+  ];
+  return <>
+    <dl className="ci-facts">
+      {measures.map(([name, n, color]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd style={{ color }}>{pct(n / total)}<small>{num(n)} {n === 1 ? "Board" : "Boards"}</small></dd>
+        </div>
+      ))}
+    </dl>
+    <div className="ci-hist">
+      {hist.map(h => (
+        <div key={h.place} data-top={h.place <= 4} data-bottom={h.place >= 7}
+             title={num(h.n) + " of " + num(total) + " Boards"}>
+          <span>{pct(h.n / total)}</span>
+          <i style={{ height: 85 * h.n / peak }} />
+          <strong>{h.place}{["th", "st", "nd", "rd"][h.place] || "th"}</strong>
+        </div>
+      ))}
+    </div>
+    <p className="ci-note">Wins count toward the top four. {num(bottom)} of {num(total)} boards finished seventh or eighth.</p>
+  </>;
+}
+
+function PlacementChange({ stats, sig }) {
+  const change = stats?.place_change?.comps?.[sig];
+  const windows = stats?.trend_window;
+  if (!change || !windows?.previous?.length || !windows.current?.length) return null;
+  const day = (s) => new Date(s).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+  const period = (dates) => day(dates[0]) + (dates.length > 1 ? " – " + day(dates.at(-1)) : "");
+  const delta = change.delta;
+  return <section className="ci-panel ci-change">
+    <h3><TrendingUp size={17} /> Recent Avg. Place</h3>
+    {[[windows.previous, change.prev, change.n_prev], [windows.current, change.curr, change.n_curr]].map(([dates, value, n]) =>
+      <div key={dates[0]}>
+        <span>{period(dates)}</span>
+        <strong>{value.toFixed(2)}</strong>
+        <small>{num(n)} Boards</small>
+      </div>
+    )}
+    <b style={{ color: Math.abs(delta) < 0.005 ? "var(--muted)" : delta < 0 ? "var(--signal)" : "var(--danger)" }}>
+      {Math.abs(delta) < 0.005 ? "Steady" : Math.abs(delta).toFixed(2) + " places " + (delta < 0 ? "better" : "worse")}
+    </b>
+  </section>;
+}
+
+function SharedCarry({ stats, comp, view }) {
+  const carry = view.carries?.[0] || comp.board?.find(u => u.carry);
+  const other = stats?.champion_comps?.[carry?.id]
+    ?.filter(row => row.comp !== comp.sig && stats.comp_names?.[row.comp] && stats.comps?.[row.comp]?.n >= row.n)
+    .sort((a,b) => b.n - a.n).slice(0, 2);
+  if (!other?.length) return null;
+  return <div className="ci-shared">
+    <h4>Other Comps Using {stats.champion_names?.[carry.id] || carry.name || "This Carry"}</h4>
+    {other.map(row => (
+      <div key={row.comp}><span>{stats.comp_names[row.comp]}</span>
+        <span>{num(row.n)} of {num(stats.comps[row.comp].n)} boards</span>
+      </div>
+    ))}
+  </div>;
+}
+
+export function StatsPane({ view, comp, stats, contested = [] }) {
   const hist = view.placements || [];
-  const max = Math.max(...hist.map(h => h.pct), 0.01);
-  const contestedRate = contested.reduce((sum, c) => sum + (c.others > 0 ? c.pct : 0), 0);
-  const top = hist.filter(h => h.place <= 4).reduce((sum, h) => sum + h.n, 0);
+  const total = view.boards || comp.n;
+  const filtered = comp.n != null && total !== comp.n;
+  const levels = view.level_curve || (!filtered && comp.levels) || [];
+  const usual = levels.reduce((best, l) => !best || l.pct > best.pct ? l : best, null);
+  const contestedRate = Math.min(1, contested.reduce((sum, c) => sum + (c.others > 0 ? c.pct : 0), 0));
+  const avg = view.avg_placement ?? comp.avg_placement;
   return (
     <div className="ci">
+      <div className="ci-context">
+        <Layers3 size={17} aria-hidden />
+        <p>{usual?.level > 0 && <strong>{usual.pct === 1 ? "All " + num(total) + " boards" : pct(usual.pct) + " of " + num(total) + " boards"} finished at level {usual.level}. </strong>}
+          Results describe final boards. Players who aimed for this comp and missed it may be absent.</p>
+      </div>
       <div className="ci-grid ci-stats">
         <section className="ci-panel">
-          <h3><Trophy size={17} /> Placement Distribution</h3>
-          <dl className="ci-facts">
-            <div><dt>Avg. Place</dt><dd>{comp.avg_placement?.toFixed(2)}</dd></div>
-            <div><dt>Win Rate</dt><dd>{pct(comp.win_rate)}</dd></div>
-            <div><dt>Top 4 Rate</dt><dd>{pct(comp.top4_rate)}</dd></div>
-          </dl>
-          {hist.length ? <>
-            <div className="ci-hist">
-              {hist.map(h => (
-                <div key={h.place} data-top={h.place <= 4} title={num(h.n) + " Boards"}>
-                  <span>{pct(h.pct)}</span>
-                  <i style={{ height: 110 * h.pct / max }} />
-                  <strong>{h.place}{["th", "st", "nd", "rd"][h.place] || "th"}</strong>
-                </div>
-              ))}
-            </div>
-            <p className="ci-note">{num(top)} of {num(view.boards)} boards finished in the top four.</p>
-          </> : <p className="ci-note">Individual placements are unavailable for this sample.</p>}
+          <div className="ci-stats-head">
+            <h3><Trophy size={17} /> Placement Distribution</h3>
+            <span><strong>{avg?.toFixed(2)}</strong> Avg. Place</span>
+          </div>
+          {hist.length === 8 && total > 0 && hist.reduce((sum, h) => sum + h.n, 0) === total ? <PlacementChart hist={hist} total={total} /> :
+            <p className="ci-note">Individual placements are unavailable for this sample.</p>}
         </section>
         <section className="ci-panel">
-          <h3><Users size={18} /> Lobby Competition</h3>
+          <h3><Users size={18} /> Same Comp in the Lobby</h3>
           {contested.length ? <>
             <p className="ci-summary">
-              <strong>{pct(contestedRate)}</strong> of boards faced at least one other player running this comp.
+              <strong>{pct(contestedRate)}</strong> of {filtered ? "all " + num(comp.n) + " comp boards" : "boards"} faced another player with the same carry and main trait.
             </p>
             <div className="ci-competition">
               {contested.map(c => (
-                <div key={c.others}>
-                  <span>{c.others === 0 ? "Uncontested" : c.others + (c.others === 1 ? " Rival" : " Rivals")}</span>
+                <div key={c.others} data-clear={c.others === 0}>
+                  <span>{c.others === 0 ? "No Rival" : c.others + (c.others === 1 ? " Rival" : " Rivals")}</span>
                   <span className="ci-track"><span style={{ width: pct(c.pct) }} /></span>
                   <strong>{pct(c.pct)}</strong>
                 </div>
               ))}
             </div>
-            <p className="ci-note">Rivals share this comp’s carry and main trait. Other comps can still compete for individual champions.</p>
           </> : <p className="ci-note">Too few shared lobbies to measure competition.</p>}
+          <SharedCarry stats={stats} comp={comp} view={view} />
+          <p className="ci-note">Scout for shared champions too. Players running other comps can still buy your carry.</p>
         </section>
       </div>
+      {!filtered && <PlacementChange stats={stats} sig={comp.sig} />}
     </div>
   );
 }

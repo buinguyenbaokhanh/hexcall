@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { FinalLevels, Matchups, QuickPicks } from "./CompContext.jsx";
-import Positioning from "./Positioning.jsx";
+import { FinalLevels, Matchups } from "./CompContext.jsx";
+import QuickStart from "./QuickStart.jsx";
+import GuideTips from "./GuideTips.jsx";
 import UnitsPane from "./UnitsPane.jsx";
 import { ItemsPane, TraitsPane, StatsPane } from "./CompPanes.jsx";
 import { CompCopyActions } from "./TeamCodeButton.jsx";
 
-export default function CompDetail({ comp, stats, traitMeta, itemMeta, championMeta, onOpenComp, apiBase, staticMode, sliceId, version }) {
+export default function CompDetail({ augmentMeta, initialItem, comp, stats, traitMeta, itemMeta, championMeta, onOpenComp, apiBase, staticMode, sliceId, version }) {
   const [doc, setDoc] = useState(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -25,64 +26,64 @@ export default function CompDetail({ comp, stats, traitMeta, itemMeta, championM
     return () => { cancelled = true; };
   }, [apiBase, staticMode, sliceId, slug, version, attempt]);
 
-  return <CompPanels comp={comp} stats={stats} traitMeta={traitMeta} itemMeta={itemMeta}
+  return <CompPanels augmentMeta={augmentMeta} initialItem={initialItem} comp={comp} stats={stats} traitMeta={traitMeta} itemMeta={itemMeta}
                      championMeta={championMeta} onOpenComp={onOpenComp} view={doc?.base}
                      boardCode={comp.lineup_code} sliceId={sliceId} loading={loading} retry={slug && (() => setAttempt((n) => n + 1))} />;
 }
 
-export function CompPanels({ comp, stats, traitMeta, itemMeta, championMeta, onOpenComp,
-                             view, boardCode, sliceId, loading, retry, inGuide = false }) {
-  const [pane, setPane] = useState("positioning");
+const groups = [
+  ["Quick Start", ["quick"]],
+  ["Units & Items", ["units", "items"]],
+  ["Traits & Stats", ["traits", "stats", "levels"]],
+  ["Augments & Tips", ["augments"]],
+  ["Matchups & Pivots", ["counters"]],
+];
+const labels = { units: "Units", items: "Items", traits: "Traits", stats: "Stats", levels: "Final Levels" };
+
+export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, championMeta = {}, onOpenComp,
+  augmentMeta, initialItem, initialLevel, initialPane, initialPlan, onCode, view, boardCode, sliceId, loading, retry, inGuide = false }) {
+  const [pane, setPane] = useState(initialItem ? "items" : initialPane || "quick");
+  const [item, setItem] = useState(initialItem);
+  const [plan, setPlan] = useState(initialPlan || { level: initialLevel });
   const counters = stats.comp_versus?.[comp.sig] || [];
   const contested = stats.comp_contested?.[comp.sig] || [];
-  const panes = [
-    ["positioning", view?.lineup?.units?.some((id) => championMeta?.[id]?.attack_range > 0) ? "Positioning" : "Lineup"], ["units", "Units"], ["items", "Items"], ["traits", "Traits"],
-    ["levels", "Levels"],
-    counters.length ? ["counters", "Matchups"] : null,
-    ["stats", "Stats"],
-  ].filter(Boolean);
-
+  const active = groups.find(([,ids]) => ids.includes(pane))[1];
+  const shared = { comp, stats, view, championMeta, traitMeta, itemMeta };
   return (
     <div className="comp-detail">
-      <div className="detail-tabs">
-        {panes.map(([id, label]) => (
-          <button type="button" key={id} onClick={() => setPane(id)} aria-pressed={pane === id}>{label}</button>
-        ))}
+      <div className="detail-tabs" role="group" aria-label="Build Guide">
+        {groups.map(([label, ids]) => <button type="button" key={label} onClick={() => setPane(ids[0])}
+          aria-pressed={ids.includes(pane)}>{label}</button>)}
       </div>
-
-      <div className="p-3.5">
-        {loading && (
-          <p className="flex items-center gap-2 text-[12px] py-4" style={{ color: "var(--dim)" }}>
-            <Loader2 size={13} className="animate-spin" /> Loading Detail
-          </p>
-        )}
-
-        {!loading && !view && pane !== "counters" && pane !== "levels" && pane !== "stats" && (
+      <div className="detail-body">
+        {active.length > 1 && <div className="detail-subtabs">
+          {active.map(id => <button type="button" key={id} onClick={() => setPane(id)}
+            aria-pressed={id === pane}>{labels[id]}</button>)}
+        </div>}
+        {loading && <p className="flex items-center gap-2 text-[12px] py-4" style={{ color: "var(--dim)" }}>
+          <Loader2 size={13} className="animate-spin" /> Loading Detail
+        </p>}
+        {!loading && !view && !["counters","levels","stats"].includes(pane) &&
           <p className="text-[12px] py-4" style={{ color: "var(--dim)" }}>
             Build details are unavailable for this sample.
             {retry && <button className="underline ml-2" onClick={retry}>Retry</button>}
-          </p>
-        )}
-
-        {!loading && view && pane === "units" && <UnitsPane view={view} championMeta={championMeta} itemMeta={itemMeta} />}
-        {!loading && view && pane === "positioning" && <>
-          <Positioning view={view} boardCode={boardCode} championMeta={championMeta} traitMeta={traitMeta} />
-          <QuickPicks view={view} championMeta={championMeta} itemMeta={itemMeta} />
+          </p>}
+        {view && !loading && <>
+          {pane === "quick" && <QuickStart {...shared} boardCode={boardCode} initialPlan={plan}
+              onPlan={setPlan} onCode={onCode} onShowLevels={() => setPane("levels")} />}
+          {pane === "units" && <UnitsPane {...shared} onPickItem={id => { setItem(id); setPane("items"); }} />}
+          {pane === "items" && <ItemsPane {...shared} initialItem={item} onItemChange={setItem} />}
+          {pane === "traits" && <TraitsPane {...shared} />}
+          {pane === "augments" && <GuideTips {...shared} augmentMeta={augmentMeta} />}
         </>}
-        {!loading && view && pane === "items" && <ItemsPane championMeta={championMeta} view={view} itemMeta={itemMeta} />}
-        {!loading && view && pane === "traits" && <TraitsPane championMeta={championMeta} view={view} traitMeta={traitMeta} />}
-        {!loading && pane === "stats" && (
-          <StatsPane view={view || {}} comp={comp} contested={contested} />
-        )}
-
+        {!loading && pane === "stats" && <StatsPane {...shared} view={view || {}} contested={contested} />}
         {pane === "levels" && <FinalLevels levels={comp.levels} view={view} championMeta={championMeta} />}
-        {pane === "counters" && <Matchups counters={counters} comp={comp} stats={stats}
-                                          championMeta={championMeta} onOpenComp={onOpenComp} />}
-
+        {pane === "counters" && <Matchups {...shared} counters={counters} onOpenComp={onOpenComp} />}
         {!inGuide && <div className="detail-actions">
-          <button onClick={() => onOpenComp(comp)} className="hc-control">Full Build Guide</button>
-          <CompCopyActions comp={comp} sliceId={sliceId} />
-          <span>{comp.n.toLocaleString()} Boards{comp.stderr ? " · Avg. Place " + comp.avg_placement.toFixed(2) + " ± " + (comp.stderr * 1.96).toFixed(2) + " (95% CI)" : ""}</span>
+          <button className="hc-control" onClick={() => onOpenComp({...comp, initialLevel:plan.level, initialPlan:plan,
+            initialItem:pane === "items" ? item : undefined, initialPane:pane})}>Full Build Guide</button>
+          <CompCopyActions comp={comp} sliceId={sliceId} linkOnly={pane === "quick" && !!view?.lineup} />
+          <span>{comp.n.toLocaleString()} Ranked Boards</span>
         </div>}
       </div>
     </div>

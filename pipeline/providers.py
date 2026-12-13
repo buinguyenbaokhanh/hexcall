@@ -80,7 +80,8 @@ class RiotDerivedSource(StatsSource):
             traits_part, _, carry = sig.partition(" :: ")
             out.append({
                 "id": sig,
-                "name": COMP_NAMES.get(sig) or _auto_comp_name(traits_part, carry, self.resolver),
+                "name": (COMP_NAMES.get(sig) or self.data.get("comp_names", {}).get(sig)
+                         or _auto_comp_name(traits_part, carry, self.resolver)),
                 "traits": traits_part.split("_"),
                 "carry": carry or None,
                 **s,

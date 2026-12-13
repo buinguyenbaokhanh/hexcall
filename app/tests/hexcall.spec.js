@@ -16,7 +16,7 @@ async function openCompWithCode(page, teamCode) {
   await page.route(`**/data/${slice}.json*`, async (route) => {
     const ranked = await route.fetch();
     const stats = await ranked.json();
-    for (const comp of Object.values(stats.comps)) comp.team_code = teamCode;
+    for (const comp of Object.values(stats.comps)) comp.lineup_code = comp.team_code = teamCode;
     await route.fulfill({ json: stats });
   });
   await page.goto("/");
@@ -87,7 +87,7 @@ test("keyboard search deep-links to a ranked comp and filters can be cleared", a
   const search = page.getByRole("searchbox", { name: "Search Pages and Game Data" });
   await search.fill(name);
   await search.press("Enter");
-  const query = page.getByLabel("Search Comps, Champions or Traits");
+  const query = page.getByLabel("Search Comps, Champions, Traits or Items");
   await expect(query).toHaveValue(name);
   await page.reload();
   await expect(query).toHaveValue(name);

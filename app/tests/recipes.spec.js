@@ -19,6 +19,7 @@ test.beforeEach(async ({ page }) => {
     const stats = await (await route.fetch()).json();
     stats.unit_items = {};
     for (const comp of Object.values(stats.comps)) {
+      comp.item_uses = {};
       for (const [index, unit] of (comp.board || []).entries()) {
         unit.items = index === 1 ? ["armor", "stone"] : [];
         stats.unit_items[unit.id] = [{ items: ["stone", "armor", "claw"], n: 31 }];

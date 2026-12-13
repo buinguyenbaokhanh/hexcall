@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 test("the sample selector and comp filters use title case", async ({ page }) => {
   const samples = page.getByLabel("Ranked Match Sample", { exact: true });
   await expect(samples.locator('option[value="global-all"]')).toHaveText("All Regions, All Ranks");
-  await expect(page.getByPlaceholder("Comp, Champion or Trait", { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Comp, Champion, Trait or Item", { exact: true })).toBeVisible();
   await expect(button(page, "All Tiers")).toBeVisible();
   await expect(page.getByLabel("Playstyle").locator("option:checked")).toHaveText("All Styles");
   await expect(page.getByLabel("Minimum Boards").locator("option:checked")).toHaveText("All Samples");
@@ -118,10 +118,11 @@ test("Tier View keeps the filters and opens the same detailed guide as a list ro
   await expect(page.locator(".tier-overview section")).toHaveCount(1);
   await tile.locator(".tile-guide").click();
   const guide = page.getByRole("dialog", { name, exact: true });
-  await button(guide, "Units").click();
+  await button(guide, "Units & Items").click();
   await expect(guide.locator(".units-guide")).toBeVisible();
   await button(guide, "Items").click();
   await expect(guide.locator(".ci")).toBeVisible();
+  await button(guide, "Traits & Stats").click();
   await button(guide, "Stats").click();
   await expect(guide.getByText("Placement Distribution")).toBeVisible();
   await page.keyboard.press("Escape");

@@ -7,6 +7,7 @@ test("champion inspection distinguishes equipped items from an observed ranked s
     stats.unit_items = {};
     stats.item_names.fixture_comp = "Comp Item";
     for (const comp of Object.values(stats.comps)) {
+      comp.item_uses = {};
       for (const [index, unit] of (comp.board || []).entries()) {
         unit.items = index === 1 ? ["fixture_comp"] : [];
         stats.unit_items[unit.id] = [

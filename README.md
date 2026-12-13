@@ -2,23 +2,23 @@
 
 **Explore ranked Teamfight Tactics boards, compare two comps and plan a build from the items you have.**
 
-[Open HexCall](https://buinguyenbaokhanh.github.io/hexcall/) · [Item Planner](https://buinguyenbaokhanh.github.io/hexcall/#/planner) · [Build Advisor](https://buinguyenbaokhanh.github.io/hexcall/#/advisor) · [Mobile card view](docs/hexcall-mobile.png) · [Run locally](START-HERE.md)
+[Open HexCall](https://buinguyenbaokhanh.github.io/hexcall/) · [Item Planner](https://buinguyenbaokhanh.github.io/hexcall/#/planner) · [Build Advisor](https://buinguyenbaokhanh.github.io/hexcall/#/advisor) · [Mobile view](docs/hexcall-mobile.png) · [Run locally](START-HERE.md)
 
 [![HexCall Team Comps showing ranked lineups, carry items, playstyles, placements and sample sizes](docs/hexcall-desktop.png)](https://buinguyenbaokhanh.github.io/hexcall/)
 
 ## Find a board to play
 
-1. Search **Team Comps** by champion, trait or comp name. Filter by tier, style and sample size. The header shows which set, patch and match dates the rankings cover.
-2. Use the list to compare lineups, [Tier View](docs/hexcall-tiers.png) to scan carries by rank or the card grid for champion names and items. Your browser remembers the layout. Select **Compare** and pick two lineups to see their units and results side by side. Bookmark a comp to revisit it or hide it with the crossed-out eye. **Show Hidden** lets you restore hidden comps.
-3. Open a lineup for its units, items, level distribution and matchups. The [positioning board](docs/hexcall-positioning.png) suggests starting hexes for a ranked lineup. Select a champion to see its class, range and placement advice. **Mirror Board** switches sides while keeping that champion selected. When ranges are unavailable, the guide shows the lineup without suggested positions. Use **Copy Board Code** for the champions in the positioning example.
-4. Use **Item Planner** to find recipes and holders. **Build Advisor** explains which champions, traits and playstyles fit your chosen augments.
-5. Record a placement in **Match Review** and compare your results by comp. Journal entries, saved comps and hidden comps stay in this browser, grouped by set.
+1. Search **Team Comps** by champion, trait, comp or item. Try **KDA** or **BB** for Blue Buff. Exact item searches open the holders for that item. Filter by tier, style or sample size. **Compact Mode** makes room for the board.
+2. Scan [Tier View](docs/hexcall-tiers.png) or compare two lineups. **Compare** highlights which champions to keep, add and drop, and which items can move to another holder. Bookmark a comp to revisit it. **Show Hidden** restores hidden comps.
+3. Open [Quick Start](docs/hexcall-positioning.png) for suggested level 4–10 boards, the ranked example, carousel components and levelling checkpoints. Select a variant or use **Custom** to swap a unit. The positioning board updates with the roster. **Mirror Board** switches sides.
+4. Use **Item Planner** to craft items and inspect the champions that held them in a specific comp. In **Build Advisor**, enter stage, HP, gold, champions and contested units. Import your crafted items for suggested next moves.
+5. Record a placement in **Match Review** to compare results. Journal entries, saved comps and hidden comps stay in your browser, grouped by set.
 
-The ranking row shows frequent champions, which can differ from a single sampled game. **Copy Team Code** (overlapping squares) copies those champions for the TFT Team Planner. Codes include champions only. **Copy Comp Link** (chain) opens the guide in the same ranked sample. It shows the latest available data for that sample.
+**Copy Team Code** on a ranking row and **Copy Board Code** on its ranked example use the same lineup. Selecting another board updates its code. Codes export champions only. **Copy Comp Link** opens the same comp and sample with the latest available data. Links do not save custom swaps.
 
 Green indicates stronger results, yellow is near an even eight-player lobby (4.50 average placement, 12.5% wins, 50% top four) and red indicates weaker results. **Play Rate** uses a separate scale from pale yellow to orange as popularity increases. Sorting and filtering preserve these colours.
 
-In [Units](docs/hexcall-units.png), select a champion to compare star levels and see the items they held most often. **Find an Item Holder** shows who used a particular item in this comp. **3-Star Targets** appears when at least one champion has enough three-star results. **Matchups** compares opponents in shared lobbies, with up to six of the toughest reported pairings first.
+In [Units & Items](docs/hexcall-units.png), compare stars, full item sets and the holders of each item. **Traits & Stats** explains final levels, placement, trait counts and how often other players shared your carry. **Augments & Tips** suggests effects and upgrade targets. **Matchups & Pivots** shows how often the comp finished ahead in shared lobbies. The sample has no round-by-round combat results, VODs or augment picks.
 
 Hover over any lineup portrait to see the champion’s **class, origin, role and stats**. Hover over an item icon or its name in the card to see [both crafting components](docs/hexcall-recipe.png). Click or tap the portrait to keep the card open, then select an item for its recipe. With a keyboard, tab to a lineup, move with **←** and **→**, press **Enter** to open and **Esc** to close. Search **Champions** by name, class, origin or role.
 
@@ -34,7 +34,7 @@ Use **Ctrl/⌘ + K** to search across pages and game data. Collapse the desktop 
 | On Board | Share of the comp’s boards containing that champion. Each board counts once. |
 | Star share | Share of that champion’s copies at each star level. Rare levels may be omitted. |
 | Item copies | Each equipped copy counts separately. Popular items are individual choices. Recorded item sets show combinations seen together. |
-| Popular components | The most-used recipe parts across the comp’s published top items, weighted by copies. |
+| Carousel priority | Recipe components in the carry’s published items, weighted by the number of equipped copies. |
 | Boards | Number of player finishes in the group. Multiple boards can come from a single match. |
 | Tier | Relative rank by average placement in the selected sample, before search filters. Equal placements share a tier. |
 
@@ -42,7 +42,7 @@ HexCall groups boards by the strongest active trait and an estimated carry. It i
 
 The scheduled crawl starts from selected ranked ladders in North America, Europe West and Singapore. **All Ranks** includes the other players in those lobbies. **All Regions** combines the regions in the sample. The results describe those matches and may differ from a player's own rank or region.
 
-Build Advisor matches catalogue descriptions to board profiles, then uses average placement to break ties. The published match records lack augment choices, so HexCall cannot estimate augment win rates or their effect on placement. Suggested positioning is a starting layout.
+Build Advisor matches catalogue descriptions to board profiles, then uses average placement to break ties. The published match records lack augment choices, so HexCall cannot estimate augment win rates or their effect on placement. Quick Start marks the observed roster as **Ranked Example**. Early boards, swaps, hexes and stage timings are suggestions. The percentages under level tabs are shares of recorded final boards.
 
 The [Set 19 reference](pipeline/reference/set19.json) fills gaps in the champion catalogue when all roster IDs match. One-star stats and attack ranges from this file appear only on the matching patch. Ranked results on each portrait use all sampled boards with that champion. The champion card distinguishes item sets from the selected comp from examples drawn from the wider ranked sample.
 
