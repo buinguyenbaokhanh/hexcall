@@ -5,7 +5,7 @@ import {
   Shield, ShieldPlus, Star, Swords, X, Zap,
 } from "lucide-react";
 import { ChampionContext, useChampionPreview } from "./championPreview.js";
-import { ChampionIcon, ItemIcon } from "./icons.jsx";
+import { ItemIcon } from "./icons.jsx";
 import { COST_COLORS } from "./table.jsx";
 import { navigate } from "./Navigation.jsx";
 import "./champion-peek.css";
@@ -82,6 +82,49 @@ function BaseStats({ meta }) {
 
 const percent = (n) => Number.isFinite(n) ? (n * 100).toFixed(1) + "%" : "—";
 
+// Keep a comp's exact item set together. Where none was published, show one
+// real ranked combination from this sample, prioritising the most observations
+// among the reported full sets. The feed only includes the leading builds.
+function Equipment({ unit, id, stats, itemMeta, pinned }) {
+  const inComp = unit?.items?.length > 0;
+  // Thief's Gloves rolls its other two slots each round. Don't present
+  // those generated items as a combination players can put together.
+  const randomSlots = (item) => item.includes("ThiefsGloves");
+  const gloves = unit?.items?.find(randomSlots);
+  const build = inComp ? unit : stats.unit_items?.[id]
+    ?.filter((row) => row.items?.length === 3 && row.n > 0 && row.items.every((item) =>
+      !randomSlots(item) && (!itemMeta[item] || itemMeta[item].recipe?.length === 2)))
+    .sort((a, b) => b.n - a.n)[0];
+  if (!build) return null;
+  return (
+    <section className="peek-block peek-build">
+      <div className="peek-section">
+        <strong>{inComp ? "Items in This Comp" : "Ranked Build"}</strong>
+        {!inComp && <span>{build.n.toLocaleString("en-US")} Uses
+          {Number.isFinite(build.avg_placement) && ` · ${build.avg_placement.toFixed(2)} Avg. Place`}</span>}
+      </div>
+      <ul className="peek-items">
+        {build.items.slice(0, 3).map((item, i) => {
+          if (gloves && item !== gloves) return null;
+          const meta = itemMeta[item];
+          const name = meta?.name || build.names?.[i] || stats.item_names?.[item] || item;
+          const icon = meta?.icon || build.item_icons?.[i] || build.icons?.[i] || stats.item_icons?.[item];
+          return (
+            <li key={i}>
+              <ItemIcon name={name} src={icon} size={32} />
+              <span className="peek-item-name">{name}</span>
+              {pinned && !!meta?.recipe?.length && (
+                <small>{meta.recipe.map((part) => part.name).join(" + ")}</small>
+              )}
+            </li>
+          );
+        })}
+        {gloves && <li className="peek-random">The other two items change each round.</li>}
+      </ul>
+    </section>
+  );
+}
+
 function ChampionCard({ entry, stats: sample, championMeta, traitMeta, itemMeta, close }) {
   const stats = sample || {};
   const { unitId: id, unit, pinned } = entry;
@@ -90,28 +133,33 @@ function ChampionCard({ entry, stats: sample, championMeta, traitMeta, itemMeta,
   const ranked = stats.champions?.[id];
   const classes = meta.classes;
   const traits = (meta.traits || []).filter((t) => !classes?.includes(t));
-  const equipment = unit?.items?.slice(0, 3) || [];
+  const splash = stats.champion_icons?.[id] || unit?.icon || meta.icon;
   const currentPatch = !meta.stats_patch || meta.stats_patch === (stats.patch_label || stats.patch);
   const bonuses = Number(stats.tft_set) === 19 && classes?.filter((t) => CLASS_HELP[t]);
   return (
     <div className="peek-card" style={{ "--unit-color": COST_COLORS[meta.cost] || "var(--accent)" }}>
       <header className="peek-header">
-        <ChampionIcon src={meta.icon || stats.champion_icons?.[id] || unit?.icon} name={name} size={46} />
-        <div>
-          <h3>{name}</h3>
-          <p>{meta.role || meta.role_group || "Champion"}</p>
+        {splash && <img key={splash} className="peek-splash" src={splash} alt=""
+                         onError={(e) => { e.currentTarget.hidden = true; }} />}
+        <h3>{name}</h3>
+        <div className="peek-role">
+          {!!meta.cost && <span className="peek-cost"><Coins size={14} />{meta.cost} Gold</span>}
+          {meta.role || meta.role_group || "Champion"}
         </div>
-        {!!meta.cost && <span className="peek-cost"><Coins size={14} />{meta.cost} Gold</span>}
+        <div className="peek-profile">
+          {classes && <Tags title={classes.length > 1 ? "Classes" : "Class"} names={classes} traits={traitMeta} />}
+          {!!traits.length && <Tags title={classes ? (traits.length > 1 ? "Origins" : "Origin") : "Traits"} names={traits} traits={traitMeta} />}
+          {!classes && !traits.length && <p>Class and trait data unavailable.</p>}
+        </div>
         {pinned && <button type="button" className="icon-btn" aria-label="Close Champion Stats" onClick={close}><X size={19} /></button>}
+        {(unit?.star || unit?.carry) && <div className="peek-target">
+          {unit.carry && <><Crown size={13} /> Carry</>}
+          {unit.star && <span>{unit.star}<Star size={11} fill="currentColor" aria-label="Stars" /></span>}
+        </div>}
       </header>
-      <div className="peek-profile">
-        {classes && <Tags title={classes.length > 1 ? "Classes" : "Class"} names={classes} traits={traitMeta} />}
-        {!!traits.length && <Tags title={classes ? (traits.length > 1 ? "Origins" : "Origin") : "Traits"} names={traits} traits={traitMeta} />}
-        {!classes && !traits.length && <p>Class and trait data unavailable.</p>}
-        {!!bonuses?.length && bonuses.map((t) => (
-          <p key={t}>{bonuses.length > 1 && <b>{t} · </b>}{CLASS_HELP[t]}</p>
-        ))}
-      </div>
+      {!!bonuses?.length && <div className="peek-bonuses">
+        {bonuses.map((t) => <p key={t}><b>{t}</b> · {CLASS_HELP[t]}</p>)}
+      </div>}
       {currentPatch && <BaseStats meta={meta} />}
       <section className="peek-block">
         <div className="peek-section"><strong>Ranked Results</strong>
@@ -124,15 +172,7 @@ function ChampionCard({ entry, stats: sample, championMeta, traitMeta, itemMeta,
           <div><dt>Play Rate</dt><dd>{percent(ranked.play_rate)}</dd></div>
         </dl> : <p>Not enough ranked boards in this sample.</p>}
       </section>
-      {unit && (unit.star || unit.carry || equipment.length > 0) && <section className="peek-block peek-build">
-        <div className="peek-section">
-          <strong>{unit.carry && <Crown size={14} />} {unit.carry ? "Carry" : "This Comp"}
-            {unit.star && <span>· {unit.star}<Star size={11} fill="currentColor" /></span>}</strong>
-          <span>{equipment.map((item, i) => <ItemIcon key={i} src={unit.item_icons?.[i] || itemMeta[item]?.icon}
-             name={itemMeta[item]?.name || stats.item_names?.[item] || item} size={24} />)}</span>
-        </div>
-        {equipment.length > 0 && <p>{equipment.map((item) => itemMeta[item]?.name || stats.item_names?.[item] || item).join(" · ")}</p>}
-      </section>}
+      <Equipment unit={unit} id={id} stats={stats} itemMeta={itemMeta} pinned={pinned} />
       {pinned ? <button type="button" className="peek-link" onClick={() => { close(); navigate("champions", name); }}>
         View in Champions <ArrowUpRight size={15} /></button>
         : entry.anchor.classList.contains("champion-trigger") && <div className="peek-tip"><MousePointerClick size={13} />Click to Keep Open</div>}

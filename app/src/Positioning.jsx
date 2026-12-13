@@ -35,6 +35,7 @@ function suggestFormation(view, catalogue) {
     const stats = meta.stats || {};
     const durability = (stats.Health || 0) * (1 + ((stats.Armor || 0) + (stats.MagicResist || 0)) / 200);
     units.push({ id, index, name, icon: meta.icon || detail?.icon, range: meta.attack_range,
+      threeStarShare: detail?.stars?.[3]?.pct,
       carry: id === carryId && index === ids.indexOf(carryId), durability });
   });
   const hasFrontline = units.some((u) => !u.carry && u.range === 1);
@@ -112,7 +113,9 @@ function BoardHex({ unit, row, column, cost, selected, onSelect }) {
           {short ? <><span>{label}</span><span>{short}</span></> : label}
         </span>
       </span>
-      {unit.carry && <span className="position-crown"><Crown size={14} aria-hidden="true" /></span>}
+      {unit.threeStarShare > 0.5
+        ? <span className="position-stars" aria-hidden="true">★★★</span>
+        : unit.carry && <span className="position-crown"><Crown size={14} aria-hidden="true" /></span>}
     </button>
   );
 }
@@ -128,7 +131,7 @@ function placementTip({ name, range }, row, column) {
 function PositionDetail({ unit, meta, traitMeta, row, column }) {
   const { button } = useChampionPreview(unit.id, unit.name);
   const classes = meta.classes;
-  const traits = classes ?? meta.traits ?? [];
+  const traits = classes?.length ? classes : meta.traits || [];
   return (
     <div className="position-detail">
       <div className="position-summary" aria-live="polite" aria-atomic="true">
@@ -150,14 +153,16 @@ function PositionDetail({ unit, meta, traitMeta, row, column }) {
         </div>
 
         <div className="position-traits">
-          {(classes || traits.length > 0) && <span className="position-class">
-            {classes ? (classes.length > 1 ? "Classes" : "Class") : "Traits"}
+          {traits.length > 0 && <span className="position-class">
+            {classes?.length ? (classes.length > 1 ? "Classes" : "Class") : "Traits"}
           </span>}
           {traits.map((t) => <span className="position-tag" key={t}>
             {traitMeta[t]?.icon && <img alt="" src={traitMeta[t].icon} onError={(e) => { e.currentTarget.hidden = true; }} />}
             {t}
           </span>)}
-          {classes?.length === 0 && <span>No Fixed Class</span>}
+          {unit.threeStarShare > 0.5 && <span className="position-usual">
+            <span role="img" aria-label="Three Stars">★★★</span> {(unit.threeStarShare * 100).toFixed(1)}% of Copies
+          </span>}
         </div>
 
         <dl className="position-coordinates">
@@ -179,6 +184,7 @@ function PositionDetail({ unit, meta, traitMeta, row, column }) {
 
 export default function Positioning({ view, championMeta = {}, traitMeta = {} }) {
   const [mirrored, setMirrored] = useState(false);
+  const [showNames, setShowNames] = useState(true);
   const [selected, setSelected] = useState(null);
   const { slots, missing } = suggestFormation(view, championMeta);
   const active = slots.find((u) => u && u.index === selected) || slots.find((u) => u?.carry) || slots.find(Boolean);
@@ -192,6 +198,10 @@ export default function Positioning({ view, championMeta = {}, traitMeta = {} })
       <div className="position-header">
         <h4 className="section-title">Recommended Positioning</h4>
         {view?.lineup?.level && <span className="position-level"><Layers3 size={14} aria-hidden="true" />Level {view.lineup.level}</span>}
+        {active && <button type="button" className="position-toggle" role="switch"
+                           aria-checked={showNames} onClick={() => setShowNames(!showNames)}>
+          Show Names <span aria-hidden="true" />
+        </button>}
         {active && <button type="button" className="position-mirror" aria-label="Mirror Board"
                            onClick={() => setMirrored(!mirrored)} aria-pressed={mirrored}>
           <FlipHorizontal2 size={16} aria-hidden="true" /> <span>Mirror<span> Board</span></span>
@@ -201,7 +211,7 @@ export default function Positioning({ view, championMeta = {}, traitMeta = {} })
         <div className="position-layout">
           <div className="position-field">
             <div className="position-side enemy"><Swords size={14} aria-hidden="true" />Enemy Side</div>
-            <div className="position-grid">
+            <div className="position-grid" data-names={showNames}>
               {[0, 1, 2, 3].map((row) => (
                 <div className="position-row" key={row}>
                   {Array.from({ length: 7 }, (_, col) => {
@@ -220,7 +230,8 @@ export default function Positioning({ view, championMeta = {}, traitMeta = {} })
         </div>
         <p className="position-intro">
           <Info size={13} aria-hidden="true" />
-          <span>Positions are based on range and durability.
+          <span>This lineup appeared together in a ranked game. Suggested positions use range and durability.
+            {slots.some((u) => u?.threeStarShare > 0.5) && " Gold stars mark champions that finished at 3★ more than half the time."}
             {missing.length > 0 && ` Missing range data for ${missing.join(", ")}.`}</span>
         </p>
       </> : <p className="position-intro">Positioning is available once this comp has a sampled lineup and champion attack ranges.</p>}

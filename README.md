@@ -9,10 +9,12 @@
 ## Find a board to play
 
 1. Search **Team Comps** by champion, trait or comp name. Filter by tier, style and sample size. The header shows which set, patch and match dates the rankings cover.
-2. Switch between the list for a quick scan and the card grid for champion names and items. Your browser remembers the layout. Select **Compare** and pick two lineups to see their units and results side by side. Bookmark the ones you want to revisit.
+2. Use the list to compare lineups, [Tier View](docs/hexcall-tiers.png) to scan carries by rank or the card grid for champion names and items. Your browser remembers the layout. Select **Compare** and pick two lineups to see their units and results side by side. Bookmark the ones you want to revisit.
 3. Open a lineup for its units, items, level distribution and matchups. The [positioning board](docs/hexcall-positioning.png) suggests starting hexes for a ranked lineup. Select a champion to see its class, range and placement advice. **Mirror Board** switches sides while keeping that champion selected. When ranges are unavailable, the guide shows the lineup without suggested positions. Copy its team code into the TFT Team Planner when available.
 4. Use **Item Planner** to find recipes and holders. **Build Advisor** explains which champions, traits and playstyles fit your chosen augments.
 5. Record a placement in **Match Review** and compare your results by comp. Journal entries and saved comps stay in this browser, grouped by set.
+
+In [Units](docs/hexcall-units.png), select a champion to compare star levels and see the items they held most often. **Find an Item Holder** shows who used a particular item in this comp. **3-Star Targets** appears when at least one champion has enough three-star results. **Matchups** compares opponents in shared lobbies, with up to six of the toughest reported pairings first.
 
 Hover over any lineup portrait to see the champion’s **class, origin, role and stats**. Click or tap to keep the card open. With a keyboard, tab to a lineup, move with **←** and **→**, press **Enter** to open and **Esc** to close. Search **Champions** by name, class, origin or role.
 
@@ -25,6 +27,10 @@ Use **Ctrl/⌘ + K** to search across pages and game data. Collapse the desktop 
 | Average placement | Mean finishing position from 1st to 8th. Lower is better. |
 | Top 4 and win rate | Share of boards placing fourth or higher and share taking first. |
 | Play rate | Share of sampled boards running that comp. |
+| On Board | Share of the comp’s boards containing that champion. Each board counts once. |
+| Star share | Share of that champion’s copies at each star level. Rare levels may be omitted. |
+| Item copies | Each equipped copy counts separately. Popular items are individual choices. Recorded item sets show combinations seen together. |
+| Popular components | The most-used recipe parts across the comp’s published top items, weighted by copies. |
 | Boards | Number of player finishes in the group. Multiple boards can come from a single match. |
 | Tier | Relative rank by average placement in the selected sample, before search filters. Equal placements share a tier. |
 
@@ -34,7 +40,7 @@ The scheduled crawl starts from selected ranked ladders in North America, Europe
 
 Build Advisor matches catalogue descriptions to board profiles, then uses average placement to break ties. The published match records lack augment choices, so HexCall cannot estimate augment win rates or their effect on placement. Suggested positioning is a starting layout.
 
-The [Set 19 reference](pipeline/reference/set19.json) fills gaps in the champion catalogue when all roster IDs match. One-star stats and attack ranges from this file appear only on the matching patch. Ranked results on each portrait use all sampled boards with that champion. The featured items and stars come from the selected lineup.
+The [Set 19 reference](pipeline/reference/set19.json) fills gaps in the champion catalogue when all roster IDs match. One-star stats and attack ranges from this file appear only on the matching patch. Ranked results on each portrait use all sampled boards with that champion. The champion card distinguishes item sets from the selected comp from examples drawn from the wider ranked sample.
 
 Rankings use one set and patch at a time. The latest match date can precede the build date. Trends has its own date range. [Read how the pipeline handles set changes and sample thresholds](pipeline/README.md).
 
