@@ -1,7 +1,8 @@
 import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo, useState } from "react";
 import { matchesSearch } from "./compRanking.js";
-import { ChampionIcon, ItemIcon } from "./icons.jsx";
+import { Pairings } from "./Pairings.jsx";
+import { ChampionIcon, ItemHover, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { assignTiers } from "./tiers.jsx";
 import { useReportFocus } from "./focus.jsx";
@@ -143,13 +144,13 @@ export default function Items({ stats, itemMeta = {} }) {
     {
       key: "item", label: "Item", sortFn: (a, b) => a.name.localeCompare(b.name),
       cell: (it) => (
-        <div className="db-identity">
-          <ItemIcon src={it.icon} name={it.name} size={36} meta={itemMeta[it.id]} />
+        <ItemHover itemId={it.id} meta={itemMeta[it.id]} name={it.name} src={it.icon} className="db-identity" as="div" tabIndex={0} tap={false}>
+          <ItemIcon plain src={it.icon} name={it.name} size={36} meta={itemMeta[it.id]} />
           <div className="min-w-0">
             <span className="db-name">{it.name}</span>
             {activeCategory === "all" && itemMeta[it.id] && <small>{it.category}</small>}
           </div>
-        </div>
+        </ItemHover>
       ),
     },
     ...rankingColumns(rows, baseline),
@@ -199,6 +200,7 @@ export default function Items({ stats, itemMeta = {} }) {
               <ItemDetailCard it={it} itemMeta={itemMeta} />
             )}
 
+            <Pairings kind="items" id={it.id} />
             {it.holders.length > 0 ? (
               <div>
                 <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { EntryHover } from "./Pairings.jsx";
 
 /**
  * Trait badge in the game's own visual language: a hexagon carrying the trait
@@ -56,14 +57,13 @@ function HexIcon({ icon, color, size, name }) {
  * return 0 and paint every trait inactive grey.
  */
 export function TraitBadge({ name, units, meta, size = 26, showName = true, pct,
-                             style: styleOverride }) {
+                             style: styleOverride, plain = false, traitId }) {
   const style = styleOverride ?? styleFor(meta, units);
   const color = STYLE_COLORS[style] ?? STYLE_COLORS[0];
   const label = meta?.name || name;
 
-  return (
+  const badge = (
     <span className="inline-flex items-center gap-1.5 rounded-lg border pl-1 pr-2 py-1"
-          title={meta?.description || label}
           style={{
             borderColor: style ? `color-mix(in srgb, ${color} 45%, transparent)` : "var(--line)",
             background: style ? `color-mix(in srgb, ${color} 12%, transparent)` : "transparent",
@@ -82,15 +82,17 @@ export function TraitBadge({ name, units, meta, size = 26, showName = true, pct,
       )}
     </span>
   );
+  return plain ? badge : <EntryHover className="inline-flex trait-hover" kind="traits"
+    id={traitId} name={label} meta={meta}>{badge}</EntryHover>;
 }
 
 /** Compact icon-only variant for dense lists (champion rows). */
 export function TraitChip({ name, meta }) {
   const label = meta?.name || name;
   return (
-    <span className="inline-flex items-center gap-1" title={meta?.description || label}>
+    <EntryHover className="inline-flex items-center gap-1" kind="traits" name={label} meta={meta}>
       <HexIcon icon={meta?.icon} color={STYLE_COLORS[2]} size={16} name={label} />
       <span className="text-[10.5px]" style={{ color: "var(--dim)" }}>{label}</span>
-    </span>
+    </EntryHover>
   );
 }

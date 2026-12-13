@@ -1,3 +1,4 @@
+import { EntryHover } from "./Pairings.jsx";
 import React, { useMemo, useState } from "react";
 import {
   ArrowRight, BarChart3, Check, ChevronRight, Coins, Crown, Pencil, RotateCcw,
@@ -192,8 +193,8 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
               select={() => early ? choose(option.level) : choose(plan.level,i)} />;
           })}
         </div>}
-      {!!sharedTraits.length && <div className="qs-traits" aria-label="Shared Traits" title="Champion counts on the selected board, before emblems or bonuses">
-        {sharedTraits.map(([t,n]) => <span key={t}><b>{n}</b>{t}</span>)}
+      {!!sharedTraits.length && <div className="qs-traits" aria-label="Shared Traits" aria-description="Champion counts before emblems or bonuses">
+        {sharedTraits.map(([t,n]) => <EntryHover key={t} kind="traits" name={t} tabIndex={0}><b>{n}</b>{t}</EntryHover>)}
       </div>}
       <div className="qs-call">
         <h4><Sparkles size={14}/>{custom ? "Custom Board" : planTitle}

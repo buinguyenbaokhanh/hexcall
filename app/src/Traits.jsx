@@ -2,6 +2,7 @@ import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo, useState } from "react";
 import { normalize } from "./compRanking.js";
 import { ChampionIcon } from "./icons.jsx";
+import { EntryHover, Pairings } from "./Pairings.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { assignTiers } from "./tiers.jsx";
 import { useReportFocus } from "./focus.jsx";
@@ -68,7 +69,7 @@ export default function Traits({ stats, traitMeta, championMeta }) {
       const sorted = [...breakpoints].sort((a, b) => a.units - b.units);
       const best = sorted.reduce((a, b) => (b.avg_placement < a.avg_placement ? b : a));
       return {
-        id, name,
+        id, traitId: id, name,
         meta: { ...meta, icon: meta.icon || stats.trait_icons?.[id] },
         breakpoints: sorted,
         best,
@@ -114,12 +115,12 @@ export default function Traits({ stats, traitMeta, championMeta }) {
       {
         key: "trait", label: "Trait", sortFn: (a, b) => a.name.localeCompare(b.name),
         cell: (t) => (
-          <div className="db-identity">
+          <EntryHover kind="traits" id={t.traitId} meta={t.meta} name={t.name} className="db-identity" as="div" tabIndex={0} tap={false}>
             {!t.meta.icon && t.champions.length === 1 ? (
-              <ChampionIcon unitId={t.champions[0].id} src={t.champions[0].icon} name={t.champions[0].name} size={34} />
+              <ChampionIcon src={t.champions[0].icon} name={t.champions[0].name} size={34} />
             ) : (
               <span className="db-trait">
-                <TraitBadge name={t.name} units={t.units ?? t.best.units}
+                <TraitBadge plain name={t.name} units={t.units ?? t.best.units}
                             meta={t.meta} showName={false} size={32} />
               </span>
             )}
@@ -128,7 +129,7 @@ export default function Traits({ stats, traitMeta, championMeta }) {
               {view === "level" ? <small>{t.units} {t.units === 1 ? "unit" : "units"}</small>
                 : t.champions.length === 1 && <small>{t.champions[0].name}</small>}
             </div>
-          </div>
+          </EntryHover>
         ),
       },
       ...rankingColumns(rows, baseline),
@@ -185,6 +186,7 @@ export default function Traits({ stats, traitMeta, championMeta }) {
           const peak = Math.max(...t.breakpoints.map((b) => b.play_rate || 0), 0.0001);
           return (
             <div className="space-y-3.5 pt-2 max-w-2xl">
+              <Pairings kind="traits" id={t.traitId} />
               {t.meta?.description && (
                 <p className="text-[11.5px] leading-relaxed whitespace-pre-line"
                    style={{ color: "var(--text)", opacity: 0.8 }}>

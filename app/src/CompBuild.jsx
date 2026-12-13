@@ -6,7 +6,7 @@ import { ChampionButton } from "./ChampionPeek.jsx";
 import { CompPanels } from "./CompDetail.jsx";
 import { pct } from "./table.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
-import { HoverCard } from "./HoverCard.jsx";
+import { EntryHover } from "./Pairings.jsx";
 
 // Fallback label for an id with no resolved name. Set ids carry their set in
 // one of three shapes -- "TFT17_Akali", and from Set 18 "DA_18_Alistar" or
@@ -253,35 +253,21 @@ export default function CompBuild({
                          style={{ color: RARITY[rarity] }}>{rarity}</p>
                       <div className="space-y-1">
                         {rows.map((a) => (
-                          <HoverCard key={a.id} as="div"
-                                     className="flex items-center gap-2 rounded-lg border px-2 py-1.5 cursor-default"
-                                     card={
-                                       <>
-                                         <span className="flex items-center gap-2 mb-1.5">
-                                           <AugmentIcon src={a.icon} name={a.name} size={26} />
-                                           <span className="display text-[13px]" style={{ color: "var(--text)" }}>{a.name}</span>
-                                         </span>
-                                         {a.description && (
-                                           <span className="block text-[11.5px] leading-relaxed whitespace-pre-line"
-                                                 style={{ color: "var(--text)", opacity: 0.85 }}>
-                                             {a.description}
-                                           </span>
-                                         )}
-                                         <span className="block mono text-[10.5px] mt-2 pt-2 border-t"
-                                               style={{ color: "var(--dim)", borderColor: "var(--line)" }}>
-                                           {a.avg.toFixed(2)} avg with this comp · n={a.n.toLocaleString()}
-                                         </span>
-                                       </>
-                                     }>
+                          <EntryHover kind="augments" key={a.id} id={a.id} name={a.name} meta={a} as="div"
+                            className="flex items-center gap-2 rounded-lg border px-2 py-1.5 cursor-default"
+                            detail={<>
+                              <span className="pair-effect">{a.description}</span>
+                              <span className="pair-note">{a.avg.toFixed(2)} Avg. Place · {a.n.toLocaleString()} Boards With This Comp</span>
+                            </>}>
                             <span className="shrink-0 rounded p-[2px]"
                                   style={{ border: `1.5px solid ${RARITY[rarity]}` }}>
-                              <AugmentIcon src={a.icon} name={a.name} size={22} />
+                              <AugmentIcon plain src={a.icon} name={a.name} size={22} />
                             </span>
                             <span className="text-[12px] truncate flex-1 min-w-0">{a.name}</span>
                             <span className="mono text-[12px] shrink-0 font-bold" style={{ color: "var(--signal)" }}>
                               {a.lift.toFixed(2)}
                             </span>
-                          </HoverCard>
+                          </EntryHover>
                         ))}
                       </div>
                     </div>

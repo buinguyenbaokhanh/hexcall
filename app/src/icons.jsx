@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { useChampionPreview } from "./championPreview.js";
 import { StatChip } from "./stats.jsx";
-import { HoverCard } from "./HoverCard.jsx";
+import { EntryHover } from "./Pairings.jsx";
 import "./item-recipe.css";
 
 // Shared image-with-graceful-fallback avatars for champions, items and
@@ -76,39 +76,12 @@ export function ItemRecipe({ recipe }) {
   );
 }
 
-export function ItemIcon({ src, name, size = 20, className = "", meta = null }) {
-  const [failed, setFailed] = useState(null);
-  const broken = failed === src;
-  const img = !src || broken ? (
-    <span
-      className={`shrink-0 rounded inline-grid place-items-center font-semibold ${className}`}
-      style={{ width: size, height: size, background: "var(--faint)", fontSize: size * .45, lineHeight: 1 }}
-      title={meta ? undefined : name}
-    >{name?.[0] || "·"}</span>
-  ) : (
-    <img
-      src={src}
-      alt={name || ""}
-      title={meta ? undefined : name}
-      loading="lazy"
-      onError={() => setFailed(src)}
-      className={`shrink-0 rounded border ${className}`}
-      style={{ width: size, height: size, borderColor: "var(--line)" }}
-    />
-  );
-
-  if (!meta) return img;
-
+export function ItemHover({ itemId, name, src, meta, children, ...props }) {
   return (
-    <HoverCard className="inline-flex item-hover" card={
-        <>
-          <span className="flex items-center gap-2 mb-1.5">
-            <MiniItemIcon src={meta.icon || src} name={meta.name || name} size={26} />
-            <span className="display text-[13px]" style={{ color: "var(--text)" }}>{meta.name || name}</span>
-          </span>
-
+    <EntryHover kind="items" name={name} id={itemId} src={src} meta={meta} {...props}
+      detail={meta && <>
           {meta.stats?.length > 0 && (
-            <span className="flex flex-wrap gap-x-3 gap-y-1 mb-2 pb-2 border-b" style={{ borderColor: "var(--line)" }}>
+            <span className="flex flex-wrap gap-x-3 gap-y-1 my-2 pb-2 border-b" style={{ borderColor: "var(--line)" }}>
               {meta.stats.map((s) => (
                 <StatChip key={s.key || s.label} statKey={s.key} label={s.label} value={s.value} />
               ))}
@@ -116,21 +89,42 @@ export function ItemIcon({ src, name, size = 20, className = "", meta = null }) 
           )}
 
           {meta.description && (
-            <span className="block text-[11.5px] leading-relaxed mb-2 whitespace-pre-line"
-                  style={{ color: "var(--text)", opacity: 0.85 }}>
+            <span className="pair-effect">
               {meta.description}
             </span>
           )}
 
           <ItemRecipe recipe={meta.recipe} />
-        </>
-      }>
-      {img}
-    </HoverCard>
+        </>}>
+      {children}
+    </EntryHover>
   );
 }
 
-export function AugmentIcon({ src, name, size = 24, className = "" }) {
+export function ItemIcon({ src, name, size = 20, className = "", meta = null, itemId, plain = false }) {
+  const [failed, setFailed] = useState(null);
+  const broken = failed === src;
+  const img = !src || broken ? (
+    <span
+      className={`shrink-0 rounded inline-grid place-items-center font-semibold ${className}`}
+      style={{ width: size, height: size, background: "var(--faint)", fontSize: size * .45, lineHeight: 1 }}
+    >{name?.[0] || "·"}</span>
+  ) : (
+    <img
+      src={src}
+      alt={name || ""}
+      loading="lazy"
+      onError={() => setFailed(src)}
+      className={`shrink-0 rounded border ${className}`}
+      style={{ width: size, height: size, borderColor: "var(--line)" }}
+    />
+  );
+
+  if (plain || !name && !meta && !itemId) return img;
+  return <ItemHover className="inline-flex item-hover" {...{ itemId, src, name, meta }}>{img}</ItemHover>;
+}
+
+function AugmentArt({ src, name, size = 24, className = "" }) {
   const [failed, setFailed] = useState(null);
   const broken = failed === src;
   if (!src || broken) {
@@ -142,7 +136,6 @@ export function AugmentIcon({ src, name, size = 24, className = "" }) {
           background: "color-mix(in srgb, var(--accent) 16%, transparent)",
           border: "1px solid color-mix(in srgb, var(--accent) 50%, transparent)",
         }}
-        title={name}
       >
         <Sparkles size={Math.round(size * 0.55)} style={{ color: "var(--accent)" }} />
       </span>
@@ -152,12 +145,20 @@ export function AugmentIcon({ src, name, size = 24, className = "" }) {
     <img
       src={src}
       alt={name || ""}
-      title={name}
       loading="lazy"
       onError={() => setFailed(src)}
       className={`shrink-0 rounded border ${className}`}
       style={{ width: size, height: size, borderColor: "var(--line)" }}
     />
+  );
+}
+
+export function AugmentIcon({ plain, augmentId, ...props }) {
+  const icon = <AugmentArt {...props} />;
+  return plain ? icon : (
+    <EntryHover kind="augments" id={augmentId} src={props.src} name={props.name} className="inline-flex">
+      {icon}
+    </EntryHover>
   );
 }
 

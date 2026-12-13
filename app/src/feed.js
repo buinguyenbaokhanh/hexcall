@@ -37,7 +37,7 @@ export function useStatsFeed(initialSlice) {
       const slice = slices.find((s) => s.id === wanted)
         || slices.find((s) => s.id === manifest.default_slice) || slices[0];
       const path = staticMode ? slice.id : `stats/${slice.id}`;
-      const stats = await get(`${feedUrl(path)}?v=${manifest.generated_at || ""}`, signal);
+      const stats = await get(`${feedUrl(path)}?v=${slice.etag || manifest.generated_at || ""}`, signal);
       if (!stats?.comps || !Number.isFinite(stats.sample_size)
           || (stats.slice_id && stats.slice_id !== slice.id)
           || (manifest.patch && stats.patch && stats.patch !== manifest.patch)

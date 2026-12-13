@@ -4,6 +4,7 @@ import {
   RefreshCw, Search, WifiOff, Layers, History, PanelLeftClose, PanelLeftOpen, Monitor,
 } from "lucide-react";
 import { ChampionProvider } from "./ChampionPeek.jsx";
+import { PairingProvider } from "./Pairings.jsx";
 import SiteSearch from "./SiteSearch.jsx";
 import Navigation, { clearCompLink, currentPage, pageFor, sharedComp } from "./Navigation.jsx";
 import Review from "./Review.jsx";
@@ -208,6 +209,7 @@ export default function App() {
 
   return (
     <FocusProvider>
+    <PairingProvider stats={stats} {...catalogs}>
     <ChampionProvider stats={stats} sliceId={sliceId} {...catalogs}>
       <button className="skip-nav" onClick={() => mainRef.current?.focus()}>Skip to Page Content</button>
       <header className="site-header" data-compact={compactNav || focusMode}>
@@ -313,6 +315,7 @@ export default function App() {
       </Dialog>}
       {showInfo && <Guide onClose={() => setShowInfo(false)} stats={stats} label={label} />}
     </ChampionProvider>
+    </PairingProvider>
     </FocusProvider>
   );
 }
