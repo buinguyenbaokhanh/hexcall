@@ -138,8 +138,9 @@ PATCH_NAMES: dict[str, str] = {
 }
 
 
-# TFT patch release dates (the listed live date, UTC), for matches that carry
-# no version at all.
+# TFT patch dates for matches without a reported client build. Riot lists
+# Pacific dates. The publisher excludes the regional rollout around each date.
+# https://support.riotgames.com/en-us/tft/events/patch-schedule-teamfight-tactics/
 #
 # Set 18 moved TFT to Unreal, and its matches report game_version as the
 # literal "TFT Unreal Version ?.?.?.?" -- every one of the 3,463 in the first
@@ -157,8 +158,19 @@ PATCH_CALENDAR: dict[str, str] = {
     "18.1": "2026-08-26",
     "18.2": "2026-09-10",
     "18.3": "2026-09-23",
-    "18.4": "2026-10-07",   # scheduled; correct it if Riot moves the patch
+    "18.4": "2026-10-07",
+    "18.5": "2026-10-21",
+    "18.6": "2026-11-04",
+    "18.7": "2026-11-17",
+    "19.1": "2026-12-01",
+    "19.2": "2026-12-15",  # scheduled, check the release announcement
 }
+
+# The schedule switches to Tuesdays at 18.7. For example, Riot lists Dec 1
+# Pacific for 19.1 but announces Dec 2 as the live date in the set overview.
+# Exclude both dates across regions until the rollout has settled.
+# https://teamfighttactics.leagueoflegends.com/en-us/news/media/tft-set-19-prismatic-tour-overview/
+EXTENDED_ROLLOUTS = {"18.7", "19.1", "19.2"}
 
 
 def _auto_comp_name(traits_part: str, carry: str, resolver) -> str:

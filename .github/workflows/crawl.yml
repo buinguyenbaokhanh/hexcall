@@ -19,8 +19,7 @@
 # explicitly at the end.
 #
 # The match store does not live in the repo. It is carried between runs in the
-# Actions cache, keyed by set, so stats accumulate across runs within a set and
-# the first run of a new set starts clean instead of dragging the old roster in.
+# Actions cache. The publisher scopes statistics to one set and patch.
 
 name: crawl-and-publish
 
@@ -34,10 +33,10 @@ on:
   workflow_dispatch:
 
 env:
-  # The TFT set to crawl and publish. Set 18 (Enchanted Wilds) went live with
-  # patch 18.1 on 2026-08-26. Change this when the next set launches; the cache
-  # key follows it, so the new set gets a fresh match store automatically.
-  TFT_SET: "18"
+  # Start a fresh cache for the Prismatic Tour rollout. This is only a cache
+  # namespace. publish.current_set selects the newest sufficiently sampled set
+  # from ranked matches, so an old workflow value cannot pin the site again.
+  CACHE_GENERATION: "19"
 
 permissions:
   contents: write   # commit the refreshed data/
@@ -81,8 +80,8 @@ jobs:
             pipeline/tft.db
             pipeline/tft.db-journal
             pipeline/scheduler_state.json
-          key: tft-db-set${{ env.TFT_SET }}-${{ github.run_id }}
-          restore-keys: tft-db-set${{ env.TFT_SET }}-
+          key: tft-db-set${{ env.CACHE_GENERATION }}-${{ github.run_id }}
+          restore-keys: tft-db-set${{ env.CACHE_GENERATION }}-
 
       # Roughly 600 ladder players across the three regions the site
       # publishes. Matches already in the store cost nothing, so after the
@@ -101,8 +100,7 @@ jobs:
             --tiers challenger grandmaster \
             --players-per-tier 100 \
             --matches-per-player 20 \
-            --lookback-days 3 \
-            --set "$TFT_SET"
+            --lookback-days 3
 
       - name: Save match store
         uses: actions/cache/save@v4
@@ -112,7 +110,7 @@ jobs:
             pipeline/tft.db
             pipeline/tft.db-journal
             pipeline/scheduler_state.json
-          key: tft-db-set${{ env.TFT_SET }}-${{ github.run_id }}
+          key: tft-db-set${{ env.CACHE_GENERATION }}-${{ github.run_id }}
 
       # A run that published nothing (too few matches yet for any slice to
       # clear its floor) leaves data/ exactly as it is: the previous build stays

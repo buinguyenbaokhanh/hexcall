@@ -163,11 +163,11 @@ def check_set_rollover() -> None:
     so a set-blind choice picks it -- and a build pinned to the new set then
     filters to zero rows.
     """
-    conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE matches (match_id TEXT PRIMARY KEY, game_version TEXT, tft_set INTEGER)")
+    conn = open_db(":memory:")
     rows = [(f"old_{i}", "Linux Version 16.16.804.9184 (Aug 10 2026)", 17) for i in range(1500)]
     rows += [(f"new_{i}", "Linux Version 16.19.812.1234 (Sep 21 2026)", 18) for i in range(300)]
-    conn.executemany("INSERT INTO matches VALUES (?,?,?)", rows)
+    conn.executemany("INSERT INTO matches (match_id, game_version, tft_set, platform, queue_id, raw, fetched_at) "
+                     "VALUES (?,?,?, 'na1', 1100, '{}', 0)", rows)
 
     got_new, got_old = current_patch(conn, tft_set=18), current_patch(conn, tft_set=17)
     ok = got_new == "16.19" and got_old == "16.16"
@@ -199,11 +199,9 @@ def check_calendar_patches() -> None:
     got = {when: calendar_patch(at(when), table) for when in cases}
     ok = got == cases
 
-    conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE matches (match_id TEXT PRIMARY KEY, game_datetime INTEGER,"
-                 " game_version TEXT, tft_set INTEGER)")
+    conn = open_db(":memory:")
     placeholder = "TFT Unreal Version ?.?.?.?"
-    conn.executemany("INSERT INTO matches VALUES (?,?,?,18)",
+    conn.executemany("INSERT INTO matches VALUES (?, 'na1', ?, ?, 18, 1100, '{}', 0)",
                      [(f"m{i}", at("2026-09-26 10:00"), placeholder) for i in range(50)]
                      + [("roll", at("2026-09-23 08:00"), placeholder)])
     assign_calendar_patches(conn)
