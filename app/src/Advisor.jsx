@@ -3,6 +3,7 @@ import {
   ArrowUpRight, Check, ChevronDown, Info, Plus, RotateCcw, Search, X,
 } from "lucide-react";
 import { AugmentIcon, ChampionIcon, ItemIcon, carryIdFromSig } from "./icons.jsx";
+import { EntryHover, Pairings } from "./Pairings.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { lineupUnits, matchesSearch, metricColor, normalize, playstyle, searchTerm } from "./compRanking.js";
 import { GamePanel, GameAdvice, useGame } from "./AdvisorBoard.jsx";
@@ -103,17 +104,18 @@ function AugmentPicker({ entries, chosen, slot, onPick, search }) {
           return (
             <div className="advisor-entry" key={a.id} style={{ "--rarity": RARITY[a.rarity] }}>
               <div className="advisor-line">
-                <button className="advisor-add" onClick={() => pick(a)} disabled={blocked}
+                <EntryHover as="button" kind="augments" id={a.id} meta={a} tap={false}
+                        className="advisor-add" onClick={() => pick(a)} disabled={blocked}
                         aria-label={blocked ? `${a.name} Selected at ${STAGES[index]}` : `Choose ${a.name} for ${STAGES[slot]}`}
                         aria-describedby={`augment-${a.id}`}>
-                  <AugmentIcon src={a.icon} name={a.name} size={32} />
+                  <AugmentIcon plain src={a.icon} name={a.name} size={32} />
                   <span>
                     <strong>{a.name}</strong>
                     <small id={`augment-${a.id}`}>{index !== -1 ? `Selected at ${STAGES[index]}`
                       : [a.rarity, ...a.tags.slice(0, 3)].filter(Boolean).join(" · ")}</small>
                   </span>
                   {index !== -1 ? <Check size={15} /> : <Plus size={15} />}
-                </button>
+                </EntryHover>
                 {a.description && (
                   <button className="advisor-toggle" aria-label={`Effect of ${a.name}`} aria-expanded={open}
                           onClick={() => setDetail(open ? null : a.id)}><ChevronDown size={16} /></button>
@@ -122,6 +124,7 @@ function AugmentPicker({ entries, chosen, slot, onPick, search }) {
               {open && <p className="advisor-effect">
                 {a.effects.size > 1 && <strong>{a.effects.size} Effect Variants{"\n"}</strong>}
                 {a.description}
+                <Pairings kind="augments" id={a.id} />
               </p>}
             </div>
           );
@@ -228,11 +231,11 @@ function NextAugments({ comp, entries, chosen, slot, onPick, ctx }) {
       <h3>Try Another Augment at {STAGES[slot]}</h3>
       <div>
         {rows.map(({ aug, reasons }) => (
-          <button key={aug.id} onClick={() => onPick(aug.id, slot)}>
-            <AugmentIcon src={aug.icon} name={aug.name} size={28} />
+          <EntryHover as="button" key={aug.id} kind="augments" id={aug.id} meta={aug} tap={false} onClick={() => onPick(aug.id, slot)}>
+            <AugmentIcon plain src={aug.icon} name={aug.name} size={28} />
             <span><strong>{aug.name}</strong><small>{reasons[0]}</small></span>
             <Plus size={15} />
-          </button>
+          </EntryHover>
         ))}
       </div>
     </div>
@@ -446,7 +449,7 @@ function Draft({ entries, storageKey, ...props }) {
               <button ref={(el) => { stages.current[i] = el; }} aria-pressed={i === slot}
                       aria-label={`Stage ${stage}, ${aug?.name || "empty"}`}
                       onClick={() => { setSlot(i); search.current?.focus(); }}>
-                {aug ? <AugmentIcon name={aug.name} src={aug.icon} size={36} /> : <span className="advisor-plus"><Plus size={19} /></span>}
+                {aug ? <AugmentIcon augmentId={aug.id} name={aug.name} src={aug.icon} size={36} /> : <span className="advisor-plus"><Plus size={19} /></span>}
                 <span><small>Stage {stage}</small><strong>{aug?.name || "Add Augment"}</strong></span>
               </button>
               {aug && <button aria-label={`Remove ${aug.name}`} className="advisor-remove"

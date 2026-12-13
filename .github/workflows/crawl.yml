@@ -63,6 +63,9 @@ jobs:
       PAIRINGS_ONLY: ${{ github.event_name == 'push' || inputs.pairings_only == true }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A crawl may have published newer data while this job was queued.
+          ref: ${{ env.PAIRINGS_ONLY == 'true' && github.ref || github.sha }}
 
       - uses: actions/setup-python@v5
         with:
@@ -93,10 +96,9 @@ jobs:
             pipeline/tft.db-journal
             pipeline/scheduler_state.json
           key: tft-db-set${{ env.CACHE_GENERATION }}-${{ github.run_id }}
-          # The last successful pre-migration crawl also collected Set 19.
-          restore-keys: |
-            tft-db-set${{ env.CACHE_GENERATION }}-
-            tft-db-set18-49001300654
+          # The migration is complete. An exact legacy cache key can win
+          # over a prefix match for a newer store and lose recent boards.
+          restore-keys: tft-db-set${{ env.CACHE_GENERATION }}-
 
       - name: Update pairings from the published sample
         if: env.PAIRINGS_ONLY == 'true'

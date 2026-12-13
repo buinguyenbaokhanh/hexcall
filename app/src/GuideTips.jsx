@@ -3,6 +3,7 @@ import { ArrowRight, ChevronRight, Sparkles } from "lucide-react";
 import { catalogue } from "./Advisor.jsx";
 import { fitScore } from "./fit.jsx";
 import { AugmentIcon, ChampionIcon, ItemIcon } from "./icons.jsx";
+import { EntryHover, Pairings } from "./Pairings.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { levelPlans } from "./levelPlans.js";
 import { lineupUnits } from "./compRanking.js";
@@ -38,16 +39,17 @@ export default function GuideTips({ comp, view, stats, championMeta, itemMeta, a
       <p>Suggestions use effect text and this board’s units. Ranked games in this sample don’t report augment picks.</p>
       {entry ? <>
         <div className="gt-list">
-          {entries.map(({aug}) => <button key={aug.id} aria-pressed={entry.aug.id === aug.id}
+          {entries.map(({aug}) => <EntryHover as="button" key={aug.id} kind="augments" id={aug.id} meta={aug} tap={false} aria-pressed={entry.aug.id === aug.id}
             onClick={() => setChosen(aug.id)}>
-            <AugmentIcon name={aug.name} src={aug.icon} size={29} />
+            <AugmentIcon plain name={aug.name} src={aug.icon} size={29} />
             <span>{aug.name}</span><ChevronRight size={13} />
-          </button>)}
+          </EntryHover>)}
         </div>
         <article aria-live="polite">
           <strong><Sparkles size={15}/>{entry.aug.name}</strong>
           <p>{entry.aug.description}</p>
           <p className="gt-reason">{entry.reasons.join(" ")}</p>
+          <Pairings kind="augments" id={entry.aug.id} />
         </article>
       </> : <article>No matching augment descriptions are available for this sample.</article>}
     </section>

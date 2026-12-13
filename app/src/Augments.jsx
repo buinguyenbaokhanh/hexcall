@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Info, RefreshCw, Search, X, Zap } from "lucide-react";
 import { pageFor, pageLink, usePageQuery } from "./Navigation.jsx";
 import { AugmentIcon, ChampionIcon } from "./icons.jsx";
+import { EntryHover, Pairings } from "./Pairings.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { augmentTypes } from "./fit.jsx";
 import "./augments.css";
@@ -19,14 +20,15 @@ const readable = (name) => name && !/^(DA_|TFT\d*_)/i.test(name);
 // retaining distinct effect texts and character-specific versions in details.
 function catalogue(augmentMeta, championMeta, traitMeta) {
   const groups = new Map();
-  for (const a of Object.values(augmentMeta)) {
+  for (const [key, a] of Object.entries(augmentMeta)) {
     if (!readable(a?.name)) continue;
     // Use the exact name for identity and a separate folded name for search.
     const row = groups.get(a.name) || {
-      term: normalize(a.name), name: a.name, icon: a.icon, rarity: null, effects: new Set(),
+      id: key, term: normalize(a.name), name: a.name, icon: a.icon, rarity: null, effects: new Set(),
       tags: new Set(), champions: new Map(), traits: new Map(), variants: new Map(),
     };
     if (a.rarity && !row.rarity) {
+      row.id = key;
       row.rarity = a.rarity;
       row.icon = a.icon || row.icon;
     }
@@ -58,11 +60,12 @@ function catalogue(augmentMeta, championMeta, traitMeta) {
 
 function AugmentEntry({ row, hasRarity }) {
   const [effect, ...alternates] = row.effects;
+  const [expanded, setExpanded] = useState(false);
   const linked = row.champions.size + row.traits.size + row.variants.size;
   return (
-    <details className="aug-entry" style={{ "--rarity": RARITY[row.rarity] }}>
-      <summary aria-label={hasRarity ? `${row.name}, ${row.rarity || "Rarity Unavailable"}` : row.name}>
-        <AugmentIcon src={row.icon} name={row.name} size={42} />
+    <details className="aug-entry" onToggle={e => setExpanded(e.currentTarget.open)} style={{ "--rarity": RARITY[row.rarity] }}>
+      <EntryHover as="summary" kind="augments" name={row.name} id={row.id} tap={false} aria-label={hasRarity ? `${row.name}, ${row.rarity || "Rarity Unavailable"}` : row.name}>
+        <AugmentIcon plain src={row.icon} name={row.name} size={42} />
         <span className="aug-name"><strong>{row.name}</strong>
           {hasRarity && <small>{row.rarity || "Unrated"}</small>}
         </span>
@@ -71,13 +74,14 @@ function AugmentEntry({ row, hasRarity }) {
           {row.tags.map((tag) => <span key={tag} style={{ color: TYPES[tag] }}>{tag}</span>)}
         </span>
         <ChevronDown size={17} aria-hidden />
-      </summary>
+      </EntryHover>
       <div className="aug-detail">
         <p>{effect || "No effect description is available for this augment."}</p>
         {alternates.length > 0 && <>
           <h4>Other Descriptions in This Set</h4>
           {alternates.map((text) => <p key={text}>{text}</p>)}
         </>}
+        {expanded && <Pairings kind="augments" id={row.id} />}
         {linked > 0 && <div className="aug-links">
           {[...row.champions].map(([id, unit]) => (
             <a key={id} href={pageLink("champions", unit.name)}>

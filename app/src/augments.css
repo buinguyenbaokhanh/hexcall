@@ -36,7 +36,7 @@
 .aug-detail p + p { margin-top: 6px; }
 .aug-links { margin-top: 12px; gap: 8px; }
 .aug-links a { min-height: 34px; border-radius: 7px; border: 1px solid var(--line); gap: 6px; font-size: 12px; padding: 5px 8px; }
-.aug-links a > span[title] { padding: 0; border: none; }
+.aug-links a > .trait-hover > span { padding: 0; border: none; }
 .aug-links a:hover { color: var(--accent); border-color: var(--accent); }
 .aug-help { margin-top: 16px; font-size: 12px; color: var(--dim); align-items: flex-start; }
 .aug-help svg { margin-top: 2px; flex: none; }

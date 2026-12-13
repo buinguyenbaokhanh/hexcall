@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
+import { EntryHover } from "./Pairings.jsx";
 import { num, pct } from "./table.jsx";
 import "./trends.css";
 
@@ -204,7 +205,8 @@ export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta 
                       onClick={() => setSelected(selected === r.id ? null : r.id)}>
                 {kind === "units" && <ChampionIcon unitId={r.id} src={stats.champion_icons?.[r.id]} name={r.name} size={26} />}
                 {kind === "items" && <ItemIcon src={stats.item_icons?.[r.id]} name={r.name} size={26} meta={itemMeta[r.id]} />}
-                <span>{r.name}</span>
+                {kind === "traits" ? <EntryHover kind="traits" id={r.id} name={r.name} tap={false}>{r.name}</EntryHover>
+                  : <span>{r.name}</span>}
                 <strong>{point ? format(point[metric]) : "—"}<small>{point ? `${num(point.n)} Boards` : "No Sample"}</small></strong>
               </button>
             );

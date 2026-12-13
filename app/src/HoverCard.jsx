@@ -1,90 +1,91 @@
-import React, { useState, useRef, useLayoutEffect, useCallback } from "react";
+import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-const GAP = 8;      // space between the anchor and the card
-const MARGIN = 8;   // keep this far clear of the viewport edges
+const GAP = 8;
+const clamp = (pos, limit) => Math.max(GAP, Math.min(pos, limit - GAP));
 
-/**
- * Positions a floating card next to an anchor element using fixed coordinates.
- *
- * Rendered through a portal rather than inside the anchor, because the places
- * these are used (champion rows, comp cards, table rows) are `overflow-hidden`
- * containers that would otherwise crop the card. Fixed positioning also lets
- * it flip below the anchor when there isn't room above, instead of running off
- * the top of the window.
- */
-export function useAnchoredPosition(anchorRef, cardRef, open, width) {
-  const [pos, setPos] = useState(null);
-
-  const place = useCallback(() => {
-    const anchor = anchorRef.current;
-    if (!anchor) return;
-    const a = anchor.getBoundingClientRect();
-    const height = cardRef.current?.offsetHeight ?? 0;
-
-    const roomAbove = a.top - GAP - MARGIN;
-    const below = height > roomAbove && a.bottom + GAP + height + MARGIN <= window.innerHeight;
-    const top = below ? a.bottom + GAP : Math.max(MARGIN, a.top - GAP - height);
-
-    const left = Math.min(
-      Math.max(MARGIN, a.left + a.width / 2 - width / 2),
-      window.innerWidth - width - MARGIN,
-    );
-    setPos({ top, left, below });
-  }, [anchorRef, cardRef, width]);
+// Keep tall previews beside the pointer when there isn't room above or below.
+// The portal escapes scrolling tables, but stays in the nearest modal's layer.
+export function HoverCard({ children, card, width = 360, className = "", as: Tag = "span",
+                            tap = true, ...props }) {
+  const [open, show] = useState(false);
+  const anchor = useRef(null);
+  const panel = useRef(null);
+  const id = useId();
+  const active = open && !!card;
 
   useLayoutEffect(() => {
-    if (!open) { setPos(null); return; }
+    if (!active) return;
+    const el = anchor.current, tip = panel.current;
+    function place() {
+      const a = el.getBoundingClientRect();
+      const w = tip.offsetWidth, h = tip.offsetHeight;
+      const above = a.top - GAP * 2, below = innerHeight - a.bottom - GAP * 2;
+      let x = a.left + (a.width - w) / 2;
+      let y = above >= h || above >= below ? a.top - h - GAP : a.bottom + GAP;
+      if (Math.max(above, below) < h && Math.max(a.left, innerWidth - a.right) >= w + GAP * 2) {
+        x = innerWidth - a.right >= w + GAP * 2 ? a.right + GAP : a.left - w - GAP;
+        y = a.top + (a.height - h) / 2;
+      }
+      tip.toggleAttribute("data-scroll", tip.scrollHeight > tip.clientHeight);
+      tip.style.left = clamp(x, innerWidth - w) + "px";
+      tip.style.top = clamp(y, innerHeight - h) + "px";
+    }
+    function outside(e) {
+      if (!tip.contains(e.target) && !el.contains(e.target)) show(false);
+    }
+    // Most cards let the pointer pass through so adjacent icons remain easy
+    // to scan. A short window may need a wheel or the keyboard to read more.
+    function scroll(e) {
+      if (!tip.hasAttribute("data-scroll") || e.ctrlKey) return;
+      const delta = e.type === "wheel" ? e.deltaY : { PageUp: -tip.clientHeight, PageDown: tip.clientHeight }[e.key];
+      if (!delta) return;
+      e.preventDefault();
+      tip.scrollTop += delta;
+    }
+    function escape(e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        show(false);
+      }
+    }
+    const observer = new ResizeObserver(place);
+    observer.observe(tip);
+    el.addEventListener("wheel", scroll, { passive: false });
+    el.addEventListener("keydown", scroll);
     place();
-    // Fixed coords are viewport-relative, so anything that moves the anchor
-    // invalidates them.
-    window.addEventListener("scroll", place, true);
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("pointermove", outside, true);
+    document.addEventListener("scroll", outside, true);
+    window.addEventListener("keydown", escape, true);
     window.addEventListener("resize", place);
     return () => {
-      window.removeEventListener("scroll", place, true);
+      observer.disconnect();
+      el.removeEventListener("wheel", scroll);
+      el.removeEventListener("keydown", scroll);
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("pointermove", outside, true);
+      document.removeEventListener("scroll", outside, true);
+      window.removeEventListener("keydown", escape, true);
       window.removeEventListener("resize", place);
     };
-  }, [open, place]);
-
-  return pos;
-}
-
-/**
- * Wraps any element so that hovering it shows `card` in a floating panel.
- * `as` lets the wrapper render as a table cell/row child where a <span> would
- * be invalid markup.
- */
-export function HoverCard({ children, card, width = 260, className = "", as: Tag = "span" }) {
-  const [hover, setHover] = useState(false);
-  const anchorRef = useRef(null);
-  const cardRef = useRef(null);
-  const pos = useAnchoredPosition(anchorRef, cardRef, hover && Boolean(card), width);
+  }, [active]);
 
   return (
-    <Tag ref={anchorRef} className={className}
-         onPointerEnter={(e) => { if (e.pointerType !== "touch") setHover(true); }}
-         onPointerLeave={() => setHover(false)}>
+    <Tag {...props} ref={anchor} className={className} aria-describedby={active ? id : props["aria-describedby"]}
+         onPointerMove={e => { if (!open && e.pointerType !== "touch") show(true); }}
+         onClick={e => { if (!tap) show(false); props.onClick?.(e); }}
+         onPointerLeave={e => { if (e.pointerType !== "touch") show(false); }}
+         onPointerUp={e => { if (tap && e.pointerType === "touch") show(v => !v); }}
+         onFocus={e => { if (e.target.matches(":focus-visible")) show(true); }}
+         onBlur={() => show(false)}>
       {children}
-      {hover && card && createPortal(
-        <span
-          ref={cardRef}
-          role="tooltip"
-          className="rounded-lg border p-3 text-left shadow-xl"
-          style={{
-            position: "fixed",
-            top: pos?.top ?? -9999,
-            left: pos?.left ?? -9999,
-            width,
-            zIndex: 70,
-            background: "var(--raised)",
-            borderColor: "var(--line)",
-            pointerEvents: "none",
-            visibility: pos ? "visible" : "hidden",
-          }}
-        >
+      {active && createPortal(
+        <span ref={panel} id={id} role="tooltip" className="hc-tooltip scroll-thin"
+              style={{ width }} onClick={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}>
           {card}
-        </span>,
-        anchorRef.current?.closest("dialog") || document.body,
+        </span>, anchor.current.closest("dialog") || document.body,
       )}
     </Tag>
   );

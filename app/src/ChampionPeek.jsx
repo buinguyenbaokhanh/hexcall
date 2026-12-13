@@ -1,11 +1,12 @@
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { EntryHover } from "./Pairings.jsx";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowUpRight, Coins, Crosshair, Crown, Droplet, Heart, MousePointerClick,
   Shield, ShieldPlus, Star, Swords, X, Zap,
 } from "lucide-react";
 import { ChampionContext, useChampionPreview } from "./championPreview.js";
-import { ItemRecipe, MiniItemIcon } from "./icons.jsx";
+import { ItemHover, MiniItemIcon } from "./icons.jsx";
 import { COST_COLORS } from "./table.jsx";
 import { navigate } from "./Navigation.jsx";
 import "./champion-peek.css";
@@ -43,10 +44,10 @@ function Tags({ title, names, traits }) {
     <div className="peek-tags">
       <span>{title}</span>
       <div>
-        {names.map((t) => <span key={t}>
+        {names.map((t) => <EntryHover key={t} kind="traits" name={t}>
           {traits[t]?.icon && <img src={traits[t].icon} alt="" onError={(e) => { e.currentTarget.hidden = true; }} />}
           {traits[t]?.name || t}
-        </span>)}
+        </EntryHover>)}
         {!names.length && <small>No Fixed Class</small>}
       </div>
     </div>
@@ -86,8 +87,6 @@ const percent = (n) => Number.isFinite(n) ? (n * 100).toFixed(1) + "%" : "—";
 // real ranked combination from this sample, prioritising the most observations
 // among the reported full sets. The feed only includes the leading builds.
 function Equipment({ unit, id, stats, itemMeta, pinned }) {
-  const [active, setActive] = useState(null);
-  const recipeId = useId();
   const inComp = unit?.items?.length > 0;
   // Thief's Gloves rolls its other two slots each round. Don't present
   // those generated items as a combination players can put together.
@@ -104,12 +103,10 @@ function Equipment({ unit, id, stats, itemMeta, pinned }) {
     return [{
       name: meta?.name || build.names?.[i] || stats.item_names?.[item] || item,
       icon: meta?.icon || build.item_icons?.[i] || build.icons?.[i] || stats.item_icons?.[item],
-      recipe: meta?.recipe,
+      item, meta,
     }];
   });
-  const current = choices[active];
   // A preview is a tooltip, so keep interactive controls in the pinned dialog.
-  const Tile = pinned ? "button" : "span";
   return (
     <section className="peek-block peek-build">
       <div className="peek-section">
@@ -119,36 +116,20 @@ function Equipment({ unit, id, stats, itemMeta, pinned }) {
       </div>
       <div className="peek-equipment">
         <ul className="peek-items">
-          {choices.map(({ name, icon, recipe }, i) => (
+          {choices.map(({ name, icon, item, meta }, i) => (
             <li key={i}>
-              <Tile className="peek-choice" data-active={active === i}
-                    onPointerEnter={(e) => { if (e.pointerType !== "touch") setActive(i); }}
-                    onPointerLeave={(e) => { if (e.pointerType !== "touch") setActive(null); }}
-                    {...(pinned && {
-                      type: "button",
-                      onFocus: () => setActive(i),
-                      onBlur: () => setActive(null),
-                      onClick: () => setActive(i),
-                      "aria-label": name + (recipe?.length === 2 ? " Recipe" : ""),
-                      "aria-describedby": active === i ? recipeId : undefined,
-                    })}>
+              <ItemHover as={pinned ? "button" : "span"} className="peek-choice"
+                name={name} itemId={item} src={icon} meta={meta}
+                {...(pinned && { type: "button", "aria-label": name + (meta?.recipe?.length === 2 ? " Recipe" : "") })}>
                 <MiniItemIcon name={name} src={icon} size={32} />
                 <span className="peek-item-name">{name}</span>
-              </Tile>
+              </ItemHover>
             </li>
           ))}
           {gloves && <li className="peek-random">The other two items change each round.</li>}
         </ul>
-        {current && (
-          <div id={recipeId} className="peek-recipe" style={{ "--slot": active }}>
-            <strong>{current.name}</strong>
-            {current.recipe?.length === 2
-              ? <ItemRecipe recipe={current.recipe} />
-              : <span>No crafting recipe listed.</span>}
-          </div>
-        )}
       </div>
-      {pinned && <p className="peek-recipe-hint">Select an item to see its recipe.</p>}
+      {pinned && <p className="peek-recipe-hint">Select an item for recipes and pairings.</p>}
     </section>
   );
 }

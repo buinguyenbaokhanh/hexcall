@@ -1,3 +1,4 @@
+import { EntryHover } from "./Pairings.jsx";
 import React, { useState } from "react";
 import {
   ArrowRight, Coins, Columns3, Crosshair, Crown, FlipHorizontal2, Info, Layers3,
@@ -160,10 +161,10 @@ function PositionDetail({ unit, meta, traitMeta, row, column }) {
           {traits.length > 0 && <span className="position-class">
             {classes?.length ? (classes.length > 1 ? "Classes" : "Class") : "Traits"}
           </span>}
-          {traits.map((t) => <span className="position-tag" key={t}>
+          {traits.map((t) => <EntryHover className="position-tag" key={t} kind="traits" name={t} tabIndex={0}>
             {traitMeta[t]?.icon && <img alt="" src={traitMeta[t].icon} onError={(e) => { e.currentTarget.hidden = true; }} />}
             {t}
-          </span>)}
+          </EntryHover>)}
           {unit.threeStarShare > 0.5 && <span className="position-usual">
             <span role="img" aria-label="Three Stars">★★★</span> {(unit.threeStarShare * 100).toFixed(1)}% of Copies
           </span>}
