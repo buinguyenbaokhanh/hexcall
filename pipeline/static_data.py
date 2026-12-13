@@ -111,12 +111,9 @@ def _fetch_cdragon_raw() -> dict:
     return _cached_json(CDRAGON_CACHE, CDRAGON_TFT_URL)
 
 
-# The in-game Team Planner accepts a share code, so a comp can be loaded into
-# the client instead of copied unit by unit. Riot publishes the per-champion
-# number the code is built from, which is the only reliable source: community
-# write-ups describe deriving it by sorting the roster alphabetically, and that
-# ordering does not match the published values (Set 17 assigns Briar 14 and
-# Miss Fortune 1, which no alphabetical sort produces).
+# Planner IDs are assigned per set. The legacy mirror does not publish the
+# Unreal roster, so use the verified Set 19 lookup keyed by exact character ID.
+PLANNER_REFERENCE = Path(__file__).with_name("reference") / "planner-set19.json"
 CDRAGON_TEAMPLANNER_URL = (
     "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/"
     "global/default/v1/tftchampions-teamplanner.json"
@@ -126,13 +123,29 @@ TEAMPLANNER_CACHE = CACHE / "tft_teamplanner.json"
 
 def team_planner_codes(set_number: int | str | None = None) -> dict[str, int]:
     """{character_id: team planner code} for one set."""
-    raw = _cached_json(TEAMPLANNER_CACHE, CDRAGON_TEAMPLANNER_URL)
+    if str(set_number) == "19":
+        try:
+            reference = json.loads(PLANNER_REFERENCE.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            log.warning("Set 19 planner lookup unavailable (%s)", exc)
+            return {}
+        if not isinstance(reference, dict) or reference.get("set") != 19:
+            return {}
+        codes = reference.get("codes")
+        if (not isinstance(codes, dict)
+                or any(type(v) is not int or not 0 < v <= 0xFFF for v in codes.values())
+                or len(set(codes.values())) != len(codes)):
+            return {}
+        return codes
 
+    if set_number is not None and (not str(set_number).isdigit() or int(set_number) > 18):
+        return {}
+    raw = _cached_json(TEAMPLANNER_CACHE, CDRAGON_TEAMPLANNER_URL)
     key = f"TFTSet{set_number}" if set_number is not None else None
     if key is None:
         keys = [k for k in raw if k.startswith("TFTSet") and k[6:].isdigit()]
         key = max(keys, key=lambda k: int(k[6:])) if keys else None
-    if not key or key not in raw:
+    if not key or key not in raw or int(key[6:]) > 18:
         return {}
     return {c["character_id"]: c["team_planner_code"] for c in raw[key]
             if c.get("character_id") and c.get("team_planner_code")}
@@ -140,12 +153,21 @@ def team_planner_codes(set_number: int | str | None = None) -> dict[str, int]:
 
 def team_planner_code(champion_ids: list[str], codes: dict[str, int],
                       set_number: int | str, max_units: int = 10) -> str | None:
-    """Build a Team Planner share code from a list of champions.
+    """Encode a team in board order using the format verified for its set."""
+    if str(set_number) == "19":
+        # v2 has exactly ten slots. Only unused trailing slots may be blank.
+        if not 0 < len(champion_ids) <= min(10, max_units):
+            return None
+        slots = [codes.get(cid) for cid in champion_ids]
+        if (any(type(v) is not int or not 0 < v <= 0xFFF for v in slots)
+                or len(set(slots)) != len(slots)):
+            return None
+        body = "".join(f"{v:03x}" for v in slots).ljust(30, "0")
+        return f"02{body}TFTSet19"
 
-    Format is "01" + one 2-digit hex byte per unit + "TFTSet<N>". Code 0 is
-    both the blank slot and a PvE unit, so anything without a real code is
-    dropped rather than emitted as an empty slot.
-    """
+    if not str(set_number).isdigit() or int(set_number) > 18:
+        return None
+    # Legacy v1 omits zero slots and PvE units.
     body = "".join(f"{codes[c]:02x}" for c in champion_ids[:max_units]
                    if codes.get(c))
     if not body:

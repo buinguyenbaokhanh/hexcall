@@ -9,10 +9,14 @@
 ## Find a board to play
 
 1. Search **Team Comps** by champion, trait or comp name. Filter by tier, style and sample size. The header shows which set, patch and match dates the rankings cover.
-2. Use the list to compare lineups, [Tier View](docs/hexcall-tiers.png) to scan carries by rank or the card grid for champion names and items. Your browser remembers the layout. Select **Compare** and pick two lineups to see their units and results side by side. Bookmark the ones you want to revisit.
-3. Open a lineup for its units, items, level distribution and matchups. The [positioning board](docs/hexcall-positioning.png) suggests starting hexes for a ranked lineup. Select a champion to see its class, range and placement advice. **Mirror Board** switches sides while keeping that champion selected. When ranges are unavailable, the guide shows the lineup without suggested positions. Copy its team code into the TFT Team Planner when available.
+2. Use the list to compare lineups, [Tier View](docs/hexcall-tiers.png) to scan carries by rank or the card grid for champion names and items. Your browser remembers the layout. Select **Compare** and pick two lineups to see their units and results side by side. Bookmark a comp to revisit it or hide it with the crossed-out eye. **Show Hidden** lets you restore hidden comps.
+3. Open a lineup for its units, items, level distribution and matchups. The [positioning board](docs/hexcall-positioning.png) suggests starting hexes for a ranked lineup. Select a champion to see its class, range and placement advice. **Mirror Board** switches sides while keeping that champion selected. When ranges are unavailable, the guide shows the lineup without suggested positions. Use **Copy Board Code** for the champions in the positioning example.
 4. Use **Item Planner** to find recipes and holders. **Build Advisor** explains which champions, traits and playstyles fit your chosen augments.
-5. Record a placement in **Match Review** and compare your results by comp. Journal entries and saved comps stay in this browser, grouped by set.
+5. Record a placement in **Match Review** and compare your results by comp. Journal entries, saved comps and hidden comps stay in this browser, grouped by set.
+
+The ranking row shows frequent champions, which can differ from a single sampled game. **Copy Team Code** (overlapping squares) copies those champions for the TFT Team Planner. Codes include champions only. **Copy Comp Link** (chain) opens the guide in the same ranked sample. It shows the latest available data for that sample.
+
+Green indicates stronger results, yellow is near an even eight-player lobby (4.50 average placement, 12.5% wins, 50% top four) and red indicates weaker results. **Play Rate** uses a separate scale from pale yellow to orange as popularity increases. Sorting and filtering preserve these colours.
 
 In [Units](docs/hexcall-units.png), select a champion to compare star levels and see the items they held most often. **Find an Item Holder** shows who used a particular item in this comp. **3-Star Targets** appears when at least one champion has enough three-star results. **Matchups** compares opponents in shared lobbies, with up to six of the toughest reported pairings first.
 

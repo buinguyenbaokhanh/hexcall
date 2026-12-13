@@ -46,6 +46,13 @@ export function pageLink(id, query) {
   return `#/${id}${query == null ? "" : "?" + new URLSearchParams({ q: query })}`;
 }
 
+// Preserve the deployment path, but leave local filters and tracking parameters behind.
+export function compLink(sig, sliceId) {
+  const url = new URL(window.location.pathname, window.location.origin);
+  url.hash = "/comps?" + new URLSearchParams({ comp: sig, slice: sliceId });
+  return url.href;
+}
+
 export function navigate(id, query) {
   if (!pages.has(id)) return;
   const hash = pageLink(id, query);
@@ -53,9 +60,28 @@ export function navigate(id, query) {
   else window.dispatchEvent(new Event("hashchange"));
 }
 
-function routeQuery() {
+function routeParams() {
   const start = window.location.hash.indexOf("?");
-  return start < 0 ? null : new URLSearchParams(window.location.hash.slice(start + 1)).get("q");
+  return new URLSearchParams(start < 0 ? "" : window.location.hash.slice(start + 1));
+}
+
+export function sharedComp() {
+  if (!window.location.hash.startsWith("#/comps?")) return null;
+  const params = routeParams();
+  if (!params.has("comp")) return null;
+  return { sig: params.get("comp"), sliceId: params.get("slice") };
+}
+
+export function clearCompLink() {
+  if (!sharedComp()) return;
+  const params = routeParams();
+  params.delete("comp");
+  params.delete("slice");
+  window.history.replaceState(window.history.state, "", "#/comps" + (params.size ? "?" + params : ""));
+}
+
+function routeQuery() {
+  return routeParams().get("q");
 }
 
 // A selected search result creates a history entry. Editing the text updates

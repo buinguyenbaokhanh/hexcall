@@ -4,8 +4,9 @@ import json
 import unittest
 from unittest.mock import patch
 
-from static_data import (NameResolver, build_augment_meta, build_champion_meta,
-                         build_trait_meta, team_planner_codes)
+from static_data import (CHAMPION_REFERENCE, NameResolver, build_augment_meta,
+                         build_champion_meta, build_trait_meta, team_planner_code,
+                         team_planner_codes)
 
 
 class CatalogueTests(unittest.TestCase):
@@ -175,11 +176,57 @@ class CatalogueTests(unittest.TestCase):
                          [{"units": 2, "style": 1}])
         self.assertEqual(build_augment_meta(self.resolver, 17)["TFT17_Bonus"]["rarity"], "Gold")
 
+
+class TeamPlannerTests(unittest.TestCase):
+    @patch("static_data.PLANNER_REFERENCE")
     @patch("static_data._cached_json")
-    def test_pinned_planner_never_returns_another_sets_codes(self, cached):
+    def test_missing_reference_does_not_fall_back_to_another_set(self, cached, reference):
+        reference.read_text.side_effect = FileNotFoundError
         cached.return_value = {
             "TFTSet18": [{"character_id": "DA_Vi18", "team_planner_code": 7}],
         }
-        self.assertEqual(team_planner_codes(19), {})
+        with self.assertLogs("static_data", level="WARNING"):
+            self.assertEqual(team_planner_codes(19), {})
+        cached.assert_not_called()
         self.assertEqual(team_planner_codes(18), {"DA_Vi18": 7})
         self.assertEqual(team_planner_codes(), {"DA_Vi18": 7})
+        self.assertEqual(team_planner_code(["DA_Vi18"], team_planner_codes(18), 18),
+                         "0107TFTSet18")
+
+    @patch("static_data._cached_json")
+    def test_set19_lookup_and_padded_example(self, cached):
+        codes = team_planner_codes("19")
+        cached.assert_not_called()
+        roster = json.loads(CHAMPION_REFERENCE.read_text(encoding="utf-8"))["champions"]
+        self.assertEqual(codes.keys(), roster.keys())
+        # Independent example from https://tftez.gg/guides/team-codes/
+        ids = ["DA_Annie19", "DA_Ashe19", "DA_Lulu19", "DA_Syndra19",
+               "DA_Taric19", "DA_Yorick19", "DA_Zac19", "DA_Ziggs19"]
+        self.assertEqual(team_planner_code(ids, codes, "19"),
+                         "023f03f241642e43043f442444000000TFTSet19")
+
+    def test_full_board_preserves_display_order(self):
+        codes = team_planner_codes(19)
+        ids = list(codes)[:10][::-1]
+        code = team_planner_code(ids, codes, 19)
+        self.assertRegex(code, r"^02[0-9a-f]{30}TFTSet19$")
+        lookup = {n: cid for cid, n in codes.items()}
+        self.assertEqual([lookup[int(code[i:i+3], 16)] for i in range(2, 32, 3)], ids)
+
+    def test_invalid_board_never_encodes_partial_or_future_lineups(self):
+        codes = team_planner_codes(19)
+        ids = list(codes)
+        for board in ([], ids[:11], ids[:2] + ["DA_Vi18"], [ids[0], ids[0]]):
+            with self.subTest(board=board):
+                self.assertIsNone(team_planner_code(board, codes, 19))
+        self.assertIsNone(team_planner_code(ids[:3], codes, 19, max_units=2))
+        self.assertEqual(team_planner_codes(20), {})
+        self.assertIsNone(team_planner_code(ids[:2], codes, 20))
+
+    @patch("static_data.PLANNER_REFERENCE")
+    def test_invalid_reference_is_rejected(self, reference):
+        for number, codes in [(18, {"A": 1}), (19, {"A": 1, "B": 1}),
+                              (19, {"A": 0}), (19, {"A": 4096}), (19, {"A": True})]:
+            with self.subTest(number=number, codes=codes):
+                reference.read_text.return_value = json.dumps({"set": number, "codes": codes})
+                self.assertEqual(team_planner_codes(19), {})

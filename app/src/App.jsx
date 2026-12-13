@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { ChampionProvider } from "./ChampionPeek.jsx";
 import SiteSearch from "./SiteSearch.jsx";
-import Navigation, { currentPage, pageFor } from "./Navigation.jsx";
+import Navigation, { clearCompLink, currentPage, pageFor, sharedComp } from "./Navigation.jsx";
 import Review from "./Review.jsx";
 import CompBuild from "./CompBuild.jsx";
 import Advisor from "./Advisor.jsx";
@@ -13,7 +13,7 @@ import Planner from "./Planner.jsx";
 import AugmentsTab from "./Augments.jsx";
 import ChampionsTab from "./Champions.jsx";
 import CompsTab from "./Comps.jsx";
-import { TeamCodeButton } from "./TeamCodeButton.jsx";
+import { CompCopyActions } from "./TeamCodeButton.jsx";
 import ItemsTab from "./Items.jsx";
 import TraitsTab from "./Traits.jsx";
 import TrendsTab from "./Trends.jsx";
@@ -68,6 +68,7 @@ function Guide({ onClose, stats, label }) {
       <section className="guide">
         <h3>Reading the Rankings</h3>
         <p>Average placement runs from 1st to 8th. Lower is better. Top 4 and win rate show how often a board finished in the top four or took first. Play rate is its share of the sample.</p>
+        <p>Green marks stronger results, yellow is close to an even lobby and red marks weaker results. For Play Rate, deeper orange means the comp appears more often.</p>
         <p>Tiers rank comps by average placement within the selected sample. S covers roughly the top 10%. Smaller samples can move more from game to game.</p>
         <h3>Choosing Units and Items</h3>
         <p>Open a comp and select Units to see frequent partners and their most common star levels. Pick an item to compare holders. Item counts include duplicate copies. Popular Components ranks the ingredients in the comp’s most frequently equipped items.</p>
@@ -75,7 +76,7 @@ function Guide({ onClose, stats, label }) {
         <p>Hover over a lineup portrait to see the champion’s class, origin and role. Click or tap to keep the card open. With a keyboard, tab to a lineup and use the left and right arrows to explore it.</p>
         <p>Base stats describe a one-star champion before items. Ranked results cover all boards containing that champion in the selected sample. Stars describe the selected lineup. Items in This Comp shows a recorded combination for that comp. Ranked Build shows an example from the wider sample.</p>
         <h3>Building a Team</h3>
-        <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. If a team code is available, you can import it into the TFT Team Planner.</p>
+        <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. The overlapping squares copy the champions in the ranking row. Use Copy Board Code under Positioning to import the exact example lineup into the TFT Team Planner. The codes include champions only. The chain icon copies a link to the guide with the same ranked sample. Use Show Hidden to restore a comp you hid.</p>
         <p>Build Advisor uses available augment descriptions to find matching boards. When descriptions are missing, browse by carry, trait or style. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
         <h3>Data Coverage</h3>
         {stats && <p>{label} · {stats.sample_size.toLocaleString()} boards.
@@ -89,7 +90,9 @@ function Guide({ onClose, stats, label }) {
 }
 
 export default function App() {
-  const { manifest, stats, sliceId, busy, failed, refresh } = useStatsFeed();
+  const [pendingComp, setPendingComp] = useState(sharedComp);
+  const [missingComp, setMissingComp] = useState(false);
+  const { manifest, stats, sliceId, busy, failed, refresh } = useStatsFeed(pendingComp?.sliceId);
   const version = manifest && (manifest.generated_at || "current");
   const items = useCatalog("item-meta", version);
   const champions = useCatalog("champion-meta", version);
@@ -121,8 +124,15 @@ export default function App() {
     augmentMeta: augments.data, traitMeta: traits.data,
   };
   const source = { apiBase, staticMode, sliceId };
-  const retryFeed = () => refresh(sliceId);
+  const retryFeed = () => refresh(pendingComp?.sliceId || sliceId);
   const failedCatalogs = [items, champions, augments, traits].filter((c) => c.failed);
+
+  function changeComp(next) {
+    clearCompLink();
+    setPendingComp(null);
+    setMissingComp(false);
+    setOpenComp(next);
+  }
 
   useEffect(() => {
     function shortcut(event) {
@@ -136,6 +146,8 @@ export default function App() {
     }
     function onRoute() {
       setTab(currentPage());
+      setPendingComp(sharedComp());
+      setMissingComp(false);
       setSearchOpen(false);
       setOpenComp(null);
       setShowInfo(false);
@@ -150,6 +162,21 @@ export default function App() {
     };
   }, []);
   useEffect(() => { setOpenComp(null); }, [setNumber, sliceId]);
+  useEffect(() => {
+    if (!pendingComp || busy || failed || !stats) return;
+    const { sig, sliceId: requested } = pendingComp;
+    if (sliceId !== requested && manifest.slices.some((s) => s.id === requested)) {
+      refresh(requested);
+      return;
+    }
+    setPendingComp(null);
+    if (sliceId === requested && Object.hasOwn(stats.comps, sig)) {
+      setOpenComp({ sig, name: stats.comp_names?.[sig] || sig });
+    } else {
+      clearCompLink();
+      setMissingComp(true);
+    }
+  }, [pendingComp, busy, failed, stats, manifest, sliceId, refresh]);
   useEffect(() => { document.title = page.title + " · HexCall"; }, [page]);
 
   return (
@@ -177,7 +204,8 @@ export default function App() {
             {manifest && <label className="sample-select">
               <Globe2 size={16} />
               <span aria-hidden="true">{{"global-all": "Global", "global-apex": "Apex", "sg2-all": "SEA"}[sliceId] || sliceId?.split("-")[0].toUpperCase()}</span>
-              <select aria-label="Ranked Match Sample" value={sliceId} onChange={(e) => refresh(e.target.value)}>
+              <select aria-label="Ranked Match Sample" value={sliceId}
+                      onChange={(e) => { changeComp(null); refresh(e.target.value); }}>
                 {manifest.slices.map((s) => <option key={s.id} value={s.id}>{sampleLabel(s.label)}</option>)}
               </select>
               <ChevronDown size={14} />
@@ -197,6 +225,10 @@ export default function App() {
         <div className="content-wrap">
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
             <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch }} />
+            {missingComp && <div role="status" className="feed-message">
+              <AlertTriangle size={18} />The shared comp is unavailable in the latest rankings.
+              <button onClick={() => setMissingComp(false)}>Dismiss</button>
+            </div>}
             {failed && <div role="alert" className="feed-message">
               <WifiOff size={18} />
               {stats ? "Refresh failed. Showing the previous sample." : "Ranked data is unavailable. Check your connection and try again."}
@@ -210,7 +242,7 @@ export default function App() {
               <button onClick={() => failedCatalogs.forEach((c) => c.retry())}>Retry</button>
             </div>}
             {stats && <React.Fragment key={setNumber}>
-              {tab === "comps" && <CompsTab stats={stats} {...catalogs} {...source} version={version} onOpenComp={setOpenComp} />}
+              {tab === "comps" && <CompsTab stats={stats} {...catalogs} {...source} version={version} onOpenComp={changeComp} />}
               {tab === "advisor" && <Advisor stats={stats} {...catalogs} onOpenComp={setOpenComp}
                                              catalogLoading={augments.loading} onRetry={augments.retry} />}
               {tab === "planner" && <Planner stats={stats} {...catalogs} onOpenComp={setOpenComp}
@@ -240,10 +272,10 @@ export default function App() {
 
       {!staticMode && stats && <ChatDock {...source} datasetLabel={`Set ${setNumber} · Patch ${patch}`} tabLabel={page.navLabel || page.title} />}
       {searchOpen && <SiteSearch onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
-      {comp && <Dialog title={openComp.name} onClose={() => setOpenComp(null)} wide
-                       actions={<TeamCodeButton code={comp.team_code} />}>
+      {comp && <Dialog title={openComp.name} onClose={() => changeComp(null)} wide
+                       actions={<CompCopyActions comp={{ ...comp, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact />}>
         <CompBuild key={openComp.sig} {...source} {...catalogs} comp={{ ...comp, sig: openComp.sig, name: openComp.name }}
-                   stats={stats} onOpenComp={setOpenComp} version={version} slug={stats.comp_slugs?.[openComp.sig]}
+                   stats={stats} onOpenComp={changeComp} version={version} slug={stats.comp_slugs?.[openComp.sig]}
                    selectedAugments={[]} augmentNames={stats.augment_names} augmentIcons={stats.augment_icons}
                    compPairs={(stats.augment_comp_pairs || []).filter((p) => p.comp === openComp.sig)}
                    baseline={stats.baseline_placement} />

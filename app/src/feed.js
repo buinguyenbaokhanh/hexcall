@@ -17,7 +17,8 @@ async function get(url, signal) {
 
 // Swap the manifest and ranked sample together. An unsuccessful refresh
 // should leave every page on the last working sample, including its labels.
-export function useStatsFeed() {
+export function useStatsFeed(initialSlice) {
+  const firstSlice = useRef(initialSlice);
   const [feed, setFeed] = useState({});
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -57,7 +58,7 @@ export function useStatsFeed() {
   }, []);
 
   useEffect(() => {
-    refresh();
+    refresh(firstSlice.current);
     return () => { active.current?.abort(); active.current = null; };
   }, [refresh]);
   useEffect(() => {
