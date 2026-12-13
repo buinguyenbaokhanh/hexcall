@@ -1,11 +1,11 @@
 import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { normalize } from "./compRanking.js";
 import { ChampionIcon } from "./icons.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
-import { assignTiers, TierBadge } from "./tiers.jsx";
+import { assignTiers } from "./tiers.jsx";
 import { useReportFocus } from "./focus.jsx";
-import { PageHeader, SegmentedToggle, StatTable, Place, PlaceChange, Frequency, pct } from "./table.jsx";
+import { SegmentedToggle, RankingToolbar, StatTable, rankingColumns, pct } from "./table.jsx";
 
 /**
  * Breakpoints are disjoint -- the pipeline records a board once, at the tier it
@@ -54,24 +54,32 @@ export default function Traits({ stats, traitMeta, championMeta }) {
   }, [championMeta]);
 
   const traits = useMemo(() => {
-    return Object.entries(stats.traits || {}).map(([name, breakpoints]) => {
-      const meta = traitMeta?.[name] || {};
+    return Object.entries(stats.traits || {}).filter(([, points]) => points.length).map(([id, breakpoints]) => {
+      const meta = traitMeta?.[id] || {};
+      const name = meta.name || stats.trait_names?.[id] || id;
+      const champions = championsByTrait[name] || championsByTrait[id] || [];
+      // The match feed identifies a unit-specific trait by its champion ID.
+      // Use that exact match only when the roster has no trait membership.
+      const owner = id.endsWith("_UniqueTrait") ? id.slice(0, -"_UniqueTrait".length) : null;
+      const unique = owner && stats.champion_names?.[owner] && {
+        id: owner, name: stats.champion_names[owner], icon: stats.champion_icons?.[owner],
+        ...championMeta?.[owner],
+      };
       const sorted = [...breakpoints].sort((a, b) => a.units - b.units);
       const best = sorted.reduce((a, b) => (b.avg_placement < a.avg_placement ? b : a));
       return {
-        id: name,
-        name: meta.name || name,
-        meta,
+        id, name,
+        meta: { ...meta, icon: meta.icon || stats.trait_icons?.[id] },
         breakpoints: sorted,
         best,
         // Keyed by apiName, and the trend series collapses breakpoints, so the
         // same delta applies to every row the trait produces in either view.
-        change: stats.place_change?.traits?.[name],
+        change: stats.place_change?.traits?.[id],
         ...overallOf(sorted),
-        champions: championsByTrait[meta.name || name] || championsByTrait[name] || [],
+        champions: champions.length || !unique ? champions : [unique],
       };
     });
-  }, [stats, traitMeta, championsByTrait]);
+  }, [stats, traitMeta, championsByTrait, championMeta]);
 
   // Tiers are assigned within the view being shown: ranking a 6-piece against
   // other 6-pieces is a different comparison from ranking whole traits, and
@@ -85,8 +93,8 @@ export default function Traits({ stats, traitMeta, championMeta }) {
 
   const filtered = useMemo(() => {
     if (!query.trim()) return rows;
-    const q = query.toLowerCase();
-    return rows.filter((r) => r.name.toLowerCase().includes(q));
+    const q = normalize(query);
+    return rows.filter((r) => normalize(r.name).includes(q));
   }, [rows, query]);
 
   // Tell the assistant what's open, so a question can say "it" and resolve.
@@ -101,61 +109,42 @@ export default function Traits({ stats, traitMeta, championMeta }) {
 
   const baseline = stats.baseline_placement;
 
-  const hasChange = Object.keys(stats.place_change?.traits || {}).length > 0;
   const columns = useMemo(() => {
     const cols = [
       {
         key: "trait", label: "Trait", sortFn: (a, b) => a.name.localeCompare(b.name),
         cell: (t) => (
-          <div className="flex items-center gap-2.5 min-w-0">
-            <TraitBadge name={t.name} units={view === "overall" ? t.best.units : t.units}
-                        meta={t.meta} showName={false} size={26} />
-            <span className="text-[13px] font-medium truncate">{t.name}</span>
-            {view === "level" && (
-              <span className="mono text-[10.5px] shrink-0" style={{ color: "var(--dim)" }}>
-                {t.units} piece
+          <div className="db-identity">
+            {!t.meta.icon && t.champions.length === 1 ? (
+              <ChampionIcon src={t.champions[0].icon} name={t.champions[0].name} size={34} />
+            ) : (
+              <span className="db-trait">
+                <TraitBadge name={t.name} units={t.units ?? t.best.units}
+                            meta={t.meta} showName={false} size={32} />
               </span>
             )}
+            <div className="min-w-0">
+              <span className="db-name">{t.name}</span>
+              {view === "level" ? <small>{t.units} {t.units === 1 ? "unit" : "units"}</small>
+                : t.champions.length === 1 && <small>{t.champions[0].name}</small>}
+            </div>
           </div>
         ),
       },
-      {
-        key: "tier", label: "Tier", align: "center", width: 70,
-        sortFn: (a, b) => a.avg_placement - b.avg_placement,
-        cell: (t) => <TierBadge tier={t.tier} size="sm" />,
-      },
-      {
-        key: "place", label: "Avg Place", align: "right", width: 110,
-        sortFn: (a, b) => a.avg_placement - b.avg_placement,
-        cell: (t) => <Place value={t.avg_placement} baseline={baseline} />,
-      },
-      {
-        key: "change", label: "Change", align: "right", width: 95, defaultDir: "asc",
-        sortFn: (a, b) => (a.change?.delta ?? 99) - (b.change?.delta ?? 99),
-        cell: (t) => <PlaceChange change={t.change} />,
-      },
-      {
-        key: "win", label: "Win Rate", align: "right", width: 100, defaultDir: "desc",
-        sortFn: (a, b) => (a.win_rate || 0) - (b.win_rate || 0),
-        cell: (t) => <span className="mono text-[12.5px]">{pct(t.win_rate)}</span>,
-      },
+      ...rankingColumns(rows, baseline),
     ];
 
     if (view === "overall") {
       cols.push({
-        key: "levels", label: "Levels", align: "left", width: 150,
+        key: "levels", label: "Levels", align: "right", width: 190,
         cell: (t) => (
-          <span className="flex items-center gap-1 flex-wrap">
+          <span className="db-levels">
             {t.breakpoints.map((b) => {
               const isBest = b.units === t.best.units && t.breakpoints.length > 1;
               return (
                 <span key={b.units}
                       title={`${b.units} pieces · ${b.avg_placement.toFixed(2)} avg place`}
-                      className="mono text-[11px] font-bold px-1.5 py-[1px] rounded"
-                      style={{
-                        color: isBest ? "var(--bg)" : "var(--dim)",
-                        background: isBest ? "var(--signal)" : "var(--raised)",
-                      }}>
+                      data-best={isBest || undefined}>
                   {b.units}
                 </span>
               );
@@ -165,44 +154,29 @@ export default function Traits({ stats, traitMeta, championMeta }) {
       });
     }
 
-    cols.push({
-      key: "freq", label: "Frequency", align: "right", width: 130, defaultDir: "desc",
-      sortFn: (a, b) => (a.n || 0) - (b.n || 0),
-      cell: (t) => <Frequency n={t.n} rate={t.play_rate} />,
-    });
-
-    return cols.filter((c) => hasChange || c.key !== "change");
-  }, [baseline, view, hasChange]);
+    return cols;
+  }, [baseline, view, rows]);
 
   if (traits.length === 0) {
     return (
       <p className="text-[12.5px] py-10 text-center" style={{ color: "var(--dim)" }}>
-        No trait stats in this snapshot. Re-run the crawl and publish step.
+        Trait rankings are unavailable for this sample.
       </p>
     );
   }
 
   return (
-    <div>
-      <PageHeader title="Synergy Ranking" blurb="Overall combines active levels. Choose By Level to compare individual breakpoints.">
-        <p className="text-[11px] mt-1" style={{ color: "var(--muted)" }}>
-          {traits.length} synergies measured in this slice
-        </p>
-      </PageHeader>
-
-      <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+    <div className="database-page">
+      <RankingToolbar query={query} setQuery={setQuery} placeholder="Search traits">
         <SegmentedToggle value={view} onChange={setView}
                          options={[["overall", "Overall"], ["level", "By Level"]]} />
-        <div className="relative shrink-0">
-          <Search size={12} className="absolute left-2.5 top-[9px]" style={{ color: "var(--dim)" }} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)}
-                 aria-label="Search traits" placeholder="Search traits"
-                 className="rounded pl-7 pr-2 py-1.5 text-[12px] border outline-none focus:border-[var(--accent)] transition-colors w-52"
-                 style={{ background: "var(--surface)", borderColor: "var(--line)", color: "var(--text)" }} />
-        </div>
-      </div>
+      </RankingToolbar>
 
       <StatTable
+        summary={<>{filtered.length === rows.length ? rows.length : filtered.length + " of " + rows.length}
+          {view === "overall" ? " traits" : " trait levels"}
+          <span className="db-hint">{view === "overall" ? "Highlighted levels have the best average placement."
+            : "Each row shows a single trait level."}</span></>}
         columns={columns} rows={filtered} rowKey={(t) => t.id}
         sort={sort} onSortChange={setSort}
         expanded={expanded} onToggleRow={toggle}
@@ -232,14 +206,14 @@ export default function Traits({ stats, traitMeta, championMeta }) {
                         <span className="absolute inset-y-0 left-0 rounded-md"
                               style={{ width: `${((b.play_rate || 0) / peak) * 100}%`,
                                        background: "linear-gradient(90deg, var(--faint), transparent)" }} />
-                        <span className="relative shrink-0">
-                          <TraitBadge name={t.name} units={b.units} meta={t.meta} showName={false} size={20} />
+                        <span className="relative shrink-0 text-[12px] font-semibold">
+                          {b.units} {b.units === 1 ? "unit" : "units"}
                         </span>
                         <span className="relative mono text-[11px] flex-1" style={{ color: "var(--dim)" }}>
-                          {(b.play_rate * 100).toFixed(1)}% of boards · n={b.n.toLocaleString()}
+                          {b.n.toLocaleString()} boards ({pct(b.play_rate)})
                         </span>
                         <span className="relative mono text-[11px] shrink-0" style={{ color: "var(--dim)" }}>
-                          {(b.top4_rate * 100).toFixed(0)}% top4
+                          {pct(b.top4_rate)} top 4
                         </span>
                         <span className="relative mono text-[13px] font-bold w-11 text-right shrink-0"
                               style={{ color: b.avg_placement < baseline ? "var(--signal)" : "var(--text)" }}>

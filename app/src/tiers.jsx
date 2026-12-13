@@ -12,8 +12,8 @@ const TIER_CUTOFFS = [
 ];
 
 export const TIER_COLORS = {
-  S: "var(--accent)",
-  A: "var(--signal)",
+  S: "#ffcc72",
+  A: "#65e2b9",
   B: "#8bbfff",
   C: "#c6a4ff",
   D: "var(--danger)",

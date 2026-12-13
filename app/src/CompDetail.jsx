@@ -30,7 +30,7 @@ export default function CompDetail({ comp, stats, traitMeta, itemMeta, championM
   const baseline = stats.baseline_placement;
 
   const panes = [
-    ["positioning", "Positioning"], ["units", "Units"], ["items", "Items"], ["traits", "Traits"],
+    ["positioning", view?.lineup?.units?.some((id) => championMeta?.[id]?.attack_range > 0) ? "Positioning" : "Lineup"], ["units", "Units"], ["items", "Items"], ["traits", "Traits"],
     ["levels", "Levels"],
     counters.length ? ["counters", "Matchups"] : null,
     ["stats", "Stats"],

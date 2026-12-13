@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import Dialog from "./Dialog.jsx";
 import {
   BookOpen, Gem, History, Layers, LayoutGrid, Shield, Sparkles,
   Swords, TrendingUp, Users, Zap,
@@ -25,7 +26,7 @@ export const groups = [
     { id: "traits", title: "Trait Breakpoints", navLabel: "Traits", Icon: Shield,
       description: "Compare each synergy across its active levels." },
     { id: "augments", title: "Augment Library", navLabel: "Augments", Icon: Zap,
-      description: "Look up effects, rarity, and related champions." },
+      description: "Search augment effects and find related champions and traits." },
   ] },
   { label: "Personal", pages: [
     { id: "review", title: "Match Review", Icon: History,
@@ -81,31 +82,55 @@ export function usePageQuery(page, onLinkedSearch) {
   return [query, edit];
 }
 
-export default function Navigation({ active, onBrowse, onInfo }) {
+const shortcuts = [["comps", "Comps"], ["advisor", "Advisor"], ["planner", "Planner"], ["champions", "Units"]];
+
+function PageLinks({ active, onChoose }) {
+  return groups.map(({ label, pages: entries }) => (
+    <div className="nav-group" key={label}>
+      <p>{label}</p>
+      {entries.map(({ id, title, navLabel, Icon }) => (
+        <a key={id} href={pageLink(id)} aria-current={active === id ? "page" : undefined}
+           title={navLabel || title} onClick={onChoose}>
+          <Icon size={18} aria-hidden="true" /><span>{navLabel || title}</span>
+        </a>
+      ))}
+    </div>
+  ));
+}
+
+export default function Navigation({ active, onInfo }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    function close() { setOpen(false); }
+    window.addEventListener("hashchange", close);
+    return () => window.removeEventListener("hashchange", close);
+  }, []);
+  const guide = <button className="nav-guide" title="How it works" onClick={() => { setOpen(false); onInfo(); }}>
+    <BookOpen size={17} /><span>How it works</span>
+  </button>;
+  const inMenu = !shortcuts.some(([id]) => id === active);
   return (
-    <nav className="site-navigation" aria-label="Main navigation">
+    <nav className="site-navigation" id="main-nav" aria-label="Main navigation">
       <div className="section-links">
-        {groups.map(({ label, pages: entries }) => (
-          <div className="nav-group" key={label}>
-            <p>{label}</p>
-            {entries.map(({ id, title, navLabel, Icon }) => (
-              <a key={id} href={`#/${id}`} aria-current={active === id ? "page" : undefined}>
-                <Icon size={17} aria-hidden="true" />{navLabel || title}
-              </a>
-            ))}
-          </div>
-        ))}
-        <button className="nav-guide" onClick={onInfo}><BookOpen size={17} />How it works</button>
+        <PageLinks active={active} />
+        {guide}
       </div>
       <div className="mobile-nav">
-        {[["comps", "Comps"], ["advisor", "Advisor"], ["planner", "Planner"], ["champions", "Units"]].map(([id, name]) => {
+        {shortcuts.map(([id, name]) => {
           const { Icon } = pageFor(id);
-          return <a key={id} href={`#/${id}`} aria-current={active === id ? "page" : undefined}>
-            <Icon size={19} />{name}
+          return <a key={id} href={pageLink(id)} aria-current={active === id ? "page" : undefined}>
+            <Icon size={20} />{name}
           </a>;
         })}
-        <button onClick={onBrowse} aria-haspopup="dialog" data-selected={!(["comps", "advisor", "champions", "planner"].includes(active)) || undefined}><LayoutGrid size={19} />More</button>
+        <button onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}
+                data-selected={inMenu || undefined}><LayoutGrid size={19} />More</button>
       </div>
+      {open && <Dialog title="Browse HexCall" onClose={() => setOpen(false)}>
+        <div className="mobile-directory">
+          <PageLinks active={active} onChoose={() => setOpen(false)} />
+          {guide}
+        </div>
+      </Dialog>}
     </nav>
   );
 }

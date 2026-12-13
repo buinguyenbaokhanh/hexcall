@@ -1,11 +1,11 @@
 import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { normalize } from "./compRanking.js";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
-import { assignTiers, TierBadge } from "./tiers.jsx";
+import { assignTiers } from "./tiers.jsx";
 import { useReportFocus } from "./focus.jsx";
 import { StatChip } from "./stats.jsx";
-import { PageHeader, FilterChips, StatTable, Place, PlaceChange, Frequency, pct } from "./table.jsx";
+import { FilterChips, RankingToolbar, StatTable, rankingColumns, pct } from "./table.jsx";
 
 /**
  * Item categories, derived from the crafting recipe rather than a hand-kept
@@ -59,7 +59,9 @@ function ItemDetailCard({ it, itemMeta }) {
           {meta.recipe.map((c, i) => (
             <React.Fragment key={i}>
               {i > 0 && <span style={{ color: "var(--muted)" }}>+</span>}
-              <ItemIcon src={c.icon} name={c.name} size={20} />
+              <span className="inline-flex items-center gap-1.5 text-[12px]">
+                <ItemIcon src={c.icon} name={c.name} size={22} />{c.name}
+              </span>
             </React.Fragment>
           ))}
         </div>
@@ -75,7 +77,7 @@ function ItemDetailCard({ it, itemMeta }) {
  * data read the other way round, which is the question you actually have when
  * a component drops and you're deciding what to build.
  */
-export default function Items({ stats, itemMeta }) {
+export default function Items({ stats, itemMeta = {} }) {
   const [category, setCategory] = useState("Completed");
   const [sort, setSort] = useState({ key: "place", dir: "asc" });
   const [expanded, setExpanded] = useState(() => new Set());
@@ -113,14 +115,17 @@ export default function Items({ stats, itemMeta }) {
     return c;
   }, [rows]);
 
+  const categories = CATEGORIES.filter((c) => counts[c]);
+  // Some sets publish match data before crafting recipes are available.
+  const activeCategory = counts[category] ? category : "all";
   const filtered = useMemo(() => {
-    let out = category === "all" ? rows : rows.filter((r) => r.category === category);
+    let out = activeCategory === "all" ? rows : rows.filter((r) => r.category === activeCategory);
     if (query.trim()) {
-      const q = query.toLowerCase();
-      out = out.filter((r) => r.name.toLowerCase().includes(q));
+      const q = normalize(query);
+      out = out.filter((r) => normalize(r.name).includes(q));
     }
     return out;
-  }, [rows, category, query]);
+  }, [rows, activeCategory, query]);
 
   // Tell the assistant what's open, so a question can say "it" and resolve.
   const reportFocus = useReportFocus();
@@ -134,95 +139,61 @@ export default function Items({ stats, itemMeta }) {
 
   const baseline = stats.baseline_placement;
 
-  const hasChange = Object.keys(stats.place_change?.items || {}).length > 0;
   const columns = useMemo(() => [
     {
       key: "item", label: "Item", sortFn: (a, b) => a.name.localeCompare(b.name),
       cell: (it) => (
-        <div className="flex items-center gap-2.5 min-w-0">
-          <ItemIcon src={it.icon} name={it.name} size={30} meta={itemMeta[it.id]} />
-          <span className="text-[13px] font-medium truncate">{it.name}</span>
-          <span className="text-[9.5px] px-1.5 py-[1px] rounded shrink-0"
-                style={{ color: "var(--dim)", background: "var(--raised)" }}>
-            {it.category}
-          </span>
+        <div className="db-identity">
+          <ItemIcon src={it.icon} name={it.name} size={36} meta={itemMeta[it.id]} />
+          <div className="min-w-0">
+            <span className="db-name">{it.name}</span>
+            {activeCategory === "all" && itemMeta[it.id] && <small>{it.category}</small>}
+          </div>
         </div>
       ),
     },
+    ...rankingColumns(rows, baseline),
     {
-      key: "tier", label: "Tier", align: "center", width: 70,
-      sortFn: (a, b) => a.avg_placement - b.avg_placement,
-      cell: (it) => <TierBadge tier={it.tier} size="sm" />,
-    },
-    {
-      key: "place", label: "Avg Place", align: "right", width: 110,
-      sortFn: (a, b) => a.avg_placement - b.avg_placement,
-      cell: (it) => <Place value={it.avg_placement} baseline={baseline} />,
-    },
-    {
-      key: "change", label: "Change", align: "right", width: 95, defaultDir: "asc",
-      sortFn: (a, b) => (a.change?.delta ?? 99) - (b.change?.delta ?? 99),
-      cell: (it) => <PlaceChange change={it.change} />,
-    },
-    {
-      key: "win", label: "Win Rate", align: "right", width: 100, defaultDir: "desc",
-      sortFn: (a, b) => (a.win_rate || 0) - (b.win_rate || 0),
-      cell: (it) => <span className="mono text-[12.5px]">{pct(it.win_rate)}</span>,
-    },
-    {
-      key: "freq", label: "Frequency", align: "right", width: 130, defaultDir: "desc",
-      sortFn: (a, b) => (a.n || 0) - (b.n || 0),
-      cell: (it) => <Frequency n={it.n} rate={it.play_rate} />,
-    },
-    {
-      key: "holders", label: "Popular Units", align: "right", width: 180,
+      key: "holders", label: "Popular units", align: "right", width: 190,
       cell: (it) => (
-        <span className="flex items-center gap-1 justify-end">
+        <span className="db-popular">
+          {it.holders.length === 0 && "—"}
           {[...it.holders].sort((a, b) => b.share - a.share).slice(0, 5).map((h) => (
             <ChampionIcon key={h.champion} src={stats.champion_icons?.[h.champion]}
-                          name={stats.champion_names?.[h.champion] || h.champion} size={24} />
+                          name={stats.champion_names?.[h.champion] || h.champion} size={27} />
           ))}
         </span>
       ),
     },
-  ].filter((c) => hasChange || c.key !== "change"), [baseline, itemMeta, stats, hasChange]);
+  ].filter((c) => c.key !== "holders" || rows.some((r) => r.holders.length)), [baseline, itemMeta, stats, rows, activeCategory]);
 
   if (rows.length === 0) {
     return (
       <p className="text-[12.5px] py-10 text-center" style={{ color: "var(--dim)" }}>
-        No item stats in this snapshot. Re-run the crawl and publish step.
+        Item rankings are unavailable for this sample.
       </p>
     );
   }
 
   return (
-    <div>
-      <PageHeader title="Item Ranking">
-        <p className="text-[11px] mt-1" style={{ color: "var(--muted)" }}>
-          {rows.length} items with enough games to rank in this slice
-        </p>
-      </PageHeader>
-
-      <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-        <FilterChips
-          value={category} onChange={setCategory} counts={counts}
-          options={[["all", "All"], ...CATEGORIES.filter((c) => counts[c] > 0).map((c) => [c, c])]} />
-        <div className="relative shrink-0">
-          <Search size={12} className="absolute left-2.5 top-[9px]" style={{ color: "var(--dim)" }} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)}
-                 aria-label="Search items" placeholder="Search items"
-                 className="rounded pl-7 pr-2 py-1.5 text-[12px] border outline-none focus:border-[var(--accent)] transition-colors w-52"
-                 style={{ background: "var(--surface)", borderColor: "var(--line)", color: "var(--text)" }} />
-        </div>
-      </div>
+    <div className="database-page">
+      <RankingToolbar query={query} setQuery={setQuery} placeholder="Search items">
+        {categories.length > 1 && (
+          <FilterChips value={activeCategory} onChange={setCategory} counts={counts}
+            options={[["all", "All"], ...categories.map((c) => [c, c])]} />
+        )}
+      </RankingToolbar>
 
       <StatTable
+        summary={`${filtered.length === rows.length ? rows.length : filtered.length + " of " + rows.length} items`}
         columns={columns} rows={filtered} rowKey={(it) => it.id}
         sort={sort} onSortChange={setSort}
         expanded={expanded} onToggleRow={toggle}
         renderDetail={(it) => (
           <div className="space-y-3.5 pt-2">
-            {itemMeta[it.id] && <ItemDetailCard it={it} itemMeta={itemMeta} />}
+            {(itemMeta[it.id]?.recipe?.length > 0 || itemMeta[it.id]?.stats?.length > 0 || itemMeta[it.id]?.description) && (
+              <ItemDetailCard it={it} itemMeta={itemMeta} />
+            )}
 
             {it.holders.length > 0 ? (
               <div>
@@ -232,15 +203,15 @@ export default function Items({ stats, itemMeta }) {
                 <div className="space-y-1 max-w-2xl">
                   {it.holders.map((h) => (
                     <a key={h.champion} href={pageLink("champions", stats.champion_names?.[h.champion] || h.champion)}
-                       className="row-hover flex items-center gap-2.5 rounded border px-2.5 py-1.5"
+                       className="row-hover db-holder flex items-center gap-2.5 rounded border px-2.5 py-1.5"
                          style={{ borderColor: "var(--line)" }}>
                       <ChampionIcon src={stats.champion_icons?.[h.champion]}
-                                    name={stats.champion_names?.[h.champion] || h.champion} size={24} />
-                      <span className="text-[12px] flex-1 min-w-0 truncate">
+                                    name={stats.champion_names?.[h.champion] || h.champion} size={27} />
+                      <span className="text-[12px] flex-1 min-w-0">
                         {stats.champion_names?.[h.champion] || h.champion}
                       </span>
                       <span className="mono text-[10.5px] shrink-0" style={{ color: "var(--dim)" }}>
-                        {(h.share * 100).toFixed(0)}% of holders · n={h.n.toLocaleString()}
+                        {pct(h.share)} of holders <span>· {h.n.toLocaleString()} boards</span>
                       </span>
                       <span className="mono text-[13px] font-bold shrink-0 w-11 text-right"
                             style={{ color: h.avg_placement < baseline ? "var(--signal)" : "var(--text)" }}>
@@ -250,8 +221,7 @@ export default function Items({ stats, itemMeta }) {
                   ))}
                 </div>
                 <p className="text-[10px] mt-1.5 leading-snug max-w-2xl" style={{ color: "var(--muted)" }}>
-                  Ranked by placement when this unit held the item. A unit that holds it rarely but
-                  well can outrank the popular holder — check the sample.
+                  Ranked by average placement while holding this item. Small samples can vary widely.
                 </p>
               </div>
             ) : (

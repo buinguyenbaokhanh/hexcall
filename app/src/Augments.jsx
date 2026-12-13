@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Info, Search, X } from "lucide-react";
-import { pageLink, usePageQuery } from "./Navigation.jsx";
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Info, RefreshCw, Search, X, Zap } from "lucide-react";
+import { pageFor, pageLink, usePageQuery } from "./Navigation.jsx";
 import { AugmentIcon, ChampionIcon } from "./icons.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { augmentTypes } from "./fit.jsx";
@@ -20,10 +20,10 @@ const readable = (name) => name && !/^(DA_|TFT\d*_)/i.test(name);
 function catalogue(augmentMeta, championMeta, traitMeta) {
   const groups = new Map();
   for (const a of Object.values(augmentMeta)) {
-    if (!readable(a.name)) continue;
-    const key = normalize(a.name);
-    const row = groups.get(key) || {
-      key, name: a.name, icon: a.icon, rarity: null, effects: new Set(),
+    if (!readable(a?.name)) continue;
+    // Use the exact name for identity and a separate folded name for search.
+    const row = groups.get(a.name) || {
+      term: normalize(a.name), name: a.name, icon: a.icon, rarity: null, effects: new Set(),
       tags: new Set(), champions: new Map(), traits: new Map(), variants: new Map(),
     };
     if (a.rarity && !row.rarity) {
@@ -43,10 +43,10 @@ function catalogue(augmentMeta, championMeta, traitMeta) {
     }
     for (const id of a.variants || []) {
       const variant = augmentMeta[id];
-      if (!readable(variant?.name) || normalize(variant.name) === key) continue;
-      row.variants.set(normalize(variant.name), variant);
+      if (!readable(variant?.name) || variant.name === a.name) continue;
+      row.variants.set(variant.name, variant);
     }
-    groups.set(key, row);
+    groups.set(a.name, row);
   }
   return Array.from(groups.values(), (row) => ({
     ...row, effects: [...row.effects].map((text) => text.replace(/([a-z])%/gi, "$1 [unknown]%")),
@@ -56,15 +56,15 @@ function catalogue(augmentMeta, championMeta, traitMeta) {
   }));
 }
 
-function AugmentEntry({ row }) {
+function AugmentEntry({ row, hasRarity }) {
   const [effect, ...alternates] = row.effects;
   const linked = row.champions.size + row.traits.size + row.variants.size;
   return (
     <details className="aug-entry" style={{ "--rarity": RARITY[row.rarity] }}>
-      <summary aria-label={`${row.name}, ${row.rarity || "rarity unavailable"}`}>
+      <summary aria-label={hasRarity ? `${row.name}, ${row.rarity || "rarity unavailable"}` : row.name}>
         <AugmentIcon src={row.icon} name={row.name} size={42} />
         <span className="aug-name"><strong>{row.name}</strong>
-          <small>{row.rarity || "Unrated"}</small>
+          {hasRarity && <small>{row.rarity || "Unrated"}</small>}
         </span>
         <span className="aug-preview">{effect || "Effect unavailable"}</span>
         <span className="aug-tags">
@@ -115,6 +115,41 @@ function Pagination({ page, pages, onChange }) {
   </div>;
 }
 
+function CatalogueStatus({ loading, onRetry }) {
+  return (
+    <section className="aug-library" aria-label="Augment catalogue">
+      <div className="aug-availability">
+        <div className="aug-status">
+          <Zap size={22} aria-hidden />
+          <div role="status">
+            <h2>{loading ? "Loading augments…" : "Augment catalogue unavailable"}</h2>
+            <p>Ranked matches don’t include augment picks. You can still explore the builds players used.</p>
+          </div>
+          {onRetry && <button className="hc-control" disabled={loading} onClick={onRetry}>
+            <RefreshCw size={14} aria-hidden /> Try again
+          </button>}
+        </div>
+        <nav aria-label="Related tools">
+          {[
+            ["advisor", "Find a build by carry or trait"],
+            ["planner", "Plan recipes from your components"],
+            ["comps", "Compare ranked boards"],
+          ].map(([id, detail]) => {
+            const { Icon, title } = pageFor(id);
+            return (
+              <a href={pageLink(id)} key={id}>
+                <Icon size={18} aria-hidden />
+                <span><strong>{title}</strong><small>{detail}</small></span>
+                <ArrowUpRight size={15} aria-hidden />
+              </a>
+            );
+          })}
+        </nav>
+      </div>
+    </section>
+  );
+}
+
 export default function Augments({ augmentMeta = {}, championMeta = {}, traitMeta = {}, catalogLoading, onRetry }) {
   const [rarity, setRarity] = useState("All");
   const [type, setType] = useState("");
@@ -136,7 +171,7 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
   }, [rows]);
   const filtered = useMemo(() => {
     const term = normalize(query);
-    const rank = (r) => !term || r.key === term ? 0 : r.key.startsWith(term) ? 1 : r.key.includes(term) ? 2 : 3;
+    const rank = (r) => !term || r.term === term ? 0 : r.term.startsWith(term) ? 1 : r.term.includes(term) ? 2 : 3;
     const tiers = Object.keys(counts);
     const tier = (r) => sort === "name" ? 0 : tiers.indexOf(r.rarity || "Unrated");
     return rows.filter((r) => (rarity === "All" || (r.rarity || "Unrated") === rarity)
@@ -153,23 +188,20 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
     start.current?.scrollIntoView({ block: "start" });
   }
 
-  if (!rows.length) return <div className="comp-empty" role="status">
-    {catalogLoading ? "Loading augments…" : <>
-      <h3>Augment descriptions are unavailable.</h3>
-      {onRetry && <button className="hc-control" onClick={onRetry}>Try again</button>}
-    </>}
-  </div>;
+  if (!rows.length) return <CatalogueStatus loading={catalogLoading} onRetry={onRetry} />;
 
+  const hasRarity = counts.Unrated < rows.length;
+  const types = Object.keys(TYPES).filter((tag) => rows.some((r) => r.tags.includes(tag)));
   return (
     <section className="aug-library" aria-label="Augment catalogue">
-      <div className="aug-filters" role="group" aria-label="Filter by rarity">
+      {hasRarity && <div className="aug-filters" role="group" aria-label="Filter by rarity">
         {Object.entries(counts).map(([key, count]) => count > 0 && (
           <button key={key} aria-pressed={rarity === key} style={{ "--rarity": RARITY[key] }}
                   onClick={() => { setRarity(key); setCurrent(1); }}>
             {key}<span>{count}</span>
           </button>
         ))}
-      </div>
+      </div>}
       <div className="aug-tools">
         <div className="comp-search hc-control">
           <Search size={17} aria-hidden />
@@ -177,15 +209,15 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
                  value={query} onChange={(e) => { edit(e.target.value); setCurrent(1); }} />
           {query && <button aria-label="Clear search" onClick={() => { edit(""); setCurrent(1); }}><X size={15} /></button>}
         </div>
-        <select className="hc-control" aria-label="Filter by type" value={type}
+        {types.length > 0 && <select className="hc-control" aria-label="Filter by type" value={type}
                 onChange={(e) => { setType(e.target.value); setCurrent(1); }}>
           <option value="">All types</option>
-          {Object.keys(TYPES).map((key) => <option key={key}>{key}</option>)}
-        </select>
-        <select className="hc-control" aria-label="Sort augments" value={sort}
+          {types.map((key) => <option key={key}>{key}</option>)}
+        </select>}
+        {hasRarity && <select className="hc-control" aria-label="Sort augments" value={sort}
                 onChange={(e) => { setSort(e.target.value); setCurrent(1); }}>
           <option value="rarity">By rarity</option><option value="name">By name</option>
-        </select>
+        </select>}
       </div>
       <div className="aug-range" ref={start} tabIndex={-1}>
         <p role="status">{filtered.length === 1 ? "1 augment" :
@@ -195,7 +227,7 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
       </div>
       {filtered.length ? (
         <div className="aug-list">
-          {filtered.slice(offset, end).map((row) => <AugmentEntry key={row.key} row={row} />)}
+          {filtered.slice(offset, end).map((row) => <AugmentEntry key={row.name} row={row} hasRarity={hasRarity} />)}
         </div>
       ) : <div className="comp-empty">
         <h3>No matching augments</h3>
@@ -205,7 +237,8 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
       <Pagination page={page} pages={pages} onChange={changePage} />
       <div className="aug-help">
         <Info size={15} aria-hidden />
-        <p>Types come from the effect text. Unrated means the rarity is unknown.
+        <p>Types come from the effect text. {!hasRarity ? "Rarity is unavailable for this catalogue."
+          : counts.Unrated > 0 && "Unrated means the rarity is unknown."}
           Match history omits augment picks. Explore matching comps in <a href="#/advisor">Build Advisor</a> or
           compare item builds in <a href="#/planner">Item Planner</a>.</p>
       </div>

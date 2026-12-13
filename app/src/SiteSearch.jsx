@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Search, X } from "lucide-react";
+import { ChampionIcon, ItemIcon, AugmentIcon, carryIdFromSig } from "./icons.jsx";
 import { groups, navigate, pageFor } from "./Navigation.jsx";
 
 const normalize = (text) => text.toLowerCase().replace(/['’]/g, "").trim();
@@ -7,26 +8,32 @@ const normalize = (text) => text.toLowerCase().replace(/['’]/g, "").trim();
 function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta) {
   const results = [];
   const seen = new Set();
-  function add(page, label, kind, isPage = false, alias) {
+  function add(page, label, kind, isPage = false, alias, icon) {
     if (!label) return;
     const term = normalize(label);
-    const key = [page, kind, term].join("|");
+    const key = [page, kind, kind === "Augment" ? label : term].join("|");
     if (seen.has(key)) return;
     seen.add(key);
     const terms = alias ? [term, normalize(alias)] : [term];
     if (isPage && page === "champions") terms.push("units");
-    results.push({ key, page, label, terms, kind, isPage });
+    results.push({ key, page, label, terms, kind, isPage, icon });
   }
   for (const group of groups)
     for (const { id, title, navLabel } of group.pages) add(id, title, group.label, true, navLabel);
   for (const id of new Set([...Object.keys(championMeta), ...Object.keys(stats.champions || {})]))
-    add("champions", championMeta[id]?.name || stats.champion_names?.[id] || id, "Unit");
+    add("champions", championMeta[id]?.name || stats.champion_names?.[id] || id, "Unit", false, null,
+      championMeta[id]?.icon || stats.champion_icons?.[id]);
   for (const id of Object.keys(stats.items || {}))
-    add("items", itemMeta[id]?.name || stats.item_names?.[id] || id, "Item");
+    add("items", itemMeta[id]?.name || stats.item_names?.[id] || id, "Item", false, null,
+      itemMeta[id]?.icon || stats.item_icons?.[id]);
   for (const id of Object.keys(stats.traits || {}))
     add("traits", traitMeta[id]?.name || stats.trait_names?.[id] || id, "Trait");
-  for (const id of Object.keys(stats.comps || {})) add("comps", stats.comp_names?.[id] || id, "Comp");
-  for (const entry of Object.values(augmentMeta)) add("augments", entry.name, "Augment");
+  for (const id of Object.keys(stats.comps || {})) {
+    const carry = carryIdFromSig(id);
+    add("comps", stats.comp_names?.[id] || id, "Comp", false, null,
+      championMeta[carry]?.icon || stats.champion_icons?.[carry]);
+  }
+  for (const entry of Object.values(augmentMeta)) add("augments", entry.name, "Augment", false, null, entry.icon);
   return results;
 }
 
@@ -92,8 +99,12 @@ export default function SiteSearch({ onClose, stats, championMeta, augmentMeta, 
           <p className="jump-caption">{term ? "Results" : "All Pages"}</p>
           {results.map((r) => {
             const { Icon } = pageFor(r.page);
+            const Art = r.kind === "Augment" ? AugmentIcon : r.kind === "Item" ? ItemIcon : ChampionIcon;
             return <button key={r.key} onClick={() => choose(r)}>
-              <Icon size={17} /><span>{r.label}</span><small>{r.kind}</small><ArrowUpRight size={14} />
+              <span className="search-icon" aria-hidden="true">
+                {r.icon ? <Art size={27} src={r.icon} name={r.label} /> : <Icon size={17} />}
+              </span>
+              <span>{r.label}</span><small>{r.kind}</small><ArrowUpRight size={14} />
             </button>;
           })}
           {results.length === 0 && <p className="jump-empty" role="status">No matches for “{query.trim()}”.</p>}

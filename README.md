@@ -2,19 +2,19 @@
 
 **Explore ranked Teamfight Tactics boards, compare two comps and plan a build from the items you have.**
 
-[Open HexCall](https://buinguyenbaokhanh.github.io/hexcall/) · [Item Planner](https://buinguyenbaokhanh.github.io/hexcall/#/planner) · [Build Advisor](https://buinguyenbaokhanh.github.io/hexcall/#/advisor) · [Run locally](START-HERE.md)
+[Open HexCall](https://buinguyenbaokhanh.github.io/hexcall/) · [Item Planner](https://buinguyenbaokhanh.github.io/hexcall/#/planner) · [Build Advisor](https://buinguyenbaokhanh.github.io/hexcall/#/advisor) · [Mobile card view](docs/hexcall-mobile.png) · [Run locally](START-HERE.md)
 
 [![HexCall Team Comps showing ranked lineups, carry items, playstyles, placements and sample sizes](docs/hexcall-desktop.png)](https://buinguyenbaokhanh.github.io/hexcall/)
 
 ## Find a board to play
 
 1. Search **Team Comps** by champion, trait or comp name. Filter by tier, style and sample size. The header shows which set, patch and match dates the rankings cover.
-2. Select **Compare** and pick two lineups to see their units and results side by side. Bookmark the ones you want to revisit.
-3. Open a lineup for positioning, items, level distribution and matchups. Copy its team code into the TFT Team Planner when available.
+2. Switch between the list for a quick scan and the card grid for champion names and items. Your browser remembers the layout. Select **Compare** and pick two lineups to see their units and results side by side. Bookmark the ones you want to revisit.
+3. Open a lineup for its units, items, level distribution and matchups. When attack ranges are available, the guide suggests positioning. Otherwise, it shows a sample lineup from a ranked match. Copy its team code into the TFT Team Planner when available.
 4. Use **Item Planner** to find recipes and holders. **Build Advisor** explains which champions, traits and playstyles fit your chosen augments.
 5. Record a placement in **Match Review** and compare your results by comp. Journal entries and saved comps stay in this browser, grouped by set.
 
-Use **Ctrl/⌘ + K** to search across pages and game data. On mobile, tap **More** to reach the full directory. **Meta Trends** lets you inspect daily values and sample sizes.
+Use **Ctrl/⌘ + K** to search across pages and game data. Collapse the desktop sidebar for more room. On mobile, tap **More** to reach the full directory. **Meta Trends** lets you inspect daily values and sample sizes.
 
 ## What the numbers mean
 
