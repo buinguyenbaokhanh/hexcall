@@ -1,11 +1,11 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowUpRight, Coins, Crosshair, Crown, Droplet, Heart, MousePointerClick,
   Shield, ShieldPlus, Star, Swords, X, Zap,
 } from "lucide-react";
 import { ChampionContext, useChampionPreview } from "./championPreview.js";
-import { ItemIcon } from "./icons.jsx";
+import { ItemRecipe, MiniItemIcon } from "./icons.jsx";
 import { COST_COLORS } from "./table.jsx";
 import { navigate } from "./Navigation.jsx";
 import "./champion-peek.css";
@@ -86,6 +86,8 @@ const percent = (n) => Number.isFinite(n) ? (n * 100).toFixed(1) + "%" : "—";
 // real ranked combination from this sample, prioritising the most observations
 // among the reported full sets. The feed only includes the leading builds.
 function Equipment({ unit, id, stats, itemMeta, pinned }) {
+  const [active, setActive] = useState(null);
+  const recipeId = useId();
   const inComp = unit?.items?.length > 0;
   // Thief's Gloves rolls its other two slots each round. Don't present
   // those generated items as a combination players can put together.
@@ -96,6 +98,18 @@ function Equipment({ unit, id, stats, itemMeta, pinned }) {
       !randomSlots(item) && (!itemMeta[item] || itemMeta[item].recipe?.length === 2)))
     .sort((a, b) => b.n - a.n)[0];
   if (!build) return null;
+  const choices = build.items.slice(0, 3).flatMap((item, i) => {
+    if (gloves && item !== gloves) return [];
+    const meta = itemMeta[item];
+    return [{
+      name: meta?.name || build.names?.[i] || stats.item_names?.[item] || item,
+      icon: meta?.icon || build.item_icons?.[i] || build.icons?.[i] || stats.item_icons?.[item],
+      recipe: meta?.recipe,
+    }];
+  });
+  const current = choices[active];
+  // A preview is a tooltip, so keep interactive controls in the pinned dialog.
+  const Tile = pinned ? "button" : "span";
   return (
     <section className="peek-block peek-build">
       <div className="peek-section">
@@ -103,24 +117,38 @@ function Equipment({ unit, id, stats, itemMeta, pinned }) {
         {!inComp && <span>{build.n.toLocaleString("en-US")} Uses
           {Number.isFinite(build.avg_placement) && ` · ${build.avg_placement.toFixed(2)} Avg. Place`}</span>}
       </div>
-      <ul className="peek-items">
-        {build.items.slice(0, 3).map((item, i) => {
-          if (gloves && item !== gloves) return null;
-          const meta = itemMeta[item];
-          const name = meta?.name || build.names?.[i] || stats.item_names?.[item] || item;
-          const icon = meta?.icon || build.item_icons?.[i] || build.icons?.[i] || stats.item_icons?.[item];
-          return (
+      <div className="peek-equipment">
+        <ul className="peek-items">
+          {choices.map(({ name, icon, recipe }, i) => (
             <li key={i}>
-              <ItemIcon name={name} src={icon} size={32} />
-              <span className="peek-item-name">{name}</span>
-              {pinned && !!meta?.recipe?.length && (
-                <small>{meta.recipe.map((part) => part.name).join(" + ")}</small>
-              )}
+              <Tile className="peek-choice" data-active={active === i}
+                    onPointerEnter={(e) => { if (e.pointerType !== "touch") setActive(i); }}
+                    onPointerLeave={(e) => { if (e.pointerType !== "touch") setActive(null); }}
+                    {...(pinned && {
+                      type: "button",
+                      onFocus: () => setActive(i),
+                      onBlur: () => setActive(null),
+                      onClick: () => setActive(i),
+                      "aria-label": name + (recipe?.length === 2 ? " Recipe" : ""),
+                      "aria-describedby": active === i ? recipeId : undefined,
+                    })}>
+                <MiniItemIcon name={name} src={icon} size={32} />
+                <span className="peek-item-name">{name}</span>
+              </Tile>
             </li>
-          );
-        })}
-        {gloves && <li className="peek-random">The other two items change each round.</li>}
-      </ul>
+          ))}
+          {gloves && <li className="peek-random">The other two items change each round.</li>}
+        </ul>
+        {current && (
+          <div id={recipeId} className="peek-recipe" style={{ "--slot": active }}>
+            <strong>{current.name}</strong>
+            {current.recipe?.length === 2
+              ? <ItemRecipe recipe={current.recipe} />
+              : <span>No crafting recipe listed.</span>}
+          </div>
+        )}
+      </div>
+      {pinned && <p className="peek-recipe-hint">Select an item to see its recipe.</p>}
     </section>
   );
 }
@@ -172,17 +200,16 @@ function ChampionCard({ entry, stats: sample, championMeta, traitMeta, itemMeta,
           <div><dt>Play Rate</dt><dd>{percent(ranked.play_rate)}</dd></div>
         </dl> : <p>Not enough ranked boards in this sample.</p>}
       </section>
-      <Equipment unit={unit} id={id} stats={stats} itemMeta={itemMeta} pinned={pinned} />
+      <Equipment key={id} unit={unit} id={id} stats={stats} itemMeta={itemMeta} pinned={pinned} />
       {pinned ? <button type="button" className="peek-link" onClick={() => { close(); navigate("champions", name); }}>
         View in Champions <ArrowUpRight size={15} /></button>
-        : entry.anchor.classList.contains("champion-trigger") && <div className="peek-tip"><MousePointerClick size={13} />Click to Keep Open</div>}
+        : entry.anchor.classList.contains("champion-trigger") && <div className="peek-tip"><MousePointerClick size={13} /><span>Hover Items for Recipes ·</span> Click Portrait to Pin</div>}
     </div>
   );
 }
 
 // Keep the card next to the portrait, even over a guide in the modal top layer.
-function Preview({ entry, actions, children }) {
-  const ref = useRef(null);
+function Preview({ entry, actions, children, cardRef: ref }) {
   const { anchor } = entry;
   useLayoutEffect(() => {
     const card = ref.current;
@@ -204,7 +231,8 @@ function Preview({ entry, actions, children }) {
       let x = rect.left + (rect.width - w) / 2;
       let y = above >= h || above >= below ? rect.top - h - gap : rect.bottom + gap;
       if (beside) {
-        x = right ? bounds.right + gap : bounds.left - w - gap;
+        const useRight = right && (!left || bounds.right - rect.right <= rect.left - bounds.left);
+        x = useRight ? bounds.right + gap : bounds.left - w - gap;
         y = rect.top + (rect.height - h) / 2;
       }
       card.style.left = clamp(x, innerWidth - w) + "px";
@@ -256,11 +284,33 @@ function Inspector({ name, close, dialogRef, children }) {
   );
 }
 
+// A build can be several portraits away. Delay switching champions while the
+// pointer moves through the triangle between the portrait and the open card.
+// Keep horizontal scans along the lineup and keyboard navigation immediate.
+function headingToCard(origin, point, card) {
+  if (!origin || !point || !card) return false;
+  const { left, right, top, bottom } = card.getBoundingClientRect();
+  const crosses = (from, to, edge, start, end, low, high) => {
+    const t = (to - from) / (edge - from);
+    if (t < 0 || t > 1) return false;
+    return end >= start + (low - start) * t - 10 && end <= start + (high - start) * t + 10;
+  };
+  if (origin.x < left || origin.x > right) {
+    return Math.abs(point.y - origin.y) > 3 &&
+      crosses(origin.x, point.x, origin.x < left ? left : right, origin.y, point.y, top, bottom);
+  }
+  if (origin.y < top || origin.y > bottom) {
+    return crosses(origin.y, point.y, origin.y < top ? top : bottom, origin.x, point.x, left, right);
+  }
+  return false;
+}
+
 export function ChampionProvider({ children, ...data }) {
   const [entry, setEntry] = useState(null);
   const dialogRef = useRef(null);
+  const cardRef = useRef(null);
   const actions = useMemo(() => {
-    let timer;
+    let timer, origin;
     const stay = () => clearTimeout(timer);
     const close = () => {
       stay();
@@ -272,11 +322,20 @@ export function ChampionProvider({ children, ...data }) {
       stay, close,
       leave() {
         stay();
-        timer = setTimeout(() => setEntry((prev) => prev?.pinned ? prev : null), 115);
+        timer = setTimeout(() => setEntry((prev) => prev?.pinned ? prev : null), 280);
       },
-      show(next) {
+      show(next, point) {
         stay();
-        setEntry((prev) => prev?.pinned ? prev : next);
+        const display = () => {
+          origin = point;
+          setEntry((prev) => prev?.pinned ? prev : next);
+        };
+        if (headingToCard(origin, point, cardRef.current)) {
+          timer = setTimeout(display, 180);
+          return false;
+        }
+        display();
+        return true;
       },
     };
   }, []);
@@ -294,7 +353,7 @@ export function ChampionProvider({ children, ...data }) {
       {children}
       {entry && (entry.pinned
         ? <Inspector dialogRef={dialogRef} name={entry.name} close={actions.close}>{card}</Inspector>
-        : <Preview entry={entry} actions={actions}>{card}</Preview>)}
+        : <Preview entry={entry} actions={actions} cardRef={cardRef}>{card}</Preview>)}
     </ChampionContext.Provider>
   );
 }

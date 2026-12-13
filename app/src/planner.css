@@ -90,8 +90,8 @@
   border-radius: 8px;
 }
 .ip-row:focus-visible { outline-offset: -2px; }
-.ip-row > span:not(.ip-pair), .ip-comp > span, .ip-gains button > span { flex: 1; min-width: 0; }
-.ip-row b, .ip-comp b, .ip-holders b, .ip-gains button > span { display: block; line-height: 1.4; overflow-wrap: anywhere; }
+.ip-row > span:not(.ip-pair, .item-hover), .ip-comp > span, .ip-gains button > span:not(.item-hover) { flex: 1; min-width: 0; }
+.ip-row b, .ip-comp b, .ip-holders b, .ip-gains button > span:not(.item-hover) { display: block; line-height: 1.4; overflow-wrap: anywhere; }
 .ip-row small, .ip-comp small, .ip-holders span, .ip-gains small { color: var(--dim); font-size: 11px; }
 .ip-row > svg, .ip-comp > svg, .ip-pair svg, .ip-gains svg { color: var(--muted); }
 .ip-row:hover, .ip-comp:hover, .ip-gains button:hover { background: var(--raised); }

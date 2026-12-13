@@ -3,6 +3,7 @@ import { Sparkles } from "lucide-react";
 import { useChampionPreview } from "./championPreview.js";
 import { StatChip } from "./stats.jsx";
 import { HoverCard } from "./HoverCard.jsx";
+import "./item-recipe.css";
 
 // Shared image-with-graceful-fallback avatars for champions, items and
 // augments. Real art comes from the pipeline (Data Dragon icon URLs baked
@@ -44,15 +45,34 @@ export function ChampionIcon({ src, name, unitId, size = 24, className = "" }) {
 
 // Small icon used inside the tooltip's "combine" recipe row -- no nested
 // tooltip of its own, just the picture.
-function MiniItemIcon({ src, name, size = 22 }) {
+export function MiniItemIcon({ src, name, size = 22 }) {
   const [failed, setFailed] = useState(null);
   const broken = failed === src;
   if (!src || broken) {
-    return <span className="shrink-0 rounded" style={{ width: size, height: size, background: "var(--faint)", border: "1px solid var(--line)" }} />;
+    return <span className="shrink-0 rounded inline-grid place-items-center" aria-hidden="true"
+                 style={{ width: size, height: size, background: "var(--faint)", fontSize: size * .45 }}>{name?.[0] || "·"}</span>;
   }
   return (
     <img src={src} alt={name || ""} loading="lazy" onError={() => setFailed(src)}
          className="shrink-0 rounded border" style={{ width: size, height: size, borderColor: "var(--line)" }} />
+  );
+}
+
+// Keep both parts, including duplicates such as the two vests in Bramble Vest.
+export function ItemRecipe({ recipe }) {
+  if (recipe?.length !== 2) return null;
+  return (
+    <span className="item-recipe">
+      {recipe.map((part, i) => (
+        <React.Fragment key={i}>
+          {i > 0 && <span className="recipe-plus">+</span>}
+          <span className="recipe-part">
+            <MiniItemIcon src={part.icon} name={part.name} size={28} />
+            <span>{part.name}</span>
+          </span>
+        </React.Fragment>
+      ))}
+    </span>
   );
 }
 
@@ -80,7 +100,7 @@ export function ItemIcon({ src, name, size = 20, className = "", meta = null }) 
   if (!meta) return img;
 
   return (
-    <HoverCard className="inline-flex" card={
+    <HoverCard className="inline-flex item-hover" card={
         <>
           <span className="flex items-center gap-2 mb-1.5">
             <MiniItemIcon src={meta.icon || src} name={meta.name || name} size={26} />
@@ -102,19 +122,7 @@ export function ItemIcon({ src, name, size = 20, className = "", meta = null }) 
             </span>
           )}
 
-          {meta.recipe?.length > 0 ? (
-            <span className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] font-semibold tracking-wide mr-0.5" style={{ color: "var(--muted)" }}>Combine</span>
-              {meta.recipe.map((c, i) => (
-                <React.Fragment key={i}>
-                  {i > 0 && <span style={{ color: "var(--muted)" }}>+</span>}
-                  <MiniItemIcon src={c.icon} name={c.name} size={20} />
-                </React.Fragment>
-              ))}
-            </span>
-          ) : meta.recipe && (
-            <span className="text-[10px] font-semibold tracking-wide" style={{ color: "var(--muted)" }}>Basic Component</span>
-          )}
+          <ItemRecipe recipe={meta.recipe} />
         </>
       }>
       {img}

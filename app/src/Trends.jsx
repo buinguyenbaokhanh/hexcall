@@ -85,7 +85,7 @@ function LineChart({ rows, days, metric, patches, focus, index, inspect, format 
   );
 }
 
-export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta = {} }) {
+export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta = {}, itemMeta = {} }) {
   const [feed, setFeed] = useState({});
   const [attempt, setAttempt] = useState(0);
   const [kind, setKind] = useState("units");
@@ -203,7 +203,7 @@ export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta 
               <button key={r.id} aria-pressed={selected === r.id} style={{ "--series": r.color }}
                       onClick={() => setSelected(selected === r.id ? null : r.id)}>
                 {kind === "units" && <ChampionIcon unitId={r.id} src={stats.champion_icons?.[r.id]} name={r.name} size={26} />}
-                {kind === "items" && <ItemIcon src={stats.item_icons?.[r.id]} name={r.name} size={26} />}
+                {kind === "items" && <ItemIcon src={stats.item_icons?.[r.id]} name={r.name} size={26} meta={itemMeta[r.id]} />}
                 <span>{r.name}</span>
                 <strong>{point ? format(point[metric]) : "—"}<small>{point ? `${num(point.n)} Boards` : "No Sample"}</small></strong>
               </button>

@@ -102,7 +102,7 @@ function ItemDetail({ row, stats, onOpenComp, edit }) {
   return (
     <section className="ip-detail" aria-label={row.name + " Details"}>
       <div className="ip-detail-name">
-        <ItemIcon src={row.icon} name={row.name} size={44} />
+        <ItemIcon src={row.icon} name={row.name} size={44} meta={row} />
         <div>
           <h3>{row.name}</h3>
           <p>{row.recipe.map((c) => c.name).join(" + ")}</p>
@@ -304,7 +304,7 @@ function PlannerBoard({ components, recipes, stats, onOpenComp, storageKey }) {
               return <React.Fragment key={row.id}>
                 <button ref={open ? selectedRow : null} className="ip-row" aria-label={row.name} aria-expanded={open}
                         onClick={() => setSelected(open && compact ? null : row.id)}>
-                  <ItemIcon src={row.icon} name={row.name} size={33} />
+                  <ItemIcon src={row.icon} name={row.name} size={33} meta={row} />
                   <span>
                     <b>{row.name}</b>
                     <small>{currentTab === "close" ? "Needs " + row.missing[0].name :
@@ -332,7 +332,7 @@ function PlannerBoard({ components, recipes, stats, onOpenComp, storageKey }) {
                 <ItemIcon src={g.icon} name={g.name} size={25} />
                 <b>{g.short} <small>({g.unlocks.length})</small></b>
                 <ArrowRight size={14} aria-hidden />
-                <ItemIcon src={g.unlocks[0].icon} name={g.unlocks[0].name} size={25} />
+                <ItemIcon src={g.unlocks[0].icon} name={g.unlocks[0].name} size={25} meta={g.unlocks[0]} />
                 <span>{g.unlocks[0].name}</span>
                 <Plus size={16} aria-hidden />
               </button>
