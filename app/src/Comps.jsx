@@ -16,8 +16,8 @@ import "./comps.css";
 
 const BATCH = 20;
 const VIEWS = [
-  { id: "rows", label: "List view", Icon: List },
-  { id: "cards", label: "Card view with champion names", Icon: LayoutGrid },
+  { id: "rows", label: "List View", Icon: List },
+  { id: "cards", label: "Card View with Champion Names", Icon: LayoutGrid },
 ];
 const DEFAULT_SORT = { key: "avg_placement", asc: true };
 const TIERS = ["S", "A", "B", "C", "D"];
@@ -48,7 +48,7 @@ function Portrait({ unit, meta, items }) {
     <HoverCard className="comp-face" width={204} card={<>
       <strong className="text-sm">{name}{carry && " · Carry"}</strong>
       <span className="block mt-1 text-xs text-[var(--dim)]">
-        {[meta?.cost && `${meta.cost} gold`, star && `${star} star`, ...meta?.traits || []].filter(Boolean).join(" · ")}
+        {[meta?.cost && `${meta.cost} Gold`, star && `${star} Star`, ...meta?.traits || []].filter(Boolean).join(" · ")}
       </span>
       {unit.items?.map((id, i) => (
         <span key={i} className="flex gap-2 mt-2 items-center text-xs">
@@ -72,7 +72,7 @@ function Portrait({ unit, meta, items }) {
 
 function Comparison({ rows, onClose, onOpen }) {
   return (
-    <Dialog title="Compare comps" onClose={onClose} wide>
+    <Dialog title="Compare Comps" onClose={onClose} wide>
       <div className="compare-wrap">
         <table className="compare-table">
           <thead><tr><th scope="col">Comp</th>
@@ -93,7 +93,7 @@ function Comparison({ rows, onClose, onOpen }) {
             <tr><th scope="row">Style</th>{rows.map((r) => <td key={r.sig}>{r.style || "—"}</td>)}</tr>
             <tr><th scope="row">Units</th>{rows.map((r) => <td key={r.sig}>{r.board?.map((u) => u.name).join(", ")}</td>)}</tr>
             <tr><th scope="row">Guide</th>{rows.map((r) => <td key={r.sig}>
-              <button className="hc-control" onClick={() => { onClose(); onOpen(r); }}>View build</button>
+              <button className="hc-control" onClick={() => { onClose(); onOpen(r); }}>View Build</button>
             </td>)}</tr>
           </tbody>
         </table>
@@ -158,7 +158,7 @@ export default function Comps(props) {
   const hasCodes = rows.some((r) => r.team_code);
   const toolCount = Number(!!style) + Number(minimum > 0);
   const sortMenu = <div className="mobile-sort">
-    <Options label="Sort comps" value={sort.key} onChange={(v) => sortBy(metrics.find((m) => m.key === v))}>
+    <Options label="Sort Comps" value={sort.key} onChange={(v) => sortBy(metrics.find((m) => m.key === v))}>
       {metrics.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
     </Options>
     <button className="hc-control" aria-label="Reverse sort" title={sort.asc ? "Ascending" : "Descending"}
@@ -189,7 +189,7 @@ export default function Comps(props) {
              data-comparing={!!selected}>
       <div className="comp-tabs">
         <button ref={firstTab} aria-pressed={!onlySaved} onClick={() => switchView(false)}>
-          <Layers size={17} />All comps <span>{rows.length}</span>
+          <Layers size={17} />All Comps <span>{rows.length}</span>
         </button>
         <button aria-pressed={onlySaved} onClick={() => switchView(true)}>
           <Bookmark size={16} />Saved <span>{savedCount}</span>
@@ -210,34 +210,34 @@ export default function Comps(props) {
       <div className="comp-tools">
         <div className="comp-search hc-control">
           <Search size={17} />
-          <input aria-label="Search comps, champions or traits" placeholder="Comp, champion or trait"
+          <input aria-label="Search Comps, Champions or Traits" placeholder="Comp, Champion or Trait"
                  value={query} onChange={(e) => { edit(e.target.value); setLimit(BATCH); }} />
-          {query && <button aria-label="Clear search" onClick={() => edit("")}><X size={16} /></button>}
+          {query && <button aria-label="Clear Search" onClick={() => edit("")}><X size={16} /></button>}
         </div>
         <button className="hc-control filter-more" aria-label="Filters and sorting" aria-expanded={more} onClick={() => setMore(!more)}>
           <SlidersHorizontal size={15} /> <span>Filters</span>{toolCount > 0 && <b>{toolCount}</b>}
         </button>
         <div className="tier-group" role="group" aria-label="Filter by tier">
-          {["", ...TIERS].map((t) => <button key={t} aria-pressed={tier === t} aria-label={t ? `Tier ${t}` : "All tiers"}
+          {["", ...TIERS].map((t) => <button key={t} aria-pressed={tier === t} aria-label={t ? `Tier ${t}` : "All Tiers"}
             style={{ "--tier": TIER_COLORS[t] || "var(--accent)" }} onClick={() => { setTier(t); setLimit(BATCH); }}>
-            {t || "All tiers"}
+            {t || "All Tiers"}
           </button>)}
         </div>
         <div className="comp-options" data-open={more}>
           <Options label="Playstyle" value={style} onChange={(v) => { setStyle(v); setLimit(BATCH); }}>
-            <option value="">All styles</option>
+            <option value="">All Styles</option>
             {styles.map((s) => <option key={s}>{s}</option>)}
           </Options>
-          <Options label="Minimum boards" value={minimum} onChange={(v) => { setMinimum(Number(v)); setLimit(BATCH); }}>
-            <option value="0">All samples</option>
-            {[250, 500, 1000, 2000].map((n) => <option key={n} value={n}>{n.toLocaleString()}+ boards</option>)}
+          <Options label="Minimum Boards" value={minimum} onChange={(v) => { setMinimum(Number(v)); setLimit(BATCH); }}>
+            <option value="0">All Samples</option>
+            {[250, 500, 1000, 2000].map((n) => <option key={n} value={n}>{n.toLocaleString()}+ Boards</option>)}
           </Options>
           {sortMenu}
         </div>
       </div>
       {active && <div className="comp-results">
         <span role="status">{filtered.length} matching {filtered.length === 1 ? "comp" : "comps"}</span>
-        <button onClick={() => { reset(); edit(""); }}>Clear filters</button>
+        <button onClick={() => { reset(); edit(""); }}>Clear Filters</button>
       </div>}
       {selected && <div className="compare-bar">
         <span role="status">{chosen.length === 0 ? "Select two comps to compare" : chosen.map((c) => c.name).join("  /  ")}</span>
@@ -275,7 +275,7 @@ export default function Comps(props) {
                             aria-pressed={marked}>{c.name}</button>
                     <span className="comp-subtitle" data-style={c.style}>
                       {c.style && (c.style === "Reroll" ? <Repeat2 size={13} /> : <ChevronsUp size={13} />)}
-                      {c.style}<span className="board-label">{c.style && " · "}{c.n.toLocaleString()} boards</span>
+                      {c.style}<span className="board-label">{c.style && " · "}{c.n.toLocaleString()} Boards</span>
                     </span>
                   </div>
                   <div className="comp-lineup">
@@ -302,7 +302,7 @@ export default function Comps(props) {
                         <Bookmark size={17} fill={saved.has(c.sig) ? "currentColor" : "none"} />
                       </button>
                       <button className="icon-btn" onClick={activate} aria-expanded={cards ? undefined : open} aria-haspopup={cards ? "dialog" : undefined}
-                              aria-label={`${open ? "Close" : "View"} build for ${c.name}`}>
+                              aria-label={`${open ? "Close" : "View"} Build for ${c.name}`}>
                         {cards ? <ArrowUpRight size={18} /> : <ChevronDown size={18} />}
                       </button>
                     </>}
@@ -315,19 +315,19 @@ export default function Comps(props) {
         </div>
         <div className="comp-end">
           <span>Showing {shown} of {filtered.length} comps</span>
-          {shown < filtered.length && <button className="hc-control" onClick={() => setLimit(limit + BATCH)}>Show more <ChevronDown size={15} /></button>}
+          {shown < filtered.length && <button className="hc-control" onClick={() => setLimit(limit + BATCH)}>Show More <ChevronDown size={15} /></button>}
           <button className="back-to-start" onClick={() => {
             firstTab.current.focus({ preventScroll: true });
             firstTab.current.scrollIntoView({ block: "start" });
-          }}><ArrowUpToLine size={15} />Back to filters</button>
+          }}><ArrowUpToLine size={15} />Back to Filters</button>
         </div>
       </> : <div className="comp-empty">
         {onlySaved && !savedCount ? <>
-          <Bookmark size={28} /><h3>No saved comps in this sample</h3>
+          <Bookmark size={28} /><h3>No Saved Comps in This Sample</h3>
           <p>Bookmark a comp to keep it here on this device. Try another sample to see other saved boards.</p>
-          <button className="hc-control" onClick={() => switchView(false)}>Browse all comps</button>
+          <button className="hc-control" onClick={() => switchView(false)}>Browse All Comps</button>
         </> : <>
-          <Search size={25} /><h3>{rows.length ? "No matching comps" : "No ranked comps in this sample"}</h3>
+          <Search size={25} /><h3>{rows.length ? "No Matching Comps" : "No Ranked Comps in This Sample"}</h3>
           <p>{rows.length ? "Try a different champion or clear your filters." : "Choose another ranked sample above."}</p>
         </>}
       </div>}

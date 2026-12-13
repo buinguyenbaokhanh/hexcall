@@ -65,14 +65,14 @@ function MatchForm({ comps, editing, onCancel, onSave }) {
   return (
     <form className="journal-panel journal-form" onSubmit={submit}>
       <div className="journal-heading">
-        <h2>{editing ? "Edit match" : "Log a match"}</h2>
+        <h2>{editing ? "Edit Match" : "Log a Match"}</h2>
         {editing && <button type="button" onClick={onCancel}>Cancel</button>}
       </div>
-      <label htmlFor={chosen ? "journal-change" : "journal-search"}>Team comp</label>
+      <label htmlFor={chosen ? "journal-change" : "journal-search"}>Team Comp</label>
       {chosen ? (
         <div className="journal-picked">
-          <CompName comp={chosen} note={chosen.avg ? `Ranked avg. ${chosen.avg}` : "No ranked sample"} />
-          <button type="button" id="journal-change" aria-label="Change comp" onClick={() => {
+          <CompName comp={chosen} note={chosen.avg ? `Ranked Avg. ${chosen.avg}` : "No Ranked Sample"} />
+          <button type="button" id="journal-change" aria-label="Change Comp" onClick={() => {
             setSig(null);
             setQuery("");
             requestAnimationFrame(() => search.current?.focus());
@@ -81,7 +81,7 @@ function MatchForm({ comps, editing, onCancel, onSave }) {
       ) : <>
         <div className="journal-search">
           <Search size={16} />
-          <input type="search" ref={search} id="journal-search" placeholder="Search comps or carries"
+          <input type="search" ref={search} id="journal-search" placeholder="Search Comps or Carries"
                  value={query} onChange={(e) => setQuery(e.target.value)}
                  onKeyDown={(e) => {
                    if (e.key === "Enter" && choices.length) {
@@ -95,7 +95,7 @@ function MatchForm({ comps, editing, onCancel, onSave }) {
             <button type="button" key={c.sig} onClick={() => choose(c.sig)}
                     aria-label={`Choose ${c.name}`}>
               <CompName comp={c} />
-              <small>{c.avg && `${c.avg} avg.`}</small>
+              <small>{c.avg && `${c.avg} Avg.`}</small>
             </button>
           ))}
           {!choices.length && <p role="status">{comps.size
@@ -104,7 +104,7 @@ function MatchForm({ comps, editing, onCancel, onSave }) {
         </div>
       </>}
       <fieldset>
-        <legend>Final placement</legend>
+        <legend>Final Placement</legend>
         <div className="journal-places">
           {PLACES.map((n) => (
             <label key={n}>
@@ -117,7 +117,7 @@ function MatchForm({ comps, editing, onCancel, onSave }) {
       </fieldset>
       <button className="journal-submit" disabled={!chosen || !place}>
         {editing ? <Check size={17} /> : <Plus size={17} />}
-        {editing ? "Save changes" : "Add match"}
+        {editing ? "Save Changes" : "Add Match"}
       </button>
     </form>
   );
@@ -127,10 +127,10 @@ function Summary({ games }) {
   const { avg, n, counts, top4 } = summarize(games);
   const peak = Math.max(1, ...counts);
   return (
-    <section className="journal-panel journal-summary" aria-label="Your results">
+    <section className="journal-panel journal-summary" aria-label="Your Results">
       <dl aria-live="polite">
         <div><dt>Games</dt><dd>{n}</dd></div>
-        <div><dt>Avg. place</dt><dd>{avg}</dd></div>
+        <div><dt>Avg. Place</dt><dd>{avg}</dd></div>
         <div><dt>Top 4</dt><dd>{top4}</dd></div>
         <div><dt>Wins</dt><dd>{counts[0]}</dd></div>
       </dl>
@@ -165,9 +165,9 @@ function CompResults({ games, comps }) {
         return (
           <div key={sig}>
             <CompName comp={comp || rows[0]}
-                      note={`${n} ${n === 1 ? "game" : "games"}${n < 5 ? " · Small sample" : ""}`} />
+                      note={`${n} ${n === 1 ? "Game" : "Games"}${n < 5 ? " · Small Sample" : ""}`} />
             <strong>{avg}</strong>
-            <div>{comp?.avg || "N/A"}<small>{comp?.avg ? `${comp.n.toLocaleString()} boards` : "No sample"}</small></div>
+            <div>{comp?.avg || "N/A"}<small>{comp?.avg ? `${comp.n.toLocaleString()} Boards` : "No Sample"}</small></div>
           </div>
         );
       })}
@@ -240,16 +240,16 @@ export default function LocalReview({ stats }) {
       </div>
       <div className="journal-results">
         <Summary games={games} />
-        <section className="journal-panel journal-history" aria-label="Match journal">
+        <section className="journal-panel journal-history" aria-label="Match Journal">
           <div className="journal-heading">
             <button aria-pressed={!byComp} onClick={() => setByComp(false)}><History size={16} />History</button>
-            <button aria-pressed={byComp} onClick={() => setByComp(true)}>By comp</button>
-            {games.length > 0 && <button className="journal-clear" onClick={() => setPending("all")}>Clear all</button>}
+            <button aria-pressed={byComp} onClick={() => setByComp(true)}>By Comp</button>
+            {games.length > 0 && <button className="journal-clear" onClick={() => setPending("all")}>Clear All</button>}
           </div>
           {games.length === 0 ? (
             <div className="journal-empty">
               <Trophy size={32} />
-              <h2>Log your first match</h2>
+              <h2>Log Your First Match</h2>
               <p>Choose a comp and your final placement to compare your results with ranked boards.</p>
             </div>
           ) : byComp ? <CompResults games={games} comps={comps} /> : (
@@ -259,7 +259,7 @@ export default function LocalReview({ stats }) {
                 return (
                   <li key={g.at}>
                     <span data-place={g.place}>{ordinal(g.place)}</span>
-                    <CompName comp={comp || g} note={`${formatDay.format(g.at)} · ${comp?.avg ? "Ranked avg. " + comp.avg : "No ranked sample"}`} />
+                    <CompName comp={comp || g} note={`${formatDay.format(g.at)} · ${comp?.avg ? "Ranked Avg. " + comp.avg : "No Ranked Sample"}`} />
                     <button aria-label={`Edit ${g.name}`} onClick={() => {
                       setEditing(g);
                       setNotice("");
@@ -275,7 +275,7 @@ export default function LocalReview({ stats }) {
         </section>
       </div>
       {pending && (
-        <Dialog title={pending === "all" ? "Clear match history?" : "Delete match?"}
+        <Dialog title={pending === "all" ? "Clear Match History?" : "Delete Match?"}
                 onClose={() => setPending(null)}>
           <p>{pending === "all"
             ? "This permanently removes all matches logged for this set in this browser."
@@ -284,7 +284,7 @@ export default function LocalReview({ stats }) {
             <button onClick={() => setPending(null)}>Cancel</button>
             <button onClick={() => pending === "all" ? update([], "History cleared.")
               : update(games.filter((g) => g !== pending), "Match deleted.")}>
-              {pending === "all" ? "Delete all matches" : "Delete match"}
+              {pending === "all" ? "Delete All Matches" : "Delete Match"}
             </button>
           </div>
         </Dialog>

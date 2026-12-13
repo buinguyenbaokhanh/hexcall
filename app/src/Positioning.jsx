@@ -58,9 +58,9 @@ function SampleLineup({ view, championMeta }) {
   const ordered = [...view.lineup.units].sort((a, b) =>
     Number(b === carry) - Number(a === carry) || (championMeta[b]?.cost || 0) - (championMeta[a]?.cost || 0));
   return (
-    <section className="position-guide sampled-lineup" aria-label="Sample lineup">
+    <section className="position-guide sampled-lineup" aria-label="Sample Lineup">
       <div className="position-header">
-        <h4 className="section-title">Level {view.lineup.level} lineup</h4>
+        <h4 className="section-title">Level {view.lineup.level} Lineup</h4>
         {carry && ordered.includes(carry) && <span><Crown size={14} /> Carry</span>}
       </div>
       <ul>
@@ -74,7 +74,7 @@ function SampleLineup({ view, championMeta }) {
               {id === carry && <Crown size={16} aria-label="Carry" />}
             </div>
             <span title={name}>{name}</span>
-            {meta?.cost > 0 && <small>{meta.cost} gold</small>}
+            {meta?.cost > 0 && <small>{meta.cost} Gold</small>}
           </li>;
         })}
       </ul>
@@ -113,7 +113,7 @@ export default function Positioning({ view, championMeta = {} }) {
                   if (!unit) return <span className="position-hex empty" key={col} aria-hidden="true" />;
                   return <button className="position-hex" type="button" key={col}
                       aria-pressed={unit === active} data-carry={unit.carry || undefined}
-                      aria-label={`${unit.name}${unit.carry ? ", carry" : ""}, row ${row + 1}, column ${col + 1}`}
+                      aria-label={`${unit.name}${unit.carry ? ", Carry" : ""}, Row ${row + 1}, Column ${col + 1}`}
                       onClick={() => setSelected(unit.index)}>
                     <span className="position-token" aria-hidden="true">
                       <ChampionIcon key={unit.id} src={unit.icon} name={unit.name} size={32} />
@@ -129,9 +129,9 @@ export default function Positioning({ view, championMeta = {} }) {
           <div className="position-detail" aria-live="polite" aria-atomic="true">
             <div className="position-unit">
               <ChampionIcon key={active.id} src={active.icon} name={active.name} size={35} />
-              <div><strong>{active.name}</strong><small>{active.carry ? "Primary Carry · " : ""}{active.range}-hex range</small></div>
+              <div><strong>{active.name}</strong><small>{active.carry ? "Primary Carry · " : ""}{active.range}-Hex Range</small></div>
             </div>
-            <p>Row {Math.floor(cell / 7) + 1}, column {columnAt(cell % 7) + 1}</p>
+            <p>Row {Math.floor(cell / 7) + 1}, Column {columnAt(cell % 7) + 1}</p>
             <p>{cell < 7 ? "Start on the front line to engage enemies early."
               : active.range === 1 ? "Start behind the frontline so this melee unit can join after the first contact."
               : cell < 21 ? "Start behind the first row to give this unit cover while it moves into attack range."

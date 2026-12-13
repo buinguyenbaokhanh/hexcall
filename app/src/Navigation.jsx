@@ -105,8 +105,8 @@ export default function Navigation({ active, onInfo }) {
     window.addEventListener("hashchange", close);
     return () => window.removeEventListener("hashchange", close);
   }, []);
-  const guide = <button className="nav-guide" title="How it works" onClick={() => { setOpen(false); onInfo(); }}>
-    <BookOpen size={17} /><span>How it works</span>
+  const guide = <button className="nav-guide" title="How It Works" onClick={() => { setOpen(false); onInfo(); }}>
+    <BookOpen size={17} /><span>How It Works</span>
   </button>;
   const inMenu = !shortcuts.some(([id]) => id === active);
   return (

@@ -49,7 +49,7 @@ export function UnitsPane({ view, baseline }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div>
-        <PaneTitle>Unit play rate</PaneTitle>
+        <PaneTitle>Unit Play Rate</PaneTitle>
         <div className="space-y-[2px] max-h-[330px] overflow-y-auto scroll-thin pr-1">
           {units.map((u) => (
             <Bar key={u.id} pct={u.play_rate} max={maxPlay} active={u.id === unit?.id}
@@ -68,14 +68,14 @@ export function UnitsPane({ view, baseline }) {
             <div>
               <p className="text-[13.5px] font-medium">{short(unit.name || unit.id)}</p>
               <p className="mono text-[11px]" style={{ color: place(unit.avg_placement, baseline) }}>
-                {unit.avg_placement} avg place
+                {unit.avg_placement} Avg. Place
               </p>
             </div>
           </div>
 
           {Object.keys(unit.stars || {}).length > 0 && (
             <>
-              <PaneTitle>Star level</PaneTitle>
+              <PaneTitle>Star Level</PaneTitle>
               <div className="space-y-[2px] mb-3">
                 {Object.entries(unit.stars).sort((a, b) => Number(b[0]) - Number(a[0])).map(([s, v]) => (
                   <Bar key={s} pct={v.pct}
@@ -90,12 +90,12 @@ export function UnitsPane({ view, baseline }) {
 
           {unit.item_counts?.length > 0 && (
             <>
-              <PaneTitle>Number of items</PaneTitle>
+              <PaneTitle>Number of Items</PaneTitle>
               <div className="space-y-[2px]">
                 {[...unit.item_counts].sort((a, b) => b.items - a.items).map((r) => (
                   <Bar key={r.items} pct={r.pct}
                        label={<span className="mono text-[11px] w-14 shrink-0" style={{ color: "var(--dim)" }}>
-                                {r.items} item{r.items === 1 ? "" : "s"}
+                                {r.items} Item{r.items === 1 ? "" : "s"}
                               </span>}
                        value={<span style={{ color: place(r.avg, baseline) }}>{r.avg}</span>}
                        sub={`${(r.pct * 100).toFixed(1)}%`} />
@@ -121,7 +121,7 @@ export function ItemsPane({ view, itemMeta, baseline }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div>
-        <PaneTitle>Item play rate</PaneTitle>
+        <PaneTitle>Item Play Rate</PaneTitle>
         <div className="space-y-[2px] max-h-[330px] overflow-y-auto scroll-thin pr-1">
           {items.map((i) => (
             <Bar key={i.id} pct={i.pct || 0} max={maxPct} active={i.id === item?.id}
@@ -140,11 +140,11 @@ export function ItemsPane({ view, itemMeta, baseline }) {
             <div>
               <p className="text-[13.5px] font-medium">{item.name}</p>
               <p className="mono text-[11px]" style={{ color: place(item.avg, baseline) }}>
-                {item.avg} avg place · n={item.n}
+                {item.avg} Avg. Place · n={item.n}
               </p>
             </div>
           </div>
-          <PaneTitle>Best holders</PaneTitle>
+          <PaneTitle>Best Holders</PaneTitle>
           {item.holders?.length ? (
             <div className="space-y-1">
               {item.holders.map((h) => (
@@ -153,7 +153,7 @@ export function ItemsPane({ view, itemMeta, baseline }) {
                   <ChampionIcon src={h.icon} name={short(h.name || h.id)} size={24} />
                   <span className="text-[12px] flex-1 min-w-0 truncate">{short(h.name || h.id)}</span>
                   <span className="mono text-[10.5px] shrink-0" style={{ color: "var(--dim)" }}>
-                    {(h.share * 100).toFixed(0)}% of holders
+                    {(h.share * 100).toFixed(0)}% of Holders
                   </span>
                   <span className="mono text-[12.5px] font-bold w-16 text-right shrink-0"
                         style={{ color: place(h.avg, baseline) }}>
@@ -184,7 +184,7 @@ export function TraitsPane({ view, traitMeta, baseline }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div>
-        <PaneTitle>Trait play rate</PaneTitle>
+        <PaneTitle>Trait Play Rate</PaneTitle>
         <div className="space-y-[2px] max-h-[330px] overflow-y-auto scroll-thin pr-1">
           {traits.map((t) => (
             <Bar key={t.name} pct={t.pct} active={t.name === trait?.name}
@@ -204,7 +204,7 @@ export function TraitsPane({ view, traitMeta, baseline }) {
                         meta={traitMeta?.[trait.name]} size={26} showName={false} />
             <p className="text-[13.5px] font-medium">{trait.display || trait.name}</p>
           </div>
-          <PaneTitle>By breakpoint</PaneTitle>
+          <PaneTitle>By Breakpoint</PaneTitle>
           <div className="space-y-1">
             {(trait.levels || []).map((l) => (
               <div key={l.units} className="flex items-center gap-2.5 rounded border px-2 py-1.5"
@@ -212,7 +212,7 @@ export function TraitsPane({ view, traitMeta, baseline }) {
                 <TraitBadge name={trait.display || trait.name} units={l.units}
                             meta={traitMeta?.[trait.name]} size={20} showName={false} />
                 <span className="mono text-[11px] flex-1" style={{ color: "var(--dim)" }}>
-                  {(l.pct * 100).toFixed(1)}% of boards · n={l.n}
+                  {(l.pct * 100).toFixed(1)}% of Boards · n={l.n}
                 </span>
                 <span className="mono text-[13px] font-bold w-11 text-right"
                       style={{ color: place(l.avg, baseline) }}>{l.avg}</span>
@@ -238,7 +238,7 @@ export function StatsPane({ view, comp, contested, baseline }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
       <div>
-        <PaneTitle>Placement distribution</PaneTitle>
+        <PaneTitle>Placement Distribution</PaneTitle>
         <div className="flex items-end gap-1 h-[130px] mb-1">
           {hist.map((h) => (
             <div key={h.place} className="flex-1 flex flex-col items-center justify-end gap-1">
@@ -260,14 +260,14 @@ export function StatsPane({ view, comp, contested, baseline }) {
       </div>
 
       <div>
-        <PaneTitle>How contested</PaneTitle>
+        <PaneTitle>How Contested</PaneTitle>
         {contested?.length ? (
           <>
             <div className="space-y-[2px]">
               {contested.map((c) => (
                 <Bar key={c.others} pct={c.pct} max={maxCon}
                      label={<span className="mono text-[11px] w-24 shrink-0" style={{ color: "var(--dim)" }}>
-                              {c.others === 0 ? "uncontested" : `+${c.others} other${c.others > 1 ? "s" : ""}`}
+                              {c.others === 0 ? "Uncontested" : `+${c.others} Other${c.others > 1 ? "s" : ""}`}
                             </span>}
                      value={`${(c.pct * 100).toFixed(1)}%`} />
               ))}
@@ -280,12 +280,12 @@ export function StatsPane({ view, comp, contested, baseline }) {
         ) : <Empty>Not enough shared lobbies to measure.</Empty>}
 
         <div className="grid grid-cols-2 gap-2 mt-3">
-          {[["top 4", `${(comp.top4_rate * 100).toFixed(1)}%`],
+          {[["Top 4", `${(comp.top4_rate * 100).toFixed(1)}%`],
             ["1st", `${(comp.win_rate * 100).toFixed(1)}%`],
-            ["sample", comp.n.toLocaleString()],
-            ["95% interval", comp.stderr ? `±${(comp.stderr * 1.96).toFixed(2)}` : "—"]].map(([l, v]) => (
+            ["Sample", comp.n.toLocaleString()],
+            ["95% Interval", comp.stderr ? `±${(comp.stderr * 1.96).toFixed(2)}` : "—"]].map(([l, v]) => (
             <div key={l} className="rounded border px-2 py-1.5" style={{ borderColor: "var(--line)" }}>
-              <p className="text-[9px] uppercase tracking-wider" style={{ color: "var(--dim)" }}>{l}</p>
+              <p className="text-[9px] font-semibold tracking-wide" style={{ color: "var(--dim)" }}>{l}</p>
               <p className="mono text-[14px] font-bold">{v}</p>
             </div>
           ))}
@@ -297,7 +297,7 @@ export function StatsPane({ view, comp, contested, baseline }) {
 
 function PaneTitle({ children }) {
   return (
-    <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
+    <p className="text-[10px] font-semibold tracking-wide mb-1.5" style={{ color: "var(--muted)" }}>
       {children}
     </p>
   );

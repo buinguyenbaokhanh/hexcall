@@ -328,7 +328,7 @@ def leak_augment_fit(games: list[dict], stats: dict) -> dict | None:
     rows.sort(key=lambda r: -r["lift"])
     return {
         "id": "augment_fit",
-        "title": "Augment fit with your comp",
+        "title": "Augment Fit with Your Comp",
         "severity": "high" if avg > 0.25 else "medium" if avg > 0.1 else "ok",
         "metric": f"{avg:+.2f} avg placement from augment/comp fit",
         "detail": (
@@ -352,7 +352,7 @@ def leak_gold_hoarding(games: list[dict]) -> dict | None:
            if (g["gold_left"] or 0) >= GOLD_HOARD_THRESHOLD and g["placement"] >= 5]
     return {
         "id": "gold_hoarding",
-        "title": "Gold left when eliminated",
+        "title": "Gold Left When Eliminated",
         "severity": "high" if avg >= GOLD_HOARD_THRESHOLD else "medium" if avg >= 15 else "ok",
         "metric": f"{avg:.0f} gold on average",
         "detail": (
@@ -383,7 +383,7 @@ def leak_level_tempo(games: list[dict]) -> dict | None:
     ahead = avg > LEVEL_BEHIND_THRESHOLD
     return {
         "id": "level_tempo",
-        "title": "Level relative to your lobby",
+        "title": "Level Relative to Your Lobby",
         "severity": "medium" if (behind or ahead) else "ok",
         "metric": f"{avg:+.2f} levels vs. peers at the same round",
         "detail": (
@@ -411,7 +411,7 @@ def leak_comp_flexibility(games: list[dict], stats: dict) -> dict | None:
     max_ent = math.log2(len(counts)) if len(counts) > 1 else 1
     return {
         "id": "comp_flexibility",
-        "title": "Comp flexibility",
+        "title": "Comp Flexibility",
         "severity": "high" if rate > 0.6 else "medium" if rate > FORCE_RATE_THRESHOLD else "ok",
         "metric": f"{len(counts)} distinct comps in {len(games)} games",
         "detail": (
@@ -450,7 +450,7 @@ def leak_comp_skill_gap(games: list[dict], stats: dict) -> dict | None:
     worst = rows[0]
     return {
         "id": "comp_skill_gap",
-        "title": "Comps you underperform in",
+        "title": "Comps You Underperform In",
         "severity": "high" if worst["gap"] > 0.7 else "medium" if worst["gap"] > 0.3 else "ok",
         "metric": f"{worst['comp']}: {worst['gap']:+.2f} vs. field",
         "detail": (
@@ -476,7 +476,7 @@ def leak_exit_timing(games: list[dict]) -> dict | None:
     early = sum(1 for r in rounds if r <= 26)  # roughly stage 4 or earlier
     return {
         "id": "exit_timing",
-        "title": "Where your bad games end",
+        "title": "Where Your Bad Games End",
         "severity": "high" if early / len(rounds) > 0.5 else "medium" if early else "ok",
         "metric": f"round {avg:.0f} average in bottom-4 games",
         "detail": (
@@ -567,7 +567,7 @@ def leak_board_strength(games: list[dict]) -> dict | None:
     avg = statistics.mean(pcts)
     return {
         "id": "board_strength",
-        "title": "Board value when you were eliminated",
+        "title": "Board Value When You Were Eliminated",
         "severity": "high" if avg < 0.35 else "medium" if avg < 0.45 else "ok",
         "metric": f"{avg*100:.0f}th percentile vs. players who died with you",
         "detail": (
@@ -631,7 +631,7 @@ def leak_itemisation(games: list[dict], stats: dict) -> dict | None:
     rows.sort(key=lambda r: -(r["gap"] if r["gap"] is not None else 0))
     return {
         "id": "itemisation",
-        "title": "Carry itemisation vs. the best measured build",
+        "title": "Carry Itemisation vs. the Best Measured Build",
         "severity": "high" if avg > 0.35 else "medium" if avg > 0.15 else "ok",
         "metric": f"{avg:+.2f} placement vs. the best set" if gaps else "no measured overlap",
         "detail": (
@@ -662,7 +662,7 @@ def leak_star_tempo(games: list[dict]) -> dict | None:
     avg = statistics.mean(diffs)
     return {
         "id": "star_tempo",
-        "title": "2-star units relative to your lobby",
+        "title": "2-Star Units Relative to Your Lobby",
         "severity": "high" if avg < -1.2 else "medium" if avg < -0.5 else "ok",
         "metric": f"{avg:+.1f} upgraded units vs. peers",
         "detail": (
@@ -696,7 +696,7 @@ def leak_empty_slots(games: list[dict]) -> dict | None:
     avg = statistics.mean(empties)
     return {
         "id": "empty_slots",
-        "title": "Item slots left empty",
+        "title": "Item Slots Left Empty",
         "severity": "high" if avg >= 6 else "medium" if avg >= 4 else "ok",
         "metric": f"{avg:.1f} unfilled slots on your top 5 units",
         "detail": (
@@ -727,7 +727,7 @@ def leak_contested(games: list[dict], stats: dict) -> dict | None:
     cost = c_avg - f_avg
     return {
         "id": "contested",
-        "title": "Playing contested",
+        "title": "Playing Contested",
         "severity": "high" if cost > 1.0 and rate > 0.4 else "medium" if cost > 0.5 else "ok",
         "metric": f"{rate*100:.0f}% of games contested · {cost:+.2f} placement when they are",
         "detail": (
@@ -844,7 +844,7 @@ def playstyle_axes(games: list[dict]) -> list[dict]:
 
     golds = [g["gold_left"] or 0 for g in games]
     if golds:
-        axes.append({"id": "econ", "left": "Spends down", "right": "Hoards",
+        axes.append({"id": "econ", "left": "Spends Down", "right": "Hoards",
                      "value": round(min(max(statistics.mean(golds) / 45, 0), 1), 3)})
 
     return axes
@@ -1147,7 +1147,7 @@ def _queue_view(games: list[dict], stats: dict, queue: int | None) -> dict | Non
         "axes": playstyle_axes(games),
         "plan": improvement_plan(leaks, names),
         "queue": queue,
-        "queue_label": games[0]["queue"] if queue is not None else "All 8-player queues",
+        "queue_label": games[0]["queue"] if queue is not None else "All 8-Player Queues",
         "field_comparable": field_ok,
         "lobby_comparable": lobby_ok,
     }

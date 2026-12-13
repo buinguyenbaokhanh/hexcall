@@ -55,7 +55,7 @@ function ItemDetailCard({ it, itemMeta }) {
       )}
       {meta.recipe?.length > 0 && (
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[10px] uppercase tracking-wider mr-0.5" style={{ color: "var(--muted)" }}>combine</span>
+          <span className="text-[10px] tracking-wider mr-0.5" style={{ color: "var(--muted)" }}>Combine</span>
           {meta.recipe.map((c, i) => (
             <React.Fragment key={i}>
               {i > 0 && <span style={{ color: "var(--muted)" }}>+</span>}
@@ -154,7 +154,7 @@ export default function Items({ stats, itemMeta = {} }) {
     },
     ...rankingColumns(rows, baseline),
     {
-      key: "holders", label: "Popular units", align: "right", width: 190,
+      key: "holders", label: "Popular Units", align: "right", width: 190,
       cell: (it) => (
         <span className="db-popular">
           {it.holders.length === 0 && "—"}
@@ -177,7 +177,7 @@ export default function Items({ stats, itemMeta = {} }) {
 
   return (
     <div className="database-page">
-      <RankingToolbar query={query} setQuery={setQuery} placeholder="Search items">
+      <RankingToolbar query={query} setQuery={setQuery} placeholder="Search Items">
         {categories.length > 1 && (
           <FilterChips value={activeCategory} onChange={setCategory} counts={counts}
             options={[["all", "All"], ...categories.map((c) => [c, c])]} />
@@ -185,7 +185,7 @@ export default function Items({ stats, itemMeta = {} }) {
       </RankingToolbar>
 
       <StatTable
-        summary={`${filtered.length === rows.length ? rows.length : filtered.length + " of " + rows.length} items`}
+        summary={`${filtered.length === rows.length ? rows.length : filtered.length + " of " + rows.length} Items`}
         columns={columns} rows={filtered} rowKey={(it) => it.id}
         sort={sort} onSortChange={setSort}
         expanded={expanded} onToggleRow={toggle}
@@ -197,8 +197,8 @@ export default function Items({ stats, itemMeta = {} }) {
 
             {it.holders.length > 0 ? (
               <div>
-                <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                  best holders
+                <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
+                  Best Holders
                 </p>
                 <div className="space-y-1 max-w-2xl">
                   {it.holders.map((h) => (
@@ -211,7 +211,7 @@ export default function Items({ stats, itemMeta = {} }) {
                         {stats.champion_names?.[h.champion] || h.champion}
                       </span>
                       <span className="mono text-[10.5px] shrink-0" style={{ color: "var(--dim)" }}>
-                        {pct(h.share)} of holders <span>· {h.n.toLocaleString()} boards</span>
+                        {pct(h.share)} of Holders <span>· {h.n.toLocaleString()} Boards</span>
                       </span>
                       <span className="mono text-[13px] font-bold shrink-0 w-11 text-right"
                             style={{ color: h.avg_placement < baseline ? "var(--signal)" : "var(--text)" }}>

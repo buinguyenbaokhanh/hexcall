@@ -143,7 +143,7 @@ export default function Traits({ stats, traitMeta, championMeta }) {
               const isBest = b.units === t.best.units && t.breakpoints.length > 1;
               return (
                 <span key={b.units}
-                      title={`${b.units} pieces · ${b.avg_placement.toFixed(2)} avg place`}
+                      title={`${b.units} Pieces · ${b.avg_placement.toFixed(2)} Avg. Place`}
                       data-best={isBest || undefined}>
                   {b.units}
                 </span>
@@ -167,14 +167,14 @@ export default function Traits({ stats, traitMeta, championMeta }) {
 
   return (
     <div className="database-page">
-      <RankingToolbar query={query} setQuery={setQuery} placeholder="Search traits">
+      <RankingToolbar query={query} setQuery={setQuery} placeholder="Search Traits">
         <SegmentedToggle value={view} onChange={setView}
                          options={[["overall", "Overall"], ["level", "By Level"]]} />
       </RankingToolbar>
 
       <StatTable
         summary={<>{filtered.length === rows.length ? rows.length : filtered.length + " of " + rows.length}
-          {view === "overall" ? " traits" : " trait levels"}
+          {view === "overall" ? " Traits" : " Trait Levels"}
           <span className="db-hint">{view === "overall" ? "Highlighted levels have the best average placement."
             : "Each row shows a single trait level."}</span></>}
         columns={columns} rows={filtered} rowKey={(t) => t.id}
@@ -193,8 +193,8 @@ export default function Traits({ stats, traitMeta, championMeta }) {
               )}
 
               <div>
-                <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                  performance by breakpoint
+                <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
+                  Performance by Breakpoint
                 </p>
                 <div className="space-y-1">
                   {t.breakpoints.map((b) => {
@@ -210,10 +210,10 @@ export default function Traits({ stats, traitMeta, championMeta }) {
                           {b.units} {b.units === 1 ? "unit" : "units"}
                         </span>
                         <span className="relative mono text-[11px] flex-1" style={{ color: "var(--dim)" }}>
-                          {b.n.toLocaleString()} boards ({pct(b.play_rate)})
+                          {b.n.toLocaleString()} Boards ({pct(b.play_rate)})
                         </span>
                         <span className="relative mono text-[11px] shrink-0" style={{ color: "var(--dim)" }}>
-                          {pct(b.top4_rate)} top 4
+                          {pct(b.top4_rate)} Top 4
                         </span>
                         <span className="relative mono text-[13px] font-bold w-11 text-right shrink-0"
                               style={{ color: b.avg_placement < baseline ? "var(--signal)" : "var(--text)" }}>
@@ -227,8 +227,8 @@ export default function Traits({ stats, traitMeta, championMeta }) {
 
               {t.champions.length > 0 && (
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                    champions with this trait
+                  <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
+                    Champions with This Trait
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {t.champions.map((c) => (

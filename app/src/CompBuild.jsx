@@ -58,7 +58,7 @@ function playstyle(view) {
   if (levels.length === 0) return null;
   const modal = levels.reduce((a, b) => (b.pct > a.pct ? b : a));
   const reroll = (view.units || []).some((u) => Number(u.stars?.["3"]?.pct || 0) >= 0.30);
-  const label = reroll ? `Reroll · level ${modal.level}`
+  const label = reroll ? `Reroll · Level ${modal.level}`
     : modal.level >= 9 ? "Fast 9"
     : modal.level === 8 ? "Level 8"
     : `Level ${modal.level}`;
@@ -150,7 +150,7 @@ export default function CompBuild({
   if (loading) {
     return (
       <div className="flex items-center gap-2 py-8 justify-center text-[12px]" style={{ color: "var(--dim)" }}>
-        <Loader2 size={13} className="animate-spin" /> Loading build data
+        <Loader2 size={13} className="animate-spin" /> Loading Build Data
       </div>
     );
   }
@@ -209,8 +209,8 @@ export default function CompBuild({
           hold each augment, not just the generic build. */}
       {availableCuts.length > 0 && (
         <div className="flex items-center gap-2 mb-4 flex-wrap">
-          <span className="text-[11px] uppercase tracking-wider mr-1" style={{ color: "var(--dim)" }}>
-            build when holding
+          <span className="text-[11px] tracking-wider mr-1" style={{ color: "var(--dim)" }}>
+            Build When Holding
           </span>
           <button onClick={() => setLens("base")}
                   className="text-[12.5px] px-2.5 py-1.5 rounded border transition-colors"
@@ -218,7 +218,7 @@ export default function CompBuild({
                     borderColor: lens === "base" ? "var(--accent)" : "var(--line)",
                     color: lens === "base" ? "var(--accent)" : "var(--dim)",
                   }}>
-            any augment
+            Any Augment
           </button>
           {availableCuts.map((a) => {
             const cut = doc.by_augment[a];
@@ -249,20 +249,20 @@ export default function CompBuild({
       {/* Quick facts */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
         {[
-          ["boards", view.boards.toLocaleString()],
-          ["avg placement", view.avg_placement],
-          ["plays like", style?.label || "—"],
-          ["carry", short(carry?.name || carry?.id || "—")],
+          ["Boards", view.boards.toLocaleString()],
+          ["Avg. Placement", view.avg_placement],
+          ["Plays Like", style?.label || "—"],
+          ["Carry", short(carry?.name || carry?.id || "—")],
         ].map(([label, value]) => (
           <div key={label} className="rounded-lg border px-2.5 py-2" style={{ borderColor: "var(--line)" }}>
-            <p className="text-[9.5px] uppercase tracking-wider mb-0.5" style={{ color: "var(--dim)" }}>{label}</p>
+            <p className="text-[9.5px] tracking-wider mb-0.5" style={{ color: "var(--dim)" }}>{label}</p>
             <p className="mono text-[14px] font-bold truncate">{value}</p>
           </div>
         ))}
       </div>
       {lens !== "base" && (
         <p className="mono text-[11px] -mt-3 mb-4" style={{ color: "var(--muted)" }}>
-          filtered to boards holding this augment
+          Filtered to boards holding this augment
         </p>
       )}
 
@@ -332,7 +332,7 @@ export default function CompBuild({
                       <span className="truncate">{short(u.name || u.id)}</span>
                       {u.id === carry?.id && (
                         <span className="mono text-[10px] ml-0.5 px-1.5 py-[1px] rounded shrink-0 font-semibold"
-                              style={{ background: "var(--accent)", color: "var(--bg)" }}>CARRY</span>
+                              style={{ background: "var(--accent)", color: "var(--bg)" }}>Carry</span>
                       )}
                     </span>
                     <span className="mono text-[13px] shrink-0" style={{ color: placementColor(u.avg_placement, baseline) }}>
@@ -371,7 +371,7 @@ export default function CompBuild({
                   if (!rows.length) return null;
                   return (
                     <div key={rarity}>
-                      <p className="text-[10px] uppercase tracking-wider mb-1.5"
+                      <p className="text-[10px] tracking-wider mb-1.5"
                          style={{ color: RARITY[rarity] }}>{rarity}</p>
                       <div className="space-y-1">
                         {rows.map((a) => (
@@ -484,7 +484,7 @@ export default function CompBuild({
                               }} />
                         <span className="relative mono text-[12.5px] font-bold w-8 shrink-0"
                               style={{ color: modal ? "var(--accent)" : "var(--dim)" }}>
-                          lv{r.level}
+                          Lv{r.level}
                         </span>
                         <span className="relative mono text-[11px] flex-1" style={{ color: "var(--dim)" }}>
                           {(r.pct * 100).toFixed(0)}%

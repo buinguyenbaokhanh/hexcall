@@ -61,12 +61,12 @@ function AugmentEntry({ row, hasRarity }) {
   const linked = row.champions.size + row.traits.size + row.variants.size;
   return (
     <details className="aug-entry" style={{ "--rarity": RARITY[row.rarity] }}>
-      <summary aria-label={hasRarity ? `${row.name}, ${row.rarity || "rarity unavailable"}` : row.name}>
+      <summary aria-label={hasRarity ? `${row.name}, ${row.rarity || "Rarity Unavailable"}` : row.name}>
         <AugmentIcon src={row.icon} name={row.name} size={42} />
         <span className="aug-name"><strong>{row.name}</strong>
           {hasRarity && <small>{row.rarity || "Unrated"}</small>}
         </span>
-        <span className="aug-preview">{effect || "Effect unavailable"}</span>
+        <span className="aug-preview">{effect || "Effect Unavailable"}</span>
         <span className="aug-tags">
           {row.tags.map((tag) => <span key={tag} style={{ color: TYPES[tag] }}>{tag}</span>)}
         </span>
@@ -75,7 +75,7 @@ function AugmentEntry({ row, hasRarity }) {
       <div className="aug-detail">
         <p>{effect || "No effect description is available for this augment."}</p>
         {alternates.length > 0 && <>
-          <h4>Other descriptions in this set</h4>
+          <h4>Other Descriptions in This Set</h4>
           {alternates.map((text) => <p key={text}>{text}</p>)}
         </>}
         {linked > 0 && <div className="aug-links">
@@ -103,13 +103,13 @@ function AugmentEntry({ row, hasRarity }) {
 function Pagination({ page, pages, onChange }) {
   if (pages <= 1) return null;
   return <div className="aug-pages">
-    <button className="icon-btn" disabled={page === 1} aria-label="Previous page" onClick={() => onChange(page - 1)}>
+    <button className="icon-btn" disabled={page === 1} aria-label="Previous Page" onClick={() => onChange(page - 1)}>
       <ChevronLeft size={16} />
     </button>
-    <select aria-label="Augment page" value={page} onChange={(e) => onChange(Number(e.target.value))}>
+    <select aria-label="Augment Page" value={page} onChange={(e) => onChange(Number(e.target.value))}>
       {Array.from({ length: pages }, (_, i) => <option value={i + 1} key={i}>{i + 1} of {pages}</option>)}
     </select>
-    <button className="icon-btn" disabled={page === pages} aria-label="Next page" onClick={() => onChange(page + 1)}>
+    <button className="icon-btn" disabled={page === pages} aria-label="Next Page" onClick={() => onChange(page + 1)}>
       <ChevronRight size={16} />
     </button>
   </div>;
@@ -117,23 +117,23 @@ function Pagination({ page, pages, onChange }) {
 
 function CatalogueStatus({ loading, onRetry }) {
   return (
-    <section className="aug-library" aria-label="Augment catalogue">
+    <section className="aug-library" aria-label="Augment Catalogue">
       <div className="aug-availability">
         <div className="aug-status">
           <Zap size={22} aria-hidden />
           <div role="status">
-            <h2>{loading ? "Loading augments…" : "Augment catalogue unavailable"}</h2>
+            <h2>{loading ? "Loading Augments…" : "Augment Catalogue Unavailable"}</h2>
             <p>Ranked matches don’t include augment picks. You can still explore the builds players used.</p>
           </div>
           {onRetry && <button className="hc-control" disabled={loading} onClick={onRetry}>
-            <RefreshCw size={14} aria-hidden /> Try again
+            <RefreshCw size={14} aria-hidden /> Try Again
           </button>}
         </div>
-        <nav aria-label="Related tools">
+        <nav aria-label="Related Tools">
           {[
-            ["advisor", "Find a build by carry or trait"],
-            ["planner", "Plan recipes from your components"],
-            ["comps", "Compare ranked boards"],
+            ["advisor", "Find a Build by Carry or Trait"],
+            ["planner", "Plan Recipes from Your Components"],
+            ["comps", "Compare Ranked Boards"],
           ].map(([id, detail]) => {
             const { Icon, title } = pageFor(id);
             return (
@@ -193,8 +193,8 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
   const hasRarity = counts.Unrated < rows.length;
   const types = Object.keys(TYPES).filter((tag) => rows.some((r) => r.tags.includes(tag)));
   return (
-    <section className="aug-library" aria-label="Augment catalogue">
-      {hasRarity && <div className="aug-filters" role="group" aria-label="Filter by rarity">
+    <section className="aug-library" aria-label="Augment Catalogue">
+      {hasRarity && <div className="aug-filters" role="group" aria-label="Filter by Rarity">
         {Object.entries(counts).map(([key, count]) => count > 0 && (
           <button key={key} aria-pressed={rarity === key} style={{ "--rarity": RARITY[key] }}
                   onClick={() => { setRarity(key); setCurrent(1); }}>
@@ -205,24 +205,24 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
       <div className="aug-tools">
         <div className="comp-search hc-control">
           <Search size={17} aria-hidden />
-          <input aria-label="Search augments" placeholder="Search name, effect, champion or trait"
+          <input aria-label="Search Augments" placeholder="Search Name, Effect, Champion or Trait"
                  value={query} onChange={(e) => { edit(e.target.value); setCurrent(1); }} />
-          {query && <button aria-label="Clear search" onClick={() => { edit(""); setCurrent(1); }}><X size={15} /></button>}
+          {query && <button aria-label="Clear Search" onClick={() => { edit(""); setCurrent(1); }}><X size={15} /></button>}
         </div>
-        {types.length > 0 && <select className="hc-control" aria-label="Filter by type" value={type}
+        {types.length > 0 && <select className="hc-control" aria-label="Filter by Type" value={type}
                 onChange={(e) => { setType(e.target.value); setCurrent(1); }}>
-          <option value="">All types</option>
+          <option value="">All Types</option>
           {types.map((key) => <option key={key}>{key}</option>)}
         </select>}
-        {hasRarity && <select className="hc-control" aria-label="Sort augments" value={sort}
+        {hasRarity && <select className="hc-control" aria-label="Sort Augments" value={sort}
                 onChange={(e) => { setSort(e.target.value); setCurrent(1); }}>
-          <option value="rarity">By rarity</option><option value="name">By name</option>
+          <option value="rarity">By Rarity</option><option value="name">By Name</option>
         </select>}
       </div>
       <div className="aug-range" ref={start} tabIndex={-1}>
-        <p role="status">{filtered.length === 1 ? "1 augment" :
-          filtered.length ? `${offset + 1}–${end} of ${filtered.length} augments` : "0 augments"}</p>
-        {(query || type || rarity !== "All") && <button onClick={() => { reset(); edit(""); }}>Clear filters</button>}
+        <p role="status">{filtered.length === 1 ? "1 Augment" :
+          filtered.length ? `${offset + 1}–${end} of ${filtered.length} Augments` : "0 Augments"}</p>
+        {(query || type || rarity !== "All") && <button onClick={() => { reset(); edit(""); }}>Clear Filters</button>}
         <Pagination page={page} pages={pages} onChange={changePage} />
       </div>
       {filtered.length ? (
@@ -230,9 +230,9 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
           {filtered.slice(offset, end).map((row) => <AugmentEntry key={row.name} row={row} hasRarity={hasRarity} />)}
         </div>
       ) : <div className="comp-empty">
-        <h3>No matching augments</h3>
+        <h3>No Matching Augments</h3>
         <p>Try another name or remove a filter.</p>
-        <button className="hc-control" onClick={() => { reset(); edit(""); }}>Show all augments</button>
+        <button className="hc-control" onClick={() => { reset(); edit(""); }}>Show All Augments</button>
       </div>}
       <Pagination page={page} pages={pages} onChange={changePage} />
       <div className="aug-help">

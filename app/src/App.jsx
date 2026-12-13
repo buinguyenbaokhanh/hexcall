@@ -19,7 +19,7 @@ import TrendsTab from "./Trends.jsx";
 import ChatDock from "./ChatDock.jsx";
 import { FocusProvider } from "./focus.jsx";
 import Dialog from "./Dialog.jsx";
-import { apiBase, staticMode, useCatalog, useStatsFeed } from "./feed.js";
+import { apiBase, staticMode, sampleLabel, useCatalog, useStatsFeed } from "./feed.js";
 
 const SETS = { 18: "Enchanted Wilds", 19: "Prismatic Tour" };
 const formatDate = (seconds) => seconds && new Date(seconds * 1000).toLocaleDateString(
@@ -34,7 +34,7 @@ function PageHero({ tab, page, stats, setNumber, patch, demo }) {
     <header className="page-hero" data-set={setNumber}>
       <div className="hero-copy">
         <p className="hero-set">
-          {demo && <>Demo data<span className="diamond" /></>}
+          {demo && <>Demo Data<span className="diamond" /></>}
           <span className="set-label">{setNumber ? `Set ${setNumber}` : "Teamfight Tactics"}</span>
           {SETS[setNumber]}
         </p>
@@ -44,7 +44,7 @@ function PageHero({ tab, page, stats, setNumber, patch, demo }) {
             {patch && <span title={stats.patch_source === "calendar" ? "Patch estimated from match dates" : undefined}>
               <Layers size={14} />Patch {patch}
             </span>}
-            <span><Database size={14} />{stats.sample_size.toLocaleString("en-US")} boards</span>
+            <span><Database size={14} />{stats.sample_size.toLocaleString("en-US")} Boards</span>
             {date && <span className={stale ? "historical" : ""}>
               {stale ? <History size={14} /> : <CalendarDays size={14} />}
               <time dateTime={new Date((lastMatch || stats.generated_at) * 1000).toISOString()}>
@@ -63,17 +63,17 @@ function Guide({ onClose, stats, label }) {
   const tiers = Object.keys(stats?.population?.tiers || {}).sort()
     .map((t) => t.charAt(0) + t.slice(1).toLowerCase()).join(" and ");
   return (
-    <Dialog title="How HexCall works" onClose={onClose}>
+    <Dialog title="How HexCall Works" onClose={onClose}>
       <section className="guide">
-        <h3>Reading the rankings</h3>
+        <h3>Reading the Rankings</h3>
         <p>Average placement runs from 1st to 8th. Lower is better. Top 4 and win rate show how often a board finished in the top four or took first. Play rate is its share of the sample.</p>
         <p>Tiers rank comps by average placement within the selected sample. S covers roughly the top 10%. Smaller samples can move more from game to game.</p>
-        <h3>Building a team</h3>
+        <h3>Building a Team</h3>
         <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. If a team code is available, you can import it into the TFT Team Planner.</p>
         <p>Build Advisor uses available augment descriptions to find matching boards. When descriptions are missing, browse by carry, trait or style. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
-        <h3>Data coverage</h3>
+        <h3>Data Coverage</h3>
         {stats && <p>{label} · {stats.sample_size.toLocaleString()} boards.
-          {tiers && ` The crawler starts from the ${tiers} ladders. All ranks includes other players in those lobbies.`}
+          {tiers && ` The crawler starts from the ${tiers} ladders. The All Ranks option includes other players in those lobbies.`}
           {stats.last_match_at && ` Latest ranked match on ${formatDate(stats.last_match_at)} UTC.`}
           {stats.patch_source === "calendar" && " Patch labels are estimated from Riot’s release calendar."}</p>}
         <p>Historical samples can reflect older balance changes. Trends uses its own date range. HexCall reads published data and never accesses your live game.</p>
@@ -108,7 +108,7 @@ export default function App() {
   const page = pageFor(tab);
   const setNumber = stats?.tft_set || manifest?.tft_set;
   const patch = stats?.patch_label || stats?.patch;
-  const label = manifest?.slices.find((s) => s.id === sliceId)?.label;
+  const label = sampleLabel(manifest?.slices.find((s) => s.id === sliceId)?.label);
   const comp = openComp && stats?.comps[openComp.sig];
   const catalogs = {
     itemMeta: items.data, championMeta: champions.data,
@@ -148,7 +148,7 @@ export default function App() {
 
   return (
     <FocusProvider>
-      <button className="skip-nav" onClick={() => mainRef.current?.focus()}>Skip to page content</button>
+      <button className="skip-nav" onClick={() => mainRef.current?.focus()}>Skip to Page Content</button>
       <header className="site-header" data-compact={compactNav}>
         <div className="header-inner">
           <div className="brand">
@@ -157,8 +157,8 @@ export default function App() {
               <span>Hex<b>Call</b></span>
             </a>
             <button className="icon-btn rail-toggle" aria-controls="main-nav" aria-expanded={!compactNav}
-                    aria-label={compactNav ? "Expand sidebar" : "Collapse sidebar"}
-                    title={compactNav ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleNav}>
+                    aria-label={compactNav ? "Expand Sidebar" : "Collapse Sidebar"}
+                    title={compactNav ? "Expand Sidebar" : "Collapse Sidebar"} onClick={toggleNav}>
               {compactNav ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
             </button>
           </div>
@@ -170,15 +170,15 @@ export default function App() {
             {manifest && <label className="sample-select">
               <Globe2 size={16} />
               <span aria-hidden="true">{{"global-all": "Global", "global-apex": "Apex", "sg2-all": "SEA"}[sliceId] || sliceId?.split("-")[0].toUpperCase()}</span>
-              <select aria-label="Ranked match sample" value={sliceId} onChange={(e) => refresh(e.target.value)}>
-                {manifest.slices.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+              <select aria-label="Ranked Match Sample" value={sliceId} onChange={(e) => refresh(e.target.value)}>
+                {manifest.slices.map((s) => <option key={s.id} value={s.id}>{sampleLabel(s.label)}</option>)}
               </select>
               <ChevronDown size={14} />
             </label>}
-            <button className="icon-btn" onClick={retryFeed} disabled={busy} title="Refresh data" aria-label="Refresh data">
+            <button className="icon-btn" onClick={retryFeed} disabled={busy} title="Refresh Data" aria-label="Refresh Data">
               <RefreshCw size={17} className={busy ? "animate-spin" : ""} />
             </button>
-            <button className="icon-btn header-info" onClick={() => setShowInfo(true)} title="How HexCall works" aria-label="How HexCall works">
+            <button className="icon-btn header-info" onClick={() => setShowInfo(true)} title="How HexCall Works" aria-label="How HexCall Works">
               <CircleHelp size={19} />
             </button>
           </div>
@@ -196,7 +196,7 @@ export default function App() {
               <button onClick={retryFeed}>Retry</button>
             </div>}
             {busy && !stats && <div role="status" className="feed-loading">
-              <RefreshCw size={19} className="animate-spin" />Loading ranked boards…
+              <RefreshCw size={19} className="animate-spin" />Loading Ranked Boards…
             </div>}
             {failedCatalogs.length > 0 && <div role="alert" className="feed-message">
               <AlertTriangle size={18} />Some reference data couldn’t load.

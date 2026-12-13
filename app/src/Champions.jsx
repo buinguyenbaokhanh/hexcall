@@ -42,7 +42,7 @@ function BuildRow({ build, itemMeta, baseline, best }) {
       </span>
       <span className="mono text-[12.5px] shrink-0" style={{ color: good ? "var(--signal)" : "var(--text)" }}>
         {build.avg_placement.toFixed(2)}
-        <span className="text-[10px] ml-1" style={{ color: "var(--muted)" }}>{build.n.toLocaleString()} boards</span>
+        <span className="text-[10px] ml-1" style={{ color: "var(--muted)" }}>{build.n.toLocaleString()} Boards</span>
       </span>
     </div>
   );
@@ -224,7 +224,7 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
     },
     ...rankingColumns(rows, baseline),
     {
-      key: "items", label: "Popular items", align: "right", width: 190,
+      key: "items", label: "Popular Items", align: "right", width: 190,
       cell: (c) => (
         <span className="db-popular">
           {c.topItems.length === 0 && "—"}
@@ -248,19 +248,19 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
     <div className="database-page">
       {leaders.length > 0 && (
         <section className="cost-leaders" aria-labelledby="cost-leaders-title">
-          <div className="section-heading"><h2 id="cost-leaders-title" className="section-title">Most played by cost</h2></div>
+          <div className="section-heading"><h2 id="cost-leaders-title" className="section-title">Most Played by Cost</h2></div>
           <div className="leader-list scroll-thin">
             {leaders.map((c) => (
               <button key={c.id} style={{ "--cost-color": costColor(c.cost) }}
-                      aria-label={`View ${c.name}, most played ${c.cost}-cost unit`}
+                      aria-label={`View ${c.name}, Most Played ${c.cost}-Cost Unit`}
                       onClick={() => {
                         setCostFilter("all"); setRoleFilter("all"); setQuery(c.name);
                         setExpanded(new Set([c.id])); reportFocus("unit", c.name);
                       }}>
                 <ChampionIcon className="portrait" src={c.icon} name={c.name} size={39} />
                 <span className="min-w-0">
-                  <small>{c.cost} gold</small><strong>{c.name}</strong>
-                  <span className="share">{pct(c.n / stats.sample_size)} of boards</span>
+                  <small>{c.cost} Gold</small><strong>{c.name}</strong>
+                  <span className="share">{pct(c.n / stats.sample_size)} of Boards</span>
                 </span>
               </button>
             ))}
@@ -268,13 +268,13 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
         </section>
       )}
       <RankingToolbar query={query} setQuery={setQuery}
-                      label={hasTraits ? "Search units by name or trait" : "Search champions"}
-                      placeholder={hasTraits ? "Search name or trait" : "Search champions"}>
-        {costs.length > 1 && <FilterChips label="cost" value={costFilter} onChange={setCostFilter}
+                      label={hasTraits ? "Search Units by Name or Trait" : "Search Champions"}
+                      placeholder={hasTraits ? "Search Name or Trait" : "Search Champions"}>
+        {costs.length > 1 && <FilterChips label="Cost" value={costFilter} onChange={setCostFilter}
           options={[["all", "All"], ...costs.map((c) => [c, `${c}g`, costColor(c)])]} />}
-        {roles.length > 1 && <select aria-label="Filter by known role" className="roster-role"
+        {roles.length > 1 && <select aria-label="Filter by Known Role" className="roster-role"
                                     value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
-          <option value="all">All roles</option>
+          <option value="all">All Roles</option>
           {roles.map((role) => <option key={role}>{role}</option>)}
         </select>}
         {(query || costFilter !== "all" || roleFilter !== "all") && (
@@ -285,9 +285,9 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
       </RankingToolbar>
 
       <StatTable
-        summary={filtered.length !== rows.length ? `${filtered.length} of ${rows.length} champions`
-          : measuredCount < rows.length ? `${measuredCount} ranked · ${rows.length} in roster`
-          : `${rows.length} champions`}
+        summary={filtered.length !== rows.length ? `${filtered.length} of ${rows.length} Champions`
+          : measuredCount < rows.length ? `${measuredCount} Ranked · ${rows.length} in Roster`
+          : `${rows.length} Champions`}
         columns={columns} rows={filtered} rowKey={(c) => c.id}
         sort={sort} onSortChange={setSort}
         expanded={expanded} onToggleRow={toggle}
@@ -299,8 +299,8 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
             {c.builds.length > 0 ? (
               <>
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                    Item builds <span className="normal-case tracking-normal">· by average placement</span>
+                  <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
+                    Item Builds <span className="tracking-normal">· by Average Placement</span>
                   </p>
                   <div className="space-y-1.5 max-w-2xl">
                     {c.builds.slice(0, 5).map((b, i) => (
@@ -311,8 +311,8 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
                 </div>
 
                 {c.builds[0].items.some((id) => itemMeta[id]?.recipe?.length) && <div>
-                  <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                    Components for the top build
+                  <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
+                    Components for the Top Build
                   </p>
                   <ComponentPriority build={c.builds[0]} itemMeta={itemMeta} />
                 </div>}
@@ -325,8 +325,8 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
 
             {c.baseStats && Object.keys(c.baseStats).length > 0 && (
               <div>
-                <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                  base stats <span className="normal-case tracking-normal">(1★)</span>
+                <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
+                  Base Stats <span className="tracking-normal">(1★)</span>
                 </p>
                 <div className="max-w-2xl"><StatGrid stats={c.baseStats} /></div>
               </div>
@@ -335,8 +335,8 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
             {/* Which comps this unit actually gets played in */}
             {c.comps?.length > 0 && (
               <div>
-                <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                  played in
+                <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
+                  Played In
                 </p>
                 <div className="space-y-1 max-w-2xl">
                   {c.comps.map((cp) => (
@@ -350,7 +350,7 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
                         ) : stats.comp_names?.[cp.comp] || cp.comp}
                       </span>
                       <span className="mono text-[10.5px] shrink-0" style={{ color: "var(--dim)" }}>
-                        {(cp.share * 100).toFixed(0)}% of boards
+                        {(cp.share * 100).toFixed(0)}% of Boards
                       </span>
                       <span className="mono text-[12.5px] shrink-0 w-10 text-right"
                             style={{ color: cp.avg_placement < baseline ? "var(--signal)" : "var(--text)" }}>
@@ -364,8 +364,8 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
 
             {c.ability && (
               <div>
-                <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                  ability
+                <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
+                  Ability
                 </p>
                 <div className="flex items-start gap-2.5 max-w-2xl">
                   {c.ability.icon && (
