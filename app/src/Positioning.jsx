@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Crown, FlipHorizontal2 } from "lucide-react";
 import { ChampionIcon } from "./icons.jsx";
+import { ChampionButton } from "./ChampionPeek.jsx";
 import { COST_COLORS } from "./table.jsx";
 
 // Stagger tanks across the middle, leave room behind them for short-range
@@ -69,16 +70,18 @@ function SampleLineup({ view, championMeta }) {
           const unit = view.units?.find((u) => u.id === id);
           const name = meta?.name || unit?.name || id;
           return <li key={index} style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
-            <div className="sample-portrait">
-              <ChampionIcon src={meta?.icon || unit?.icon} name={name} size={48} />
-              {id === carry && <Crown size={16} aria-label="Carry" />}
+            <div className="sample-portrait flex">
+              <ChampionButton unitId={id} name={name}>
+                <ChampionIcon src={meta?.icon || unit?.icon} name={name} size={48} className="!w-full !h-full !rounded-[7px]" />
+              </ChampionButton>
+              {id === carry && <Crown className="pointer-events-none" size={16} aria-label="Carry" />}
             </div>
             <span title={name}>{name}</span>
             {meta?.cost > 0 && <small>{meta.cost} Gold</small>}
           </li>;
         })}
       </ul>
-      <p className="position-intro">This lineup appeared in ranked play. Attack ranges are unavailable, so the order doesn’t indicate positioning.</p>
+      <p className="position-intro">This ranked lineup is shown without positioning because attack ranges are unavailable. Tap a portrait for stats and class.</p>
     </section>
   );
 }
@@ -116,7 +119,7 @@ export default function Positioning({ view, championMeta = {} }) {
                       aria-label={`${unit.name}${unit.carry ? ", Carry" : ""}, Row ${row + 1}, Column ${col + 1}`}
                       onClick={() => setSelected(unit.index)}>
                     <span className="position-token" aria-hidden="true">
-                      <ChampionIcon key={unit.id} src={unit.icon} name={unit.name} size={32} />
+                      <ChampionIcon key={unit.id} unitId={unit.id} src={unit.icon} name={unit.name} size={32} />
                       <span>{unit.name}</span>
                     </span>
                     {unit.carry && <Crown className="position-crown" size={13} aria-hidden="true" />}
@@ -128,7 +131,9 @@ export default function Positioning({ view, championMeta = {} }) {
           </div>
           <div className="position-detail" aria-live="polite" aria-atomic="true">
             <div className="position-unit">
-              <ChampionIcon key={active.id} src={active.icon} name={active.name} size={35} />
+              <ChampionButton key={active.id} unitId={active.id} name={active.name}>
+                <ChampionIcon src={active.icon} name={active.name} size={35} />
+              </ChampionButton>
               <div><strong>{active.name}</strong><small>{active.carry ? "Primary Carry · " : ""}{active.range}-Hex Range</small></div>
             </div>
             <p>Row {Math.floor(cell / 7) + 1}, Column {columnAt(cell % 7) + 1}</p>
@@ -136,7 +141,7 @@ export default function Positioning({ view, championMeta = {} }) {
               : active.range === 1 ? "Start behind the frontline so this melee unit can join after the first contact."
               : cell < 21 ? "Start behind the first row to give this unit cover while it moves into attack range."
               : "Start deep to give this unit time to attack while the frontline holds."}</p>
-            <small>Select a unit to inspect its hex. Mirror the board to switch sides after scouting.</small>
+            <small>Select a unit, then tap its portrait here for stats and class. Mirror the board to switch sides.</small>
           </div>
         </div>
         {missing.length > 0 && <p className="position-intro">Awaiting range data for {missing.join(", ")}.</p>}

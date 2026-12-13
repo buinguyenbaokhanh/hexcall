@@ -81,7 +81,7 @@ function AugmentEntry({ row, hasRarity }) {
         {linked > 0 && <div className="aug-links">
           {[...row.champions].map(([id, unit]) => (
             <a key={id} href={pageLink("champions", unit.name)}>
-              <ChampionIcon src={unit.icon} name={unit.name} size={20} />{unit.name}
+              <ChampionIcon unitId={id} src={unit.icon} name={unit.name} size={20} />{unit.name}
             </a>
           ))}
           {[...row.traits].map(([id, trait]) => (

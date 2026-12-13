@@ -162,7 +162,7 @@ select option { color: var(--text); background: var(--raised); }
 .position-hex[aria-pressed=true]::after { inset: 2px; background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
 .position-token { display: flex; align-items: center; flex-direction: column; justify-content: center; width: 94%; height: 86%; min-width: 0; }
 .position-token > :first-child { max-width: 58%; max-height: 62%; aspect-ratio: 1; object-fit: cover; }
-.position-token > span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: clamp(9px, 2cqw, 11px); line-height: 1.15; font-weight: 600; }
+.position-token > span:last-child { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: clamp(9px, 2cqw, 11px); line-height: 1.15; font-weight: 600; }
 .position-crown { position: absolute; top: 7%; right: 14%; color: var(--accent); fill: var(--bg); }
 .position-detail { display: grid; gap: 7px; font-size: 13px; }
 .position-unit { display: flex; align-items: center; gap: 9px; }
@@ -329,7 +329,7 @@ select option { color: var(--text); background: var(--raised); }
   .dialog-inner h2 { font-size: 17px; }
   .dialog-body { padding: 13px; }
   .dialog-body .position-hex { aspect-ratio: .85; }
-  .dialog-body .position-token > span { display: none; }
+  .dialog-body .position-token > span:last-child { display: none; }
   .site-footer { font-size: 10.5px; }
 }
 @media (max-width: 369px) {
@@ -338,3 +338,4 @@ select option { color: var(--text); background: var(--raised); }
   .dataset-line .date-prefix { display: inline; }
   .wordmark { font-size: 19px; }
 }
+.sample-portrait > .champion-trigger > :first-child { width: 100% !important; height: 100% !important; border-radius: 7px; }

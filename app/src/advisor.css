@@ -80,8 +80,9 @@ div.advisor-note svg { margin-top: 2px; }
 .advisor-actions:not(:empty) { margin-top: 14px; }
 .advisor-actions > button { min-height: 32px; }
 .advisor-roster { flex: 1 0 min(100%,330px); display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); max-width: 365px; }
-.advisor-roster > * { max-width: 100%; height: auto !important; aspect-ratio: 1; border-radius: 6px; }
-.advisor-roster > .advisor-carry { border: 1px solid var(--accent) !important; }
+.advisor-roster > * { min-width: 0; max-width: 100%; border-radius: 6px; }
+.advisor-roster .rounded-full { max-width: 100%; height: auto !important; aspect-ratio: 1; border-radius: 6px; }
+.advisor-roster .advisor-carry { border: 1px solid var(--accent) !important; }
 .advisor-explain, .advisor-items { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; font-size: 12.5px; }
 .advisor-explain p { color: var(--dim); margin-bottom: 4px; }
 .advisor-explain strong { color: var(--signal); display: block; margin-top: 7px; }

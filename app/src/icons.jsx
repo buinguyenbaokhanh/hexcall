@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Sparkles } from "lucide-react";
+import { useChampionPreview } from "./championPreview.js";
 import { StatChip } from "./stats.jsx";
 import { HoverCard } from "./HoverCard.jsx";
 
@@ -9,7 +10,8 @@ import { HoverCard } from "./HoverCard.jsx";
 // for TFT sets Data Dragon hasn't published art for yet -- these fall back to
 // a small styled placeholder instead of a broken image icon.
 
-export function ChampionIcon({ src, name, size = 24, className = "" }) {
+export function ChampionIcon({ src, name, unitId, size = 24, className = "" }) {
+  const { hover } = useChampionPreview(unitId, name);
   const [failed, setFailed] = useState(null);
   const broken = failed === src;
   const initial = (name || "?").trim().slice(0, 1).toUpperCase();
@@ -21,7 +23,7 @@ export function ChampionIcon({ src, name, size = 24, className = "" }) {
         // is the only identification a unit has whenever Data Dragon hasn't
         // published its art yet, which is routine for the first days of a set.
         style={{ width: size, height: size, background: "var(--faint)", color: "var(--text)", fontSize: size * 0.42 }}
-        title={name}
+        aria-label={name} role="img" {...hover}
       >
         {initial}
       </span>
@@ -31,7 +33,7 @@ export function ChampionIcon({ src, name, size = 24, className = "" }) {
     <img
       src={src}
       alt={name || ""}
-      title={name}
+      {...hover}
       loading="lazy"
       onError={() => setFailed(src)}
       className={`shrink-0 rounded-full object-cover border ${className}`}

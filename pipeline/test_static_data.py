@@ -1,5 +1,6 @@
 """Offline regressions for the transition to Riot's single-set Unreal exports."""
 
+import json
 import unittest
 from unittest.mock import patch
 
@@ -49,6 +50,90 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(traits["DA_KDA19"], traits["K/DA"])
         self.assertEqual(traits["K/DA"]["breakpoints"], [])
         self.assertTrue(traits["K/DA"]["icon"].endswith("/tft-trait/kda.png"))
+
+    def _reference(self):
+        self.resolver.static["champions"]["DA_AkaliKDA19"] = {"name": "Akali", "cost": 4}
+        return {"set": 19, "patch": "19.1", "champions": {
+            "DA_19_Ahri": {
+                "traits": ["K/DA", "Choreographer"], "classes": ["Choreographer"],
+                "role": "Magic Caster", "role_group": "Caster", "stats": {"Health": 800, "AD": 40},
+                "attack_range": 4, "starting_mana": 0,
+                "name": "Ignored", "cost": 9, "icon": "ignored.png",
+            },
+            "DA_Akali_TrueDamage19": {"traits": ["True Damage", "Freestyle"]},
+            "DA_AkaliKDA19": {"traits": ["K/DA"], "classes": []},
+            "DA_Seraphine19_Indie": {},
+            "DA_Vi19": {},
+        }}
+
+    @patch("static_data.CHAMPION_REFERENCE")
+    def test_reference_matches_ids_and_keeps_riot_identity(self, reference):
+        reference.read_text.return_value = json.dumps(self._reference())
+        units = build_champion_meta(self.resolver, "19", patch="19.1")
+        ahri = units["DA_19_Ahri"]
+        self.assertEqual((ahri["name"], ahri["cost"]), ("Ahri", 4))
+        self.assertTrue(ahri["icon"].endswith("/square.png"))
+        self.assertEqual(ahri["classes"], ["Choreographer"])
+        self.assertEqual(ahri["role"], "Magic Caster")
+        self.assertEqual(ahri["stats"], {"Health": 800, "AD": 40})
+        self.assertEqual(ahri["attack_range"], 4)
+        self.assertEqual(ahri["starting_mana"], 0)
+        self.assertEqual(ahri["stats_patch"], "19.1")
+        self.assertEqual(units["DA_Akali_TrueDamage19"]["traits"], ["True Damage", "Freestyle"])
+        self.assertEqual(units["DA_AkaliKDA19"]["traits"], ["K/DA"])
+        self.assertEqual(units["DA_AkaliKDA19"]["classes"], [])
+        self.assertNotIn("stats_patch", units["DA_AkaliKDA19"])
+
+    @patch("static_data.CHAMPION_REFERENCE")
+    def test_reference_hides_balance_values_without_exact_patch(self, reference):
+        reference.read_text.return_value = json.dumps(self._reference())
+        for version in (None, "19.10", "16.24.1"):
+            with self.subTest(version=version):
+                ahri = build_champion_meta(self.resolver, 19, patch=version)["DA_19_Ahri"]
+                self.assertEqual(ahri["traits"], ["K/DA", "Choreographer"])
+                self.assertEqual(ahri["classes"], ["Choreographer"])
+                self.assertEqual(ahri["role_group"], "Caster")
+                self.assertEqual(ahri["stats"], {})
+                for key in ("stats_patch", "starting_mana", "attack_range"):
+                    self.assertNotIn(key, ahri)
+
+    @patch("static_data.CHAMPION_REFERENCE")
+    def test_reference_requires_correct_set_and_entire_roster(self, reference):
+        data = self._reference()
+        rows = data["champions"]
+        changed = {**rows, "DA_Extra19": rows["DA_Vi19"]}
+        del changed["DA_Vi19"]
+        for bad in ({**data, "set": 18}, {**data, "champions": changed}):
+            reference.read_text.return_value = json.dumps(bad)
+            ahri = build_champion_meta(self.resolver, 19, patch="19.1")["DA_19_Ahri"]
+            self.assertEqual(ahri["traits"], [])
+            self.assertEqual(ahri["stats"], {})
+
+    @patch("static_data.CHAMPION_REFERENCE")
+    def test_unreadable_reference_preserves_base_catalogue(self, reference):
+        reference.read_text.return_value = "{"
+        with self.assertLogs("static_data", level="WARNING"):
+            units = build_champion_meta(self.resolver, 19, patch="19.1")
+        self.assertEqual(units.keys(), self.resolver.static["champions"].keys())
+        self.assertEqual(units["DA_19_Ahri"]["traits"], [])
+
+    @patch("static_data.CHAMPION_REFERENCE")
+    def test_reference_only_fills_gaps_in_live_champion_data(self, reference):
+        reference.read_text.return_value = json.dumps(self._reference())
+        self.mirror.return_value = {"setData": [{
+            "number": 19, "mutator": "TFTSet19",
+            "champions": [
+                {"apiName": cid, "traits": ["Choreographer"], "role": "APTank",
+                 "cost": c["cost"], "stats": {"hp": 900, "range": 2, "initialMana": 15}}
+                for cid, c in self.resolver.static["champions"].items()
+            ],
+        }]}
+        ahri = build_champion_meta(self.resolver, 19, patch="19.1")["DA_19_Ahri"]
+        self.assertEqual(ahri["traits"], ["Choreographer"])
+        self.assertEqual(ahri["classes"], ["Choreographer"])
+        self.assertEqual((ahri["role"], ahri["role_group"]), ("APTank", "Tank"))
+        self.assertEqual(ahri["stats"], {"Health": 900, "AD": 40})
+        self.assertEqual((ahri["attack_range"], ahri["starting_mana"]), (2, 15))
 
     def test_augment_refs_variants_and_descriptions_use_current_release(self):
         augments = build_augment_meta(self.resolver, 19)

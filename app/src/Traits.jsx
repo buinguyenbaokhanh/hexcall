@@ -116,7 +116,7 @@ export default function Traits({ stats, traitMeta, championMeta }) {
         cell: (t) => (
           <div className="db-identity">
             {!t.meta.icon && t.champions.length === 1 ? (
-              <ChampionIcon src={t.champions[0].icon} name={t.champions[0].name} size={34} />
+              <ChampionIcon unitId={t.champions[0].id} src={t.champions[0].icon} name={t.champions[0].name} size={34} />
             ) : (
               <span className="db-trait">
                 <TraitBadge name={t.name} units={t.units ?? t.best.units}
@@ -234,7 +234,7 @@ export default function Traits({ stats, traitMeta, championMeta }) {
                     {t.champions.map((c) => (
                       <a key={c.id} href={pageLink("champions", c.name)} className="row-hover flex items-center gap-1.5 rounded-lg border px-2 py-1"
                             style={{ borderColor: "var(--line)" }}>
-                        <ChampionIcon src={c.icon} name={c.name} size={22} />
+                        <ChampionIcon unitId={c.id} src={c.icon} name={c.name} size={22} />
                         <span className="text-[11.5px]">{c.name}</span>
                         {c.cost && (
                           <span className="mono text-[10px]" style={{ color: "var(--dim)" }}>{c.cost}g</span>

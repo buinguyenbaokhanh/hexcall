@@ -66,6 +66,27 @@
 .db-trait .mono { display: none; }
 .db-column-label { display: none; }
 
+.champions-page .roster-search { flex-basis: 240px; }
+.db-portrait-hint { margin-left: 16px; }
+.db-champion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 3px;
+  width: 100%;
+}
+.db-champion .unit-portrait { grid-row: 1 / span 2; }
+.db-role {
+  padding: 1px 5px; border-radius: 4px; font-size: 11px; font-weight: 550;
+  color: var(--role-color);
+  background: color-mix(in srgb, var(--role-color) 13%, transparent);
+}
+.db-unit-traits, .db-unit-classes {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px;
+}
+.db-unit-classes { gap: 3px 5px; color: var(--muted); font-size: 10.5px; }
+.db-unit-traits .inline-flex { max-width: 100%; }
+.db-unit-traits .inline-flex > :first-child { flex: none; }
+
 @container database (max-width: 1020px) {
   .database-page .stat-grid-wrap :is(th, td) { padding-inline: 8px; font-size: 13px; }
   .database-page .stat-grid-wrap th { font-size: 11.5px; }
@@ -79,10 +100,15 @@
   .db-identity { gap: 8px; }
   .database-page th:not([aria-sort]) svg { display: none; }
 }
+@container database (max-width: 900px) {
+  .champions-page .filter-chips { order: 2; width: 100%; }
+}
 @container database (max-width: 800px) {
   .database-page .more-columns { display: block; padding: 5px 0; margin: 0; font-size: 12px; font-weight: 600; }
   .db-summary { margin-block: -3px 6px; }
   .db-hint { display: none; }
+  .db-portrait-hint { display: block; font-size: 11px; margin: 2px 0 0; }
+  .champions-page .more-columns { flex: none; }
   .database-page .stat-grid-wrap :is(table, thead, tbody) { display: block; }
   .database-page .stat-grid-wrap tr { display: flex; flex-wrap: wrap; align-items: center; }
   .database-page .stat-grid-wrap thead tr { background: var(--raised); }
@@ -108,9 +134,18 @@
   .db-popular, .db-levels { justify-content: center; }
   .db-popular > .rounded-full, .db-popular > .inline-flex > * { width: 22px !important; height: 22px !important; }
 }
+@container database (max-width: 675px) {
+  .db-champion { row-gap: 5px; }
+  .db-champion .unit-portrait { grid-row: 1; }
+  .db-unit-traits { grid-column: 1 / -1; }
+  .db-champion .db-name-line { gap: 2px 4px; }
+  .db-role { font-size: 10px; }
+}
 @container database (max-width: 510px) {
   .database-page .roster-toolbar { gap: 8px; }
   .database-page .roster-search { flex-basis: 130px; }
+  .champions-page .roster-search { flex-basis: 190px; }
+  .champions-page .roster-search input, .champions-page .roster-role { font-size: 12px; }
   .database-page .roster-search, .database-page .roster-role { padding-inline: 9px; }
   .database-page .roster-toolbar .filter-chips { gap: 5px; }
   .database-page .roster-toolbar .filter-chips > span { display: none; }
@@ -139,6 +174,10 @@
   .database-page .stat-grid-wrap :is([data-column=win_rate], [data-column=freq]) .db-column-label { display: none; }
 }
 @container database (max-width: 325px) {
+  .db-champion .db-name-line { display: contents; }
+  .db-champion .unit-portrait { grid-row: 1 / 3; }
+  .db-champion .mono { justify-self: start; }
+  .db-champion .db-role { grid-column: 1 / -1; justify-self: start; }
   .database-page .roster-toolbar .filter-chips button .mono { display: none; }
   .database-page .roster-toolbar .filter-chips:has(> span) button { padding-inline: 5px; }
   .database-page .roster-toolbar .filter-chips:has(> span) { gap: 4px; }

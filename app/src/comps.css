@@ -91,7 +91,7 @@
 .comp-face:hover .comp-frame { transform: translateY(-2px); }
 .comp-lineup .comp-frame > * { border-radius: 5px; width: 100% !important; height: 100% !important; border-color: #111521 !important; }
 .comp-face .carry { position: absolute; top: -5px; left: 50%; transform: translateX(-50%); color: #ffdc8d; fill: #ffc458; filter: drop-shadow(0 1px 2px #000); }
-.comp-gear { display: flex; justify-content: center; position: absolute; bottom: -3px; left: -1px; right: -1px; }
+.comp-gear { pointer-events: none; display: flex; justify-content: center; position: absolute; bottom: -3px; left: -1px; right: -1px; }
 .comp-gear > * { width: 33.33% !important; height: auto !important; aspect-ratio: 1; border-radius: 3px; border-color: #0c0f17 !important; }
 .unit-name { display: none; }
 .comp-metric { text-align: center; font-weight: 550; font-size: clamp(12.5px, 1.17cqw, 15px); }
@@ -235,3 +235,21 @@
 .comp-browser[data-layout="cards"] .unit-name { display: block; margin-top: 10px; font-weight: 520; font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; line-height: 15px; white-space: nowrap; }
 .comp-browser[data-layout="cards"] .comp-metric { border-top: 1px solid var(--line); padding-top: 10px; font-size: 15px; }
 .comp-browser[data-layout="cards"] .comp-metric small { display: block; font-size: 11px; color: var(--muted); font-weight: 480; letter-spacing: 0; }
+
+.comp-face.champion-trigger { display: block; min-width: 0; width: 100%; }
+.comp-face.champion-trigger:is(:hover, :focus-visible) { outline: none; }
+.comp-face:is(:hover,:focus-visible) .comp-frame { outline: 2px solid var(--accent); outline-offset: 1px; }
+.comp-face:is(:hover,:focus-visible) .unit-name { color: var(--accent); }
+.lineup-heading, .lineup-heading small, .inspect-hint { display: flex; align-items: center; }
+.lineup-heading { gap: 12px; }
+.lineup-heading small, .inspect-hint { color: var(--dim); font-size: 11px; gap: 5px; font-weight: 460; }
+.lineup-heading svg, .inspect-hint svg { color: var(--accent); }
+.inspect-hint { margin: 0 0 10px; }
+@container (min-width: 891px) {
+  .comp-browser[data-layout="rows"] .inspect-hint { display: none; }
+}
+.comp-browser .with-touch { display: none; }
+@media (pointer: coarse) {
+  .comp-browser .with-pointer { display: none; }
+  .comp-browser .with-touch { display: inline; }
+}

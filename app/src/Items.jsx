@@ -2,6 +2,7 @@ import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo, useState } from "react";
 import { normalize } from "./compRanking.js";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
+import { ChampionButton } from "./ChampionPeek.jsx";
 import { assignTiers } from "./tiers.jsx";
 import { useReportFocus } from "./focus.jsx";
 import { StatChip } from "./stats.jsx";
@@ -158,10 +159,14 @@ export default function Items({ stats, itemMeta = {} }) {
       cell: (it) => (
         <span className="db-popular">
           {it.holders.length === 0 && "—"}
-          {[...it.holders].sort((a, b) => b.share - a.share).slice(0, 5).map((h) => (
-            <ChampionIcon key={h.champion} src={stats.champion_icons?.[h.champion]}
-                          name={stats.champion_names?.[h.champion] || h.champion} size={27} />
-          ))}
+          {[...it.holders].sort((a, b) => b.share - a.share).slice(0, 5).map(({ champion }) => {
+            const name = stats.champion_names?.[champion] || champion;
+            return (
+              <ChampionButton key={champion} unitId={champion} name={name}>
+                <ChampionIcon src={stats.champion_icons?.[champion]} name={name} size={27} className="!rounded-md" />
+              </ChampionButton>
+            );
+          })}
         </span>
       ),
     },
@@ -205,7 +210,7 @@ export default function Items({ stats, itemMeta = {} }) {
                     <a key={h.champion} href={pageLink("champions", stats.champion_names?.[h.champion] || h.champion)}
                        className="row-hover db-holder flex items-center gap-2.5 rounded border px-2.5 py-1.5"
                          style={{ borderColor: "var(--line)" }}>
-                      <ChampionIcon src={stats.champion_icons?.[h.champion]}
+                      <ChampionIcon unitId={h.champion} src={stats.champion_icons?.[h.champion]}
                                     name={stats.champion_names?.[h.champion] || h.champion} size={27} />
                       <span className="text-[12px] flex-1 min-w-0">
                         {stats.champion_names?.[h.champion] || h.champion}

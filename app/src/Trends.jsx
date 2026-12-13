@@ -202,7 +202,7 @@ export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta 
             return (
               <button key={r.id} aria-pressed={selected === r.id} style={{ "--series": r.color }}
                       onClick={() => setSelected(selected === r.id ? null : r.id)}>
-                {kind === "units" && <ChampionIcon src={stats.champion_icons?.[r.id]} name={r.name} size={26} />}
+                {kind === "units" && <ChampionIcon unitId={r.id} src={stats.champion_icons?.[r.id]} name={r.name} size={26} />}
                 {kind === "items" && <ItemIcon src={stats.item_icons?.[r.id]} name={r.name} size={26} />}
                 <span>{r.name}</span>
                 <strong>{point ? format(point[metric]) : "—"}<small>{point ? `${num(point.n)} Boards` : "No Sample"}</small></strong>

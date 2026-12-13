@@ -3,6 +3,7 @@ import {
   ArrowUpRight, Check, ChevronDown, Info, Plus, RotateCcw, Search, X,
 } from "lucide-react";
 import { AugmentIcon, ChampionIcon, ItemIcon, carryIdFromSig } from "./icons.jsx";
+import { ChampionButton } from "./ChampionPeek.jsx";
 import { playstyle } from "./compRanking.js";
 import { rankComps, pivotAdvice, augmentTypes, fitScore } from "./fit.jsx";
 import { TeamCodeButton } from "./TeamCodeButton.jsx";
@@ -165,14 +166,15 @@ function BuildPlan({ comp, itemMeta, stats }) {
 
 function CompCard({ comp, stats, onOpen, featured, itemMeta, trait }) {
   const carry = comp.board?.find((u) => u.carry);
+  const carryId = carry?.id || carryIdFromSig(comp.sig);
   const p = comp.profile;
   const traitRate = trait && comp.traits?.find((t) => (t.display || stats.trait_names?.[t.name]) === trait)?.pct;
   return (
     <article className="advisor-board advisor-panel" data-featured={featured || undefined}>
       <div className="advisor-line">
         <button className="advisor-open" onClick={() => onOpen(comp)} aria-label={`View Build for ${comp.name}`}>
-          <ChampionIcon src={carry?.icon || stats.champion_icons?.[carryIdFromSig(comp.sig)]}
-                        name={carry?.name || comp.name} size={42} />
+          <ChampionIcon unitId={carryId} src={carry?.icon || stats.champion_icons?.[carryId]}
+                        name={carry?.name || stats.champion_names?.[carryId] || comp.name} size={42} />
           <span>
             <strong>{comp.name} <ArrowUpRight size={14} /></strong>
             <small>{comp.style && `${comp.style} · `}{(comp.top4_rate * 100).toFixed(1)}% Top 4 · {comp.n.toLocaleString()} Boards</small>
@@ -188,8 +190,11 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, trait }) {
       </div>
       <div className="advisor-actions">
         {comp.board?.length > 0 && <div className="advisor-roster">
-          {comp.board.map((u) => <ChampionIcon key={u.id} name={u.name} src={u.icon} size={30}
-                        className={u.carry ? "advisor-carry" : ""} />)}
+          {comp.board.map((u) => (
+            <ChampionButton key={u.id} unitId={u.id} name={u.name}>
+              <ChampionIcon name={u.name} src={u.icon} size={30} className={u.carry ? "advisor-carry" : ""} />
+            </ChampionButton>
+          ))}
         </div>}
         <TeamCodeButton code={comp.team_code} />
       </div>

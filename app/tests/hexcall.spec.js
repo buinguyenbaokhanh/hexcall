@@ -123,7 +123,7 @@ test("an empty augment catalogue still lets players find builds by carry", async
   const [name] = await carry.selectOption({ index: 1 });
   const results = page.getByRole("region", { name: "Comp Suggestions" });
   const build = results.getByRole("button", { name: /^View Build for / }).first();
-  await expect(build.getByTitle(name, { exact: true })).toBeVisible();
+  await expect(build.getByRole("img", { name, exact: true })).toBeVisible();
   await build.click();
   const guide = page.getByRole("dialog");
   await expect(guide.getByRole("region", { name: /^(Recommended Positioning|Sample Lineup)$/ })).toBeVisible();

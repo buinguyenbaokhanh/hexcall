@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
+import { ChampionButton } from "./ChampionPeek.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 
 // Fallback label for an id with no resolved name. Set ids carry their set in
@@ -54,7 +55,7 @@ export function UnitsPane({ view, baseline }) {
           {units.map((u) => (
             <Bar key={u.id} pct={u.play_rate} max={maxPlay} active={u.id === unit?.id}
                  onClick={() => setSel(u.id)}
-                 label={<ChampionIcon src={u.icon} name={short(u.name || u.id)} size={24} />}
+                 label={<ChampionIcon unitId={u.id} src={u.icon} name={short(u.name || u.id)} size={24} />}
                  value={<span style={{ color: place(u.avg_placement, baseline) }}>{u.avg_placement}</span>}
                  sub={`${(u.play_rate * 100).toFixed(1)}%`} />
           ))}
@@ -64,7 +65,9 @@ export function UnitsPane({ view, baseline }) {
       {unit && (
         <div>
           <div className="flex items-center gap-2 mb-2">
-            <ChampionIcon src={unit.icon} name={short(unit.name || unit.id)} size={34} />
+            <ChampionButton unitId={unit.id} name={short(unit.name || unit.id)}>
+              <ChampionIcon src={unit.icon} name={short(unit.name || unit.id)} size={34} />
+            </ChampionButton>
             <div>
               <p className="text-[13.5px] font-medium">{short(unit.name || unit.id)}</p>
               <p className="mono text-[11px]" style={{ color: place(unit.avg_placement, baseline) }}>
@@ -150,7 +153,9 @@ export function ItemsPane({ view, itemMeta, baseline }) {
               {item.holders.map((h) => (
                 <div key={h.id} className="flex items-center gap-2.5 rounded border px-2 py-1.5"
                      style={{ borderColor: "var(--line)" }}>
-                  <ChampionIcon src={h.icon} name={short(h.name || h.id)} size={24} />
+                  <ChampionButton unitId={h.id} name={short(h.name || h.id)}>
+                    <ChampionIcon src={h.icon} name={short(h.name || h.id)} size={24} />
+                  </ChampionButton>
                   <span className="text-[12px] flex-1 min-w-0 truncate">{short(h.name || h.id)}</span>
                   <span className="mono text-[10.5px] shrink-0" style={{ color: "var(--dim)" }}>
                     {(h.share * 100).toFixed(0)}% of Holders
