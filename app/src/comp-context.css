@@ -1,0 +1,67 @@
+.comp-detail { container: detail / inline-size; background: var(--bg); border-top: 1px solid var(--line); }
+.detail-tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.detail-tabs button { font-size: 13px; font-weight: 580; color: var(--dim); border-radius: 20px; padding: 7px 14px; }
+.detail-tabs button:hover { background: var(--raised); }
+.detail-tabs button[aria-pressed=true] { color: #062019; background: var(--accent); }
+.quick-picks, .quick-picks section, .quick-picks section > div { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 9px; }
+.quick-picks { margin: 12px 0 18px; align-items: stretch; }
+.quick-picks section { flex: 1 1 185px; min-width: 0; gap: 7px 14px; background: var(--surface); border-radius: 11px; padding: 10px; }
+.quick-picks h4 { font-weight: 620; font-size: 12.5px; color: var(--dim); }
+.quick-picks section > div { gap: 5px; }
+.cc-levels, .cc-pairs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px),1fr)); }
+.cc-card { padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.cc-levels, .cc-matchups { font-size: 13px; font-variant-numeric: tabular-nums; }
+.cc-levels h3, .cc-matchups h3 { display: flex; align-items: center; gap: 8px; font: 760 17px/1.25 var(--display-font); letter-spacing: -.025em; }
+.cc-levels h3 svg, .cc-matchups h3 svg, .cc-versus svg { color: var(--accent); }
+.cc-levels p, .cc-matchups p { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 10px; }
+.cc-level { display: grid; grid-template-columns: 52px 1fr 72px; gap: 10px; align-items: center; min-height: 36px; text-align: right; }
+.cc-level > :first-child { text-align: left; }
+.cc-label { color: var(--muted); font-weight: 580; font-size: 11.5px; margin-top: 6px; }
+.cc-level[data-peak] > span { display: flex; align-items: center; gap: 10px; }
+.cc-level i { display: block; flex: 1; border-radius: 6px; background: var(--line); height: 6px; }
+.cc-level i i { background: var(--muted); }
+.cc-level[data-peak=true] b { color: var(--accent); }
+.cc-level[data-peak=true] i i { background: var(--accent); }
+.cc-lineup, .cc-opponent { display: flex; align-items: start; flex-wrap: wrap; gap: 10px 5px; margin-top: 13px; }
+.cc-lineup div { width: 66px; text-align: center; font-size: 11px; font-weight: 560; }
+.cc-lineup div > span { display: block; margin-top: 3px; }
+.cc-lineup svg { display: inline; color: #ffd36d; margin-right: 2px; }
+.cc-matchups > p { margin: 5px 0 14px; }
+.cc-versus, .cc-versus button, .cc-versus strong { display: flex; align-items: center; gap: 6px; }
+.cc-versus { justify-content: space-between; }
+.cc-versus button { font-size: 14px; font-weight: 660; text-align: left; }
+.cc-versus button svg { flex: none; }
+.cc-versus button:hover { color: var(--accent); }
+.cc-versus strong { font-size: 16px; color: var(--danger); }
+.cc-versus strong[data-good=true] { color: var(--signal); }
+.cc-versus small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+@container detail (width < 680px) {
+  .detail-tabs { padding: 8px; gap: 3px; justify-content: center; }
+  .detail-tabs button { font-size: 12px; padding: 8px 9px; }
+  .cc-card { padding: 12px; }
+  .cc-lineup, .cc-opponent { justify-content: center; }
+  .cc-lineup div { width: 55px; }
+  .cc-versus strong { flex-direction: column; align-items: end; gap: 0; }
+  .cc-opponent { column-gap: 3px; }
+}
+.dialog-body .comp-detail { border: 1px solid var(--line); border-radius: 12px; }
+.dialog-body .quick-picks { margin-bottom: 0; }
+.build-overview { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin: 0 0 13px; }
+.build-overview div { padding: 9px 13px; border-radius: 9px; background: var(--bg); }
+.build-overview dt { font-size: 11.5px; font-weight: 540; color: var(--muted); }
+.build-overview dd { font-size: 15px; line-height: 1.4; margin-top: 2px; font-weight: 670; }
+.build-overview div:first-child dd { color: var(--accent); }
+@media (max-width: 855px) {
+  .build-overview { grid-template-columns: repeat(3, 1fr); }
+  .build-overview div { padding: 7px; }
+  .build-overview dd { font-size: 13px; }
+}
+@media (max-width: 400px) {
+  .build-overview { grid-template-columns: repeat(2, 1fr); }
+}
+
+.cc-levels .cc-only { font-size: 14px; color: var(--dim); margin-block: 14px; }
+.cc-only strong { color: var(--accent); }
+@container detail (680px <= width < 1030px) {
+  .quick-picks section { flex-direction: column; }
+}

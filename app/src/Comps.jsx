@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Check, ChevronDown, Columns2, Crown,
+  ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Check, ChevronDown, Columns2, Crown, BarChartHorizontal,
   MousePointerClick, Layers, Search, SlidersHorizontal, X, Repeat2, ChevronsUp, LayoutGrid, List, ArrowUpToLine, ArrowUpRight,
 } from "lucide-react";
 import { usePageQuery } from "./Navigation.jsx";
@@ -17,6 +17,7 @@ import "./comps.css";
 const BATCH = 20;
 const VIEWS = [
   { id: "rows", label: "List View", Icon: List },
+  { id: "tiers", label: "Tier View", Icon: BarChartHorizontal },
   { id: "cards", label: "Card View with Champion Names", Icon: LayoutGrid },
 ];
 const DEFAULT_SORT = { key: "avg_placement", asc: true };
@@ -42,7 +43,7 @@ function useSaved(setNumber) {
   return { saved, toggle, temporary };
 }
 
-function Portrait({ unit, meta, items, index }) {
+function Portrait({ unit, meta, items, index, compact = false }) {
   const { name, icon, carry } = unit;
   return (
     <ChampionButton className="comp-face" unitId={unit.id} unit={unit} name={name}
@@ -50,9 +51,11 @@ function Portrait({ unit, meta, items, index }) {
       <span className="comp-frame" style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
         <ChampionIcon src={meta?.icon || icon} name={name} size={40} />
       </span>
-      <span className="unit-name">{name}</span>
-      {carry && <Crown className="carry" size={15} aria-label="Carry" />}
-      {!!unit.items?.length && <span className="comp-gear">
+      {!compact && <span className="unit-name">{name}</span>}
+      {!compact && (Number(unit.star) === 3 ?
+        <span className="comp-stars" aria-label="Usually Three Stars">★★★</span> :
+        carry && <Crown className="carry" size={15} aria-label="Carry" />)}
+      {!compact && !!unit.items?.length && <span className="comp-gear">
         {unit.items.slice(0, 3).map((id, i) => (
           <ItemIcon key={i} src={unit.item_icons?.[i]} name={items[id]?.name || id} size={14} />
         ))}
@@ -112,6 +115,42 @@ function Options({ label, value, onChange, children }) {
   </label>;
 }
 
+// Keep the tier boundaries of the whole sample while sorting within each
+// tier. The overview always shows all matches, including lower tiers.
+function TierOverview({ rows, championMeta, sort, saved, toggle, chosen, selecting, onOpen, onSelect }) {
+  const metric = metrics.find((m) => m.key === sort.key);
+  return <div className="tier-overview">
+    {TIERS.map((tier) => {
+      const group = rows.filter((c) => c.tier === tier);
+      if (!group.length) return null;
+      return <section key={tier} aria-label={tier + " Tier"} style={{ "--tier": TIER_COLORS[tier] }}>
+        <h3>{tier}<small>{group.length} {group.length === 1 ? "Comp" : "Comps"}</small></h3>
+        <div className="tier-tiles">
+          {group.map((c) => {
+            const unit = c.board?.find((u) => u.carry) || c.board?.[0];
+            const marked = chosen.some((row) => row.sig === c.sig);
+            const blocked = selecting && chosen.length === 2 && !marked;
+            const activate = () => selecting ? onSelect(c.sig) : onOpen(c);
+            return <article className="tier-tile" key={c.sig} data-selected={selecting && marked}>
+              {unit && <Portrait compact unit={unit} meta={championMeta[unit.id]} index={0} />}
+              <button className="tile-guide" onClick={activate} disabled={blocked}
+                      aria-pressed={selecting ? marked : undefined} aria-haspopup={selecting ? undefined : "dialog"}>
+                <strong>{c.name}</strong>
+                <span>{metric.format(c[metric.key])} <small>{metric.label}</small></span>
+              </button>
+              {selecting ? marked && <Check size={16} className="tile-check" /> :
+                <button className="tile-save" aria-label={(saved.has(c.sig) ? "Unsave " : "Save ") + c.name}
+                        aria-pressed={saved.has(c.sig)} onClick={() => toggle(c.sig)}>
+                  <Bookmark size={14} fill={saved.has(c.sig) ? "currentColor" : "none"} />
+                </button>}
+            </article>;
+          })}
+        </div>
+      </section>;
+    })}
+  </div>;
+}
+
 export default function Comps(props) {
   const { stats, championMeta, itemMeta, onOpenComp, sliceId } = props;
   const firstTab = useRef(null);
@@ -127,10 +166,14 @@ export default function Comps(props) {
   const [limit, setLimit] = useState(BATCH);
   const [more, setMore] = useState(false);
   const [view, setView] = useState(() => {
-    try { return localStorage.getItem("hexcall:comp-layout") === "cards" ? "cards" : "rows"; }
+    try {
+      const layout = localStorage.getItem("hexcall:comp-layout");
+      return VIEWS.some((v) => v.id === layout) ? layout : "rows";
+    }
     catch { return "rows"; }
   });
   const cards = view === "cards";
+  const tiers = view === "tiers";
   function switchLayout(id) {
     setView(id);
     setExpanded(null);
@@ -170,7 +213,7 @@ export default function Comps(props) {
     </button>
   </div>;
   const chosen = rows.filter((c) => selected?.includes(c.sig));
-  const shown = Math.min(limit, filtered.length);
+  const shown = tiers ? filtered.length : Math.min(limit, filtered.length);
   function sortBy(metric) {
     setSort({ key: metric.key, asc: sort.key === metric.key ? !sort.asc : !!metric.asc });
     setLimit(BATCH);
@@ -200,7 +243,7 @@ export default function Comps(props) {
         <div className="view-controls" role="group" aria-label="Ranking layout">
           {VIEWS.map(({ id, label, Icon }) => (
             <button key={id} aria-label={label} title={label} aria-pressed={view === id} onClick={() => switchLayout(id)}>
-              <Icon size={16} />
+              <Icon size={16} />{id === "tiers" && <span className="view-label">Tiers</span>}
             </button>
           ))}
         </div>
@@ -253,6 +296,9 @@ export default function Comps(props) {
           <span className="with-pointer">Hover or tap a champion for class and stats</span>
           <span className="with-touch">Tap a champion for class and stats</span>
         </div>
+        {tiers ? <TierOverview rows={filtered} championMeta={championMeta} sort={sort} saved={saved}
+                              toggle={toggle} chosen={chosen} selecting={!!selected} onOpen={onOpenComp}
+                              onSelect={select} /> : <>
         <div className="comp-columns comp-grid">
           <span>Tier</span><span>Composition</span><span className="lineup-heading">Champions
             <small><MousePointerClick size={13} aria-hidden /><span className="with-pointer">Hover for class and stats</span><span className="with-touch">Tap for class and stats</span></small>
@@ -323,6 +369,7 @@ export default function Comps(props) {
             );
           })}
         </div>
+        </>}
         <div className="comp-end">
           <span>Showing {shown} of {filtered.length} comps</span>
           {shown < filtered.length && <button className="hc-control" onClick={() => setLimit(limit + BATCH)}>Show More <ChevronDown size={15} /></button>}

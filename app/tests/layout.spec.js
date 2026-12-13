@@ -94,3 +94,23 @@ test("ranking columns stay aligned and controls fit at each breakpoint", async (
     }
   }
 });
+
+test("Tier View keeps the filters and opens the same detailed guide as a list row", async ({ page }) => {
+  await button(page, "Tier S").click();
+  await button(page, "Tier View").click();
+  const tile = page.locator(".tier-tile").first();
+  const name = await tile.locator(".tile-guide strong").innerText();
+  await expect(page.locator(".tier-overview section")).toHaveCount(1);
+  await tile.locator(".tile-guide").click();
+  const guide = page.getByRole("dialog", { name, exact: true });
+  await button(guide, "Units").click();
+  await expect(guide.locator(".units-guide")).toBeVisible();
+  await button(guide, "Items").click();
+  await expect(guide.locator(".ci")).toBeVisible();
+  await button(guide, "Stats").click();
+  await expect(guide.getByText("Placement Distribution")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Tier S")).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(button(page, "Tier View")).toHaveAttribute("aria-pressed", "true");
+});

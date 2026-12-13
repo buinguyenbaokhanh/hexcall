@@ -1,313 +1,252 @@
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
+import { ChevronLeft, ChevronRight, Plus, Search, Trophy, Users } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
+import { COST_COLORS, num, pct } from "./table.jsx";
+import "./comp-insights.css";
 
-// Fallback label for an id with no resolved name. Set ids carry their set in
-// one of three shapes -- "TFT17_Akali", and from Set 18 "DA_18_Alistar" or
-// "DA_Vi18" -- so strip whichever is there.
-const short = (id = "") => id
-  .replace(/^TFT\d*_(Item_)?/, "")
-  .replace(/^DA_\d+_/, "")
-  .replace(/^DA_([A-Za-z]+?)\d+(?=_|$)/, "$1")
-  .replace(/^DA_/, "")
-  .replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+function Place({ value, average }) {
+  const color = value < average - 0.15 ? "var(--signal)" : value > average + 0.15 ? "var(--danger)" : undefined;
+  return <strong style={{ color }}>{value?.toFixed(2) ?? "—"}</strong>;
+}
 
-const place = (v, baseline) =>
-  v < baseline - 0.15 ? "var(--signal)" : v > baseline + 0.15 ? "var(--danger)" : "var(--text)";
-
-/**
- * A labelled horizontal bar with its value on the right — the shape used
- * throughout the reference for play-rate and frequency breakdowns.
- */
-function Bar({ pct, max = 1, label, value, sub, color = "var(--faint)", onClick, active }) {
+function Unit({ unit, championMeta }) {
+  const meta = championMeta?.[unit.id];
+  const name = meta?.name || unit.name || unit.id;
   return (
-    <button onClick={onClick} disabled={!onClick}
-            className="w-full flex items-center gap-2 rounded px-1.5 py-1 text-left"
-            style={{ background: active ? "color-mix(in srgb, var(--accent) 10%, transparent)" : "transparent",
-                     cursor: onClick ? "pointer" : "default" }}>
-      {label}
-      <span className="relative flex-1 h-[18px] rounded overflow-hidden" style={{ background: "var(--bg)" }}>
-        <span className="absolute inset-y-0 left-0 rounded" style={{ width: `${(pct / max) * 100}%`, background: color }} />
+    <ChampionButton className="ci-champ" unitId={unit.id} name={name}>
+      <span style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
+        <ChampionIcon src={meta?.icon || unit.icon} size={32} name={name} />
       </span>
-      <span className="text-right shrink-0" style={{ width: 78 }}>
-        <span className="mono text-[12px] font-bold block leading-tight">{value}</span>
-        {sub && <span className="mono text-[10px] block leading-tight" style={{ color: "var(--dim)" }}>{sub}</span>}
-      </span>
-    </button>
+      {name}
+    </ChampionButton>
   );
 }
 
-/** Units pane: play-rate list on the left, star + item breakdown on the right. */
-export function UnitsPane({ view, baseline }) {
-  const units = view.units || [];
-  const [sel, setSel] = useState(units[0]?.id);
-  const unit = units.find((u) => u.id === sel) || units[0];
-  const maxPlay = Math.max(...units.map((u) => u.play_rate), 0.01);
-
-  if (!units.length) return <Empty>No unit data in this cut.</Empty>;
-
+// Keep the selected entry in view when filtering or paging. A native picker
+// replaces the list on small screens so the comparison stays beside its context.
+const PAGE = 6;
+function Browser({ kind, entries, first, columns, row, children }) {
+  const [selected, select] = useState(first);
+  const [query, setQuery] = useState("");
+  const results = entries.filter(e => e.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const index = Math.max(0, results.findIndex(e => e.key === selected));
+  const current = results[index];
+  const start = Math.floor(index / PAGE) * PAGE;
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      <div>
-        <PaneTitle>Unit Play Rate</PaneTitle>
-        <div className="space-y-[2px] max-h-[330px] overflow-y-auto scroll-thin pr-1">
-          {units.map((u) => (
-            <Bar key={u.id} pct={u.play_rate} max={maxPlay} active={u.id === unit?.id}
-                 onClick={() => setSel(u.id)}
-                 label={<ChampionIcon unitId={u.id} src={u.icon} name={short(u.name || u.id)} size={24} />}
-                 value={<span style={{ color: place(u.avg_placement, baseline) }}>{u.avg_placement}</span>}
-                 sub={`${(u.play_rate * 100).toFixed(1)}%`} />
-          ))}
-        </div>
-      </div>
-
-      {unit && (
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <ChampionButton unitId={unit.id} name={short(unit.name || unit.id)}>
-              <ChampionIcon src={unit.icon} name={short(unit.name || unit.id)} size={34} />
-            </ChampionButton>
-            <div>
-              <p className="text-[13.5px] font-medium">{short(unit.name || unit.id)}</p>
-              <p className="mono text-[11px]" style={{ color: place(unit.avg_placement, baseline) }}>
-                {unit.avg_placement} Avg. Place
-              </p>
-            </div>
+    <div className="ci">
+      <div className="ci-grid">
+        <div className="ci-panel ci-index">
+          <div className="ci-toolbar">
+            <h3>{kind}s</h3>
+            <label>
+              <Search size={15} />
+              <input type="search" placeholder={kind === "Item" ? "Find an Item" : "Find a Trait"}
+                     aria-label={"Search Comp " + kind + "s"} value={query}
+                     onChange={e => setQuery(e.target.value)} />
+            </label>
           </div>
-
-          {Object.keys(unit.stars || {}).length > 0 && (
-            <>
-              <PaneTitle>Star Level</PaneTitle>
-              <div className="space-y-[2px] mb-3">
-                {Object.entries(unit.stars).sort((a, b) => Number(b[0]) - Number(a[0])).map(([s, v]) => (
-                  <Bar key={s} pct={v.pct}
-                       label={<span className="mono text-[11px] w-9 shrink-0"
-                                    style={{ color: "var(--accent)" }}>{"★".repeat(Number(s))}</span>}
-                       value={<span style={{ color: place(v.avg, baseline) }}>{v.avg}</span>}
-                       sub={`${(v.pct * 100).toFixed(1)}%`} />
-                ))}
-              </div>
-            </>
-          )}
-
-          {unit.item_counts?.length > 0 && (
-            <>
-              <PaneTitle>Number of Items</PaneTitle>
-              <div className="space-y-[2px]">
-                {[...unit.item_counts].sort((a, b) => b.items - a.items).map((r) => (
-                  <Bar key={r.items} pct={r.pct}
-                       label={<span className="mono text-[11px] w-14 shrink-0" style={{ color: "var(--dim)" }}>
-                                {r.items} Item{r.items === 1 ? "" : "s"}
-                              </span>}
-                       value={<span style={{ color: place(r.avg, baseline) }}>{r.avg}</span>}
-                       sub={`${(r.pct * 100).toFixed(1)}%`} />
-                ))}
-              </div>
-            </>
+          <div className="ci-line ci-label">
+            <span>{kind}</span><span>{columns[0]}</span><span>{columns[1]}</span>
+          </div>
+          {results.slice(start, start + PAGE).map(entry => (
+            <button type="button" key={entry.key} className="ci-line ci-pick"
+                    aria-pressed={entry === current} onClick={() => select(entry.key)}>
+              {row(entry)}
+              <ChevronRight size={15} />
+            </button>
+          ))}
+          {results.length > PAGE && (
+            <div className="ci-page">
+              <span>{start + 1}–{Math.min(start + PAGE, results.length)} of {results.length} {kind}s</span>
+              <button type="button" aria-label={"Previous " + kind + "s"} disabled={!start}
+                      onClick={() => select(results[start - PAGE].key)}><ChevronLeft size={17} /></button>
+              <button type="button" aria-label={"Next " + kind + "s"} disabled={start + PAGE >= results.length}
+                      onClick={() => select(results[start + PAGE].key)}><ChevronRight size={17} /></button>
+            </div>
           )}
         </div>
-      )}
+        <label className="ci-picker">{kind}
+          <select value={current?.key || ""} onChange={e => { setQuery(""); select(e.target.value); }}>
+            {!current && <option value="">Choose {kind}</option>}
+            {entries.map(e => <option key={e.key} value={e.key}>{e.label}</option>)}
+          </select>
+        </label>
+        <section className="ci-panel ci-profile" aria-live="polite">
+          {current ? children(current) : <p className="ci-note">No matches. Try a shorter name.</p>}
+        </section>
+      </div>
     </div>
   );
 }
 
-/** Items pane: item play rate, and who held each one best. */
-export function ItemsPane({ view, itemMeta, baseline }) {
-  const items = view.top_items || [];
-  const [sel, setSel] = useState(items[0]?.id);
-  const item = items.find((i) => i.id === sel) || items[0];
-  const maxPct = Math.max(...items.map((i) => i.pct || 0), 0.01);
-
-  if (!items.length) return <Empty>No item reached the sample floor in this cut.</Empty>;
-
+export function ItemsPane({ view, itemMeta, championMeta }) {
+  const entries = (view.top_items || []).map(i => ({
+    ...i, key: i.id, label: itemMeta?.[i.id]?.name || i.name || i.id,
+    caption: num(i.n) + " Copies",
+  }));
+  if (!entries.length) return <p className="ci-note">Too few items were recorded to compare.</p>;
+  const art = (item, size) => (
+    <ItemIcon src={itemMeta?.[item.id]?.icon || item.icon} name={item.label}
+              size={size} meta={itemMeta?.[item.id]} />
+  );
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      <div>
-        <PaneTitle>Item Play Rate</PaneTitle>
-        <div className="space-y-[2px] max-h-[330px] overflow-y-auto scroll-thin pr-1">
-          {items.map((i) => (
-            <Bar key={i.id} pct={i.pct || 0} max={maxPct} active={i.id === item?.id}
-                 onClick={() => setSel(i.id)}
-                 label={<ItemIcon src={i.icon} name={i.name} size={24} meta={itemMeta?.[i.id]} />}
-                 value={<span style={{ color: place(i.avg, baseline) }}>{i.avg}</span>}
-                 sub={`${((i.pct || 0) * 100).toFixed(1)}%`} />
-          ))}
-        </div>
-      </div>
-
-      {item && (
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <ItemIcon src={item.icon} name={item.name} size={32} meta={itemMeta?.[item.id]} />
+    <Browser kind="Item" entries={entries} first={entries[0].key} columns={["Copies", "Avg. Place"]}
+             row={i => <>
+               <span>{art(i, 30)}{i.label}</span>
+               <span>{num(i.n)}</span>
+               <Place value={i.avg} average={view.avg_placement} />
+             </>}>
+      {item => {
+        const holders = [...(item.holders || [])].sort((a, b) => b.n - a.n);
+        const recipe = itemMeta?.[item.id]?.recipe;
+        const other = item.n - holders.reduce((sum, h) => sum + h.n, 0);
+        return <>
+          <div className="ci-title">
+            {art(item, 43)}
             <div>
-              <p className="text-[13.5px] font-medium">{item.name}</p>
-              <p className="mono text-[11px]" style={{ color: place(item.avg, baseline) }}>
-                {item.avg} Avg. Place · n={item.n}
-              </p>
+              <h3>{item.label}</h3>
+              <p>{item.caption} · {item.avg?.toFixed(2)} Avg. Place</p>
             </div>
           </div>
-          <PaneTitle>Best Holders</PaneTitle>
-          {item.holders?.length ? (
-            <div className="space-y-1">
-              {item.holders.map((h) => (
-                <div key={h.id} className="flex items-center gap-2.5 rounded border px-2 py-1.5"
-                     style={{ borderColor: "var(--line)" }}>
-                  <ChampionButton unitId={h.id} name={short(h.name || h.id)}>
-                    <ChampionIcon src={h.icon} name={short(h.name || h.id)} size={24} />
-                  </ChampionButton>
-                  <span className="text-[12px] flex-1 min-w-0 truncate">{short(h.name || h.id)}</span>
-                  <span className="mono text-[10.5px] shrink-0" style={{ color: "var(--dim)" }}>
-                    {(h.share * 100).toFixed(0)}% of Holders
-                  </span>
-                  <span className="mono text-[12.5px] font-bold w-16 text-right shrink-0"
-                        style={{ color: place(h.avg, baseline) }}>
-                    {h.avg}
-                    <span className="text-[9.5px] ml-1" style={{ color: "var(--muted)" }}>
-                      {h.avg - view.avg_placement >= 0 ? "+" : ""}{(h.avg - view.avg_placement).toFixed(2)}
-                    </span>
-                  </span>
+          {!!recipe?.length && (
+            <div className="ci-recipe">
+              {recipe.map((part, index) => (
+                <React.Fragment key={index}>
+                  {index > 0 && <Plus size={14} />}
+                  <span><ItemIcon src={part.icon} name={part.name} size={23} meta={itemMeta?.[part.id]} />{part.name}</span>
+                </React.Fragment>
+              ))}
+            </div>
+          )}
+          {holders.length > 0 ? (
+            <>
+              <div className="ci-row ci-label">
+                <span>Holder</span><span>Copies</span><span>Share</span><span>Avg. Place</span>
+              </div>
+              {holders.map(h => (
+                <div className="ci-row" key={h.id}>
+                  <Unit unit={h} championMeta={championMeta} />
+                  <span>{num(h.n)}</span><span>{pct(h.n / item.n)}</span>
+                  <Place value={h.avg} average={view.avg_placement} />
+                </div>
+              ))}
+              {other > 0 && <div className="ci-row ci-other">
+                <span>Other Holders</span><span>{num(other)}</span><span>{pct(other / item.n)}</span><span>—</span>
+              </div>}
+            </>
+          ) : <p className="ci-note">No champion held this item often enough to compare.</p>}
+          <p className="ci-note">Each copy counts separately. Compare placements with the comp average of {view.avg_placement?.toFixed(2)}. Lower is better.</p>
+        </>;
+      }}
+    </Browser>
+  );
+}
+
+export function TraitsPane({ view, traitMeta, championMeta }) {
+  // The pipeline reports a modal count and its average, not an all-count
+  // average. Pair each placement only with its corresponding count.
+  const entries = (view.traits || []).map(t => ({
+    ...t, key: t.name, label: traitMeta?.[t.name]?.name || t.display || t.name,
+    caption: pct(t.pct) + " of Boards",
+  }));
+  if (!entries.length) return <p className="ci-note">No trait counts are available for these boards.</p>;
+  // Unique one-unit traits often lead the list. Open a comparison if available.
+  const first = entries.find(t => t.levels?.length > 1) || entries[0];
+  const badge = (t, size) => (
+    <TraitBadge name={t.label} meta={traitMeta?.[t.name]} size={size} showName={false} />
+  );
+  return (
+    <Browser kind="Trait" entries={entries} first={first.key} columns={["Usual Count", "Board Share"]}
+             row={t => <>
+               <span>{badge(t, 23)}{t.label}</span>
+               <span>{t.units}</span>
+               <strong>{pct(t.pct)}</strong>
+             </>}>
+      {trait => {
+        const champions = (view.units || []).filter(u => championMeta?.[u.id]?.traits?.includes(trait.label));
+        return <>
+          <div className="ci-title">
+            {badge(trait, 36)}
+            <div>
+              <h3>{trait.label}</h3>
+              <p>{trait.caption} · Usually {trait.units} {trait.label}</p>
+            </div>
+          </div>
+          {champions.length > 0 && (
+            <div className="ci-team">
+              <span>Common Units</span>
+              {champions.map(u => <Unit unit={u} championMeta={championMeta} key={u.id} />)}
+            </div>
+          )}
+          <div className="ci-row ci-label">
+            <span>Trait Count</span><span>Boards</span><span>Share</span><span>Avg. Place</span>
+          </div>
+          {(trait.levels || []).map(l => (
+            <div className="ci-row ci-level" data-modal={l.units === trait.units} key={l.units}>
+              <span>
+                <strong>{l.units}</strong>
+                <span className="ci-track"><span style={{ width: pct(l.pct) }} /></span>
+              </span>
+              <span>{num(l.n)}</span><span>{pct(l.pct)}</span>
+              <Place value={l.avg} average={view.avg_placement} />
+            </div>
+          ))}
+          <p className="ci-note">Shares use all {num(view.boards)} boards. Counts seen on fewer than 12 boards are excluded.</p>
+        </>;
+      }}
+    </Browser>
+  );
+}
+
+export function StatsPane({ view, comp, contested = [] }) {
+  const hist = view.placements || [];
+  const max = Math.max(...hist.map(h => h.pct), 0.01);
+  const contestedRate = contested.reduce((sum, c) => sum + (c.others > 0 ? c.pct : 0), 0);
+  const top = hist.filter(h => h.place <= 4).reduce((sum, h) => sum + h.n, 0);
+  return (
+    <div className="ci">
+      <div className="ci-grid ci-stats">
+        <section className="ci-panel">
+          <h3><Trophy size={17} /> Placement Distribution</h3>
+          <dl className="ci-facts">
+            <div><dt>Avg. Place</dt><dd>{comp.avg_placement?.toFixed(2)}</dd></div>
+            <div><dt>Win Rate</dt><dd>{pct(comp.win_rate)}</dd></div>
+            <div><dt>Top 4 Rate</dt><dd>{pct(comp.top4_rate)}</dd></div>
+          </dl>
+          {hist.length ? <>
+            <div className="ci-hist">
+              {hist.map(h => (
+                <div key={h.place} data-top={h.place <= 4} title={num(h.n) + " Boards"}>
+                  <span>{pct(h.pct)}</span>
+                  <i style={{ height: 110 * h.pct / max }} />
+                  <strong>{h.place}{["th", "st", "nd", "rd"][h.place] || "th"}</strong>
                 </div>
               ))}
             </div>
-          ) : (
-            <Empty>No single unit held this often enough to rank.</Empty>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Traits pane: breakpoint distribution per trait. */
-export function TraitsPane({ view, traitMeta, baseline }) {
-  const traits = view.traits || [];
-  const [sel, setSel] = useState(traits[0]?.name);
-  const trait = traits.find((t) => t.name === sel) || traits[0];
-  if (!traits.length) return <Empty>No trait data in this cut.</Empty>;
-
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      <div>
-        <PaneTitle>Trait Play Rate</PaneTitle>
-        <div className="space-y-[2px] max-h-[330px] overflow-y-auto scroll-thin pr-1">
-          {traits.map((t) => (
-            <Bar key={t.name} pct={t.pct} active={t.name === trait?.name}
-                 onClick={() => setSel(t.name)}
-                 label={<TraitBadge name={t.display || t.name} units={t.units}
-                                    meta={traitMeta?.[t.name]} size={18} showName={false} />}
-                 value={<span style={{ color: place(t.avg, baseline) }}>{t.avg}</span>}
-                 sub={`${(t.pct * 100).toFixed(1)}%`} />
-          ))}
-        </div>
-      </div>
-
-      {trait && (
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <TraitBadge name={trait.display || trait.name} units={trait.units}
-                        meta={traitMeta?.[trait.name]} size={26} showName={false} />
-            <p className="text-[13.5px] font-medium">{trait.display || trait.name}</p>
-          </div>
-          <PaneTitle>By Breakpoint</PaneTitle>
-          <div className="space-y-1">
-            {(trait.levels || []).map((l) => (
-              <div key={l.units} className="flex items-center gap-2.5 rounded border px-2 py-1.5"
-                   style={{ borderColor: "var(--line)" }}>
-                <TraitBadge name={trait.display || trait.name} units={l.units}
-                            meta={traitMeta?.[trait.name]} size={20} showName={false} />
-                <span className="mono text-[11px] flex-1" style={{ color: "var(--dim)" }}>
-                  {(l.pct * 100).toFixed(1)}% of Boards · n={l.n}
-                </span>
-                <span className="mono text-[13px] font-bold w-11 text-right"
-                      style={{ color: place(l.avg, baseline) }}>{l.avg}</span>
-              </div>
-            ))}
-          </div>
-          <p className="text-[10px] mt-2 leading-snug" style={{ color: "var(--muted)" }}>
-            Placement at each breakpoint this comp actually reached — the gap between them is
-            what going one unit deeper is worth.
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Stats pane: placement histogram and how contested the comp is. */
-export function StatsPane({ view, comp, contested, baseline }) {
-  const hist = view.placements || [];
-  const maxPct = Math.max(...hist.map((h) => h.pct), 0.01);
-  const maxCon = Math.max(...(contested || []).map((c) => c.pct), 0.01);
-
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      <div>
-        <PaneTitle>Placement Distribution</PaneTitle>
-        <div className="flex items-end gap-1 h-[130px] mb-1">
-          {hist.map((h) => (
-            <div key={h.place} className="flex-1 flex flex-col items-center justify-end gap-1">
-              <span className="mono text-[9.5px]" style={{ color: "var(--dim)" }}>
-                {(h.pct * 100).toFixed(0)}%
-              </span>
-              <span className="w-full rounded-t"
-                    style={{ height: `${(h.pct / maxPct) * 92}px`,
-                             background: h.place <= 4 ? "var(--signal)" : "var(--faint)",
-                             opacity: h.place <= 4 ? 0.75 : 1 }} />
-              <span className="mono text-[10px]" style={{ color: "var(--dim)" }}>{h.place}</span>
-            </div>
-          ))}
-        </div>
-        <p className="text-[10px] leading-snug" style={{ color: "var(--muted)" }}>
-          An average hides shape — a comp that wins or bottom-fours reads the same as one that
-          always takes 4th.
-        </p>
-      </div>
-
-      <div>
-        <PaneTitle>How Contested</PaneTitle>
-        {contested?.length ? (
-          <>
-            <div className="space-y-[2px]">
-              {contested.map((c) => (
-                <Bar key={c.others} pct={c.pct} max={maxCon}
-                     label={<span className="mono text-[11px] w-24 shrink-0" style={{ color: "var(--dim)" }}>
-                              {c.others === 0 ? "Uncontested" : `+${c.others} Other${c.others > 1 ? "s" : ""}`}
-                            </span>}
-                     value={`${(c.pct * 100).toFixed(1)}%`} />
+            <p className="ci-note">{num(top)} of {num(view.boards)} boards finished in the top four.</p>
+          </> : <p className="ci-note">Individual placements are unavailable for this sample.</p>}
+        </section>
+        <section className="ci-panel">
+          <h3><Users size={18} /> Lobby Competition</h3>
+          {contested.length ? <>
+            <p className="ci-summary">
+              <strong>{pct(contestedRate)}</strong> of boards faced at least one other player running this comp.
+            </p>
+            <div className="ci-competition">
+              {contested.map(c => (
+                <div key={c.others}>
+                  <span>{c.others === 0 ? "Uncontested" : c.others + (c.others === 1 ? " Rival" : " Rivals")}</span>
+                  <span className="ci-track"><span style={{ width: pct(c.pct) }} /></span>
+                  <strong>{pct(c.pct)}</strong>
+                </div>
               ))}
             </div>
-            <p className="text-[10px] mt-2 leading-snug" style={{ color: "var(--muted)" }}>
-              How many other players in the same lobby ran this comp. Only measurable because
-              placements are compared within a shared lobby.
-            </p>
-          </>
-        ) : <Empty>Not enough shared lobbies to measure.</Empty>}
-
-        <div className="grid grid-cols-2 gap-2 mt-3">
-          {[["Top 4", `${(comp.top4_rate * 100).toFixed(1)}%`],
-            ["1st", `${(comp.win_rate * 100).toFixed(1)}%`],
-            ["Sample", comp.n.toLocaleString()],
-            ["95% Interval", comp.stderr ? `±${(comp.stderr * 1.96).toFixed(2)}` : "—"]].map(([l, v]) => (
-            <div key={l} className="rounded border px-2 py-1.5" style={{ borderColor: "var(--line)" }}>
-              <p className="text-[9px] font-semibold tracking-wide" style={{ color: "var(--dim)" }}>{l}</p>
-              <p className="mono text-[14px] font-bold">{v}</p>
-            </div>
-          ))}
-        </div>
+            <p className="ci-note">Rivals share this comp’s carry and main trait. Other comps can still compete for individual champions.</p>
+          </> : <p className="ci-note">Too few shared lobbies to measure competition.</p>}
+        </section>
       </div>
     </div>
   );
-}
-
-function PaneTitle({ children }) {
-  return (
-    <p className="text-[10px] font-semibold tracking-wide mb-1.5" style={{ color: "var(--muted)" }}>
-      {children}
-    </p>
-  );
-}
-
-function Empty({ children }) {
-  return <p className="text-[12px] py-4" style={{ color: "var(--dim)" }}>{children}</p>;
 }
