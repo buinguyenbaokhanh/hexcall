@@ -14,8 +14,8 @@ const TIER_CUTOFFS = [
 export const TIER_COLORS = {
   S: "var(--accent)",
   A: "var(--signal)",
-  B: "var(--text)",
-  C: "var(--warn)",
+  B: "#8bbfff",
+  C: "#c6a4ff",
   D: "var(--danger)",
 };
 
@@ -26,9 +26,10 @@ export function assignTiers(rows, key = "avg_placement") {
   const sorted = [...rows].sort((a, b) => a[key] - b[key]);
   const n = sorted.length || 1;
   const tierOf = new Map();
+  let rank = 0;
   sorted.forEach((r, i) => {
-    const frac = (i + 1) / n;
-    const tier = TIER_CUTOFFS.find(([, cutoff]) => frac <= cutoff)?.[0] || "D";
+    if (i && r[key] !== sorted[i - 1][key]) rank = i;
+    const tier = TIER_CUTOFFS.find(([, cutoff]) => rank / n < cutoff)?.[0] || "D";
     tierOf.set(r, tier);
   });
   return rows.map((r) => ({ ...r, tier: tierOf.get(r) }));

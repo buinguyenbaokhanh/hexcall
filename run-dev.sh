@@ -1,32 +1,42 @@
 #!/usr/bin/env bash
-# Starts the stats API and the web app together.
+# Serve a local publication through Flask and Vite.
 set -euo pipefail
-
-# Same .env load as run-crawl.sh. Without it the stats API starts fine and
-# every tab works, but "Review My Games" fails with "No API key" -- it's the
-# one feature that calls Riot at request time. Exporting the key by hand in
-# the right shell is not a step anyone remembers.
-if [ -f .env ]; then
+cd "$(dirname "$0")"
+root="$PWD"
+workspace="$root/pipeline"
+if [[ "${1:-}" == "--demo" ]]; then
+  workspace="${2:?Demo directory is required}"
+elif [[ -f .env ]]; then
+  previous_key="${RIOT_API_KEY:-}"
   set -a
   # shellcheck disable=SC1091
   . ./.env
   set +a
+  if [[ -n "$previous_key" ]]; then export RIOT_API_KEY="$previous_key"; fi
 fi
 
-if [ ! -d pipeline/public/current ]; then
-  echo "No stats published yet. Run ./run-crawl.sh first."
-  echo "(Or ./run-demo.sh to preview the UI with generated sample data.)"
+if [[ ! -f "$workspace/public/current/manifest.json" ]]; then
+  echo "No local build. Run ./run-crawl.sh first, or use ./run-demo.sh for synthetic matches." >&2
+  echo "For the checked-in snapshot, run npm --prefix app run dev." >&2
   exit 1
 fi
-
-if [ -z "${RIOT_API_KEY:-}" ]; then
-  echo "Note: RIOT_API_KEY is not set, so 'Review My Games' will not work."
-  echo "      Every other tab reads published files and is unaffected."
+if [[ -z "${RIOT_API_KEY:-}" ]]; then
+  echo "No Riot API key. Personal match lookup is unavailable."
 fi
 
-cleanup() { kill 0; }
+# Stop only the Flask process we started. The caller may share our process group.
+(cd "$workspace" && exec "$root/.venv/bin/python" "$root/pipeline/server.py") &
+api_pid=$!
+cleanup() {
+  kill "$api_pid" 2>/dev/null || true
+  wait "$api_pid" 2>/dev/null || true
+}
 trap cleanup EXIT
-
-(cd pipeline && ../.venv/bin/python server.py) &
-sleep 2
-(cd app && npm run dev)
+sleep 1
+if ! kill -0 "$api_pid" 2>/dev/null; then
+  echo "The stats API did not start. Check port 8787 and the error above." >&2
+  exit 1
+fi
+unset RIOT_API_KEY
+cd app
+npm run dev:api

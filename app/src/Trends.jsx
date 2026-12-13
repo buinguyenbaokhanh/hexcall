@@ -1,139 +1,83 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { RefreshCw, AlertTriangle } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
-import { PageHeader, SegmentedToggle, FilterChips, num, pct } from "./table.jsx";
+import { num, pct } from "./table.jsx";
+import "./trends.css";
 
-// Categorical line colours. Hue alone never carries the reading -- every series
-// is labelled in the legend and hovering isolates it -- so this only has to
-// stay distinguishable at 2px on the dark surface, not encode a scale.
-const LINE_COLORS = [
-  "#46E0B0", "#FFC24B", "#4FA3F7", "#B571F0", "#FF7A85",
-  "#38BDF8", "#F472B6", "#9FE870", "#FF9F45", "#8FE3D2",
+const COLORS = [
+  "#66dfb7", "#ffd083", "#69afff", "#ba8bff", "#ff8796",
+  "#46d1ed", "#ed83bf", "#a2e674", "#ff9c61", "#8a97ff",
 ];
+const KINDS = { units: "Units", items: "Items", traits: "Traits", comps: "Comps" };
+const METRICS = { place: "Avg. place", win: "Win rate", top4: "Top 4", rate: "Play rate" };
+const DAY = 86400000;
+const date = (d, full = false) => new Date(d).toLocaleDateString("en-US", {
+  timeZone: "UTC", month: "short", day: "numeric", year: full ? "numeric" : undefined,
+});
+const short = (id) => id.replace(/^(?:TFT\d*|DA)_\d*_?/, "").replace(/\d+$/, "")
+  .replace(/([a-z])([A-Z])/g, "$1 $2");
 
-const KINDS = [
-  ["units", "Units"], ["items", "Items"], ["traits", "Traits"], ["comps", "Comps"],
-];
+// A missing daily observation is a break in the line, never a zero or an
+// interpolated result. Real date spacing also exposes missing whole days.
+function LineChart({ rows, days, metric, patches, focus, index, inspect, format }) {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(700);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
 
-/**
- * Metrics. `better` says which direction is good, which the chart uses to
- * orient the y axis -- placement is the odd one out (1st is best), and drawing
- * it on a normal upward axis makes a winning unit look like a falling line.
- */
-const METRICS = {
-  place: { label: "Avg Place", key: "place", better: "low", fmt: (v) => v.toFixed(2) },
-  win:   { label: "Win Rate",  key: "win",   better: "high", fmt: (v) => pct(v) },
-  top4:  { label: "Top 4",     key: "top4",  better: "high", fmt: (v) => pct(v) },
-  rate:  { label: "Play Rate", key: "rate",  better: "high", fmt: (v) => pct(v) },
-};
+  const left = 53, right = width - 24, bottom = width < 550 ? 204 : 276;
+  const start = Date.parse(days[0]), end = Date.parse(days.at(-1));
+  const x = (d) => left + (right - left) * (Date.parse(d) - start) / (end - start || DAY);
+  const values = rows.flatMap((r) => r.points.map((p) => p[metric]));
+  const min = Math.min(...values), max = Math.max(...values);
+  const place = metric === "place";
+  const pad = Math.max((max - min) * .1, place ? .05 : .005);
+  const low = Math.max(place ? 1 : 0, min - pad), high = Math.min(place ? 8 : 1, max + pad);
+  const y = (v) => 20 + (bottom - 20) * (place ? v - low : high - v) / (high - low);
+  const labels = [days[0]];
+  for (const d of days.slice(1, -1)) {
+    if (x(d) - x(labels.at(-1)) >= 52 && right - x(d) >= 52) labels.push(d);
+  }
+  labels.push(days.at(-1));
 
-const PAD = { l: 52, r: 16, t: 14, b: 34 };
-const H = 340;
-const W = 900; // viewBox width; the SVG scales to its container
-
-function shortDay(d) {
-  const [, m, day] = d.split("-");
-  return `${day}/${m}`;
-}
-
-/**
- * Multi-series line chart.
- *
- * Deliberately hand-rolled SVG rather than a charting dependency: the whole
- * bundle is 87 KB gzipped and a chart library would be a large fraction of
- * that again for one tab, on a page that has to stay self-contained.
- */
-function LineChart({ series, metric, days, patchByDay, focus, onFocus }) {
-  const m = METRICS[metric];
-
-  const { scaleX, scaleY, lo, hi, ticks } = useMemo(() => {
-    const values = series.flatMap((s) => s.points.map((p) => p[m.key]));
-    if (values.length === 0) return { scaleX: () => 0, scaleY: () => 0, lo: 0, hi: 1, ticks: [] };
-    let lo = Math.min(...values);
-    let hi = Math.max(...values);
-    const pad = (hi - lo) * 0.12 || 0.1;
-    lo -= pad; hi += pad;
-
-    const dx = days.length > 1 ? (W - PAD.l - PAD.r) / (days.length - 1) : 0;
-    const scaleX = (d) => PAD.l + days.indexOf(d) * dx;
-    // Screen y always grows downward, so "better at the top" means inverting
-    // for high-is-good metrics and NOT inverting for placement.
-    const scaleY = (v) => {
-      const frac = (v - lo) / (hi - lo || 1);
-      return m.better === "low"
-        ? PAD.t + frac * (H - PAD.t - PAD.b)
-        : H - PAD.b - frac * (H - PAD.t - PAD.b);
-    };
-    const ticks = Array.from({ length: 5 }, (_, i) => lo + ((hi - lo) * i) / 4);
-    return { scaleX, scaleY, lo, hi, ticks };
-  }, [series, days, m]);
-
-  // Where the patch changed between two consecutive days -- drawn as a boundary
-  // because a line that crosses one is comparing two different games.
-  const patchBreaks = useMemo(() => {
-    const out = [];
-    for (let i = 1; i < days.length; i++) {
-      const a = patchByDay[days[i - 1]], b = patchByDay[days[i]];
-      if (a && b && a !== b) out.push({ x: (scaleX(days[i - 1]) + scaleX(days[i])) / 2, patch: b });
-    }
-    return out;
-  }, [days, patchByDay, scaleX]);
-
-  if (series.length === 0) {
-    return (
-      <p className="text-[12px] py-16 text-center" style={{ color: "var(--dim)" }}>
-        Nothing to plot with these filters.
-      </p>
-    );
+  function pickDay(e) {
+    const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
+    const distance = (i) => Math.abs(px - x(days[i]));
+    inspect(days.reduce((best, _, i) => distance(i) < distance(best) ? i : best, 0));
   }
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: H }}
-         role="img" aria-label={`${m.label} over ${days.length} days`}>
-      {ticks.map((t, i) => (
-        <g key={i}>
-          <line x1={PAD.l} x2={W - PAD.r} y1={scaleY(t)} y2={scaleY(t)}
-                stroke="var(--line)" strokeWidth="1" />
-          <text x={PAD.l - 8} y={scaleY(t) + 3.5} textAnchor="end"
-                fill="var(--dim)" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-            {m.fmt(t)}
-          </text>
-        </g>
-      ))}
-
-      {days.map((d) => (
-        <text key={d} x={scaleX(d)} y={H - PAD.b + 16} textAnchor="middle"
-              fill="var(--dim)" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-          {shortDay(d)}
-        </text>
-      ))}
-
-      {patchBreaks.map((b, i) => (
-        <g key={i}>
-          <line x1={b.x} x2={b.x} y1={PAD.t} y2={H - PAD.b}
-                stroke="var(--accent)" strokeWidth="1" strokeDasharray="3 3" opacity="0.65" />
-          <text x={b.x + 4} y={PAD.t + 10} fill="var(--accent)" fontSize="10"
-                fontFamily="JetBrains Mono, monospace" opacity="0.9">
-            patch {b.patch}
-          </text>
-        </g>
-      ))}
-
-      {series.map((s) => {
-        const dim = focus && focus !== s.id;
-        const pts = s.points.map((p) => `${scaleX(p.d)},${scaleY(p[m.key])}`).join(" ");
+    <svg ref={ref} width="100%" height={bottom + 32} role="img" onClick={pickDay}
+         aria-label={`${METRICS[metric]} by date. Use the day selector below for exact values.`}>
+      {[0, 1, 2, 3, 4].map((i) => {
+        const tick = low + (high - low) * i / 4;
+        return <g key={i}>
+          <line x1={left} x2={right} y1={y(tick)} y2={y(tick)} stroke="var(--line)" />
+          <text x={left - 8} y={y(tick) + 4} textAnchor="end">{format(tick)}</text>
+        </g>;
+      })}
+      {labels.map((d) => <text key={d} x={x(d)} y={bottom + 22} textAnchor="middle">{date(d)}</text>)}
+      {days.map((d, i) => {
+        const previous = patches[days[i - 1]];
+        if (!previous || !patches[d] || patches[d] === previous) return null;
+        const boundary = (x(d) + x(days[i - 1])) / 2;
+        return <line key={d} x1={boundary} x2={boundary} y1="20" y2={bottom}
+                     stroke="var(--accent)" strokeDasharray="3 4" />;
+      })}
+      <line x1={x(days[index])} x2={x(days[index])} y1="12" y2={bottom} stroke="var(--dim)" />
+      {rows.map(({ id, points, color }) => {
+        const path = points.map((p, i) => {
+          const gap = !i || Date.parse(p.d) - Date.parse(points[i - 1].d) !== DAY;
+          return `${gap ? "M" : "L"}${x(p.d)},${y(p[metric])}`;
+        }).join(" ");
         return (
-          <g key={s.id} opacity={dim ? 0.14 : 1}
-             onMouseEnter={() => onFocus(s.id)} onMouseLeave={() => onFocus(null)}
-             style={{ cursor: "pointer" }}>
-            <polyline points={pts} fill="none" stroke={s.color}
-                      strokeWidth={focus === s.id ? 2.6 : 1.6}
-                      strokeLinejoin="round" strokeLinecap="round" />
-            {/* Invisible fat stroke so thin lines are still hoverable */}
-            <polyline points={pts} fill="none" stroke="transparent" strokeWidth="12" />
-            {focus === s.id && s.points.map((p) => (
-              <circle key={p.d} cx={scaleX(p.d)} cy={scaleY(p[m.key])} r="3" fill={s.color} />
-            ))}
+          <g key={id} opacity={focus && focus !== id ? .12 : 1}>
+            <path d={path} stroke={color} strokeWidth={focus === id ? 2.8 : 1.75} fill="none" strokeLinejoin="round" />
+            {points.map((p) => <circle key={p.d} cx={x(p.d)} cy={y(p[metric])} fill={color}
+                                      r={p.d === days[index] ? 4 : focus === id ? 3 : 1.6} />)}
           </g>
         );
       })}
@@ -141,136 +85,133 @@ function LineChart({ series, metric, days, patchByDay, focus, onFocus }) {
   );
 }
 
-/**
- * Trends: how the meta moved, day by day.
- *
- * The series are bucketed by MATCH date rather than by publish time, so the
- * history is as deep as the match store and doesn't start from the day the
- * feature shipped. Days below the pipeline's sample floor are dropped rather
- * than drawn, which is why a line can start partway across.
- */
 export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta = {} }) {
-  const [data, setData] = useState(null);
-  const [status, setStatus] = useState("loading");
+  const [feed, setFeed] = useState({});
+  const [attempt, setAttempt] = useState(0);
   const [kind, setKind] = useState("units");
   const [metric, setMetric] = useState("place");
-  const [topN, setTopN] = useState(10);
-  const [focus, setFocus] = useState(null);
+  const [topN, setTopN] = useState(5);
+  const [selected, setSelected] = useState(null);
+  const [day, setDay] = useState(null);
+  const url = staticMode ? `${apiBase}/trends-${sliceId}.json` : `${apiBase}/trends/${sliceId}`;
+  const request = `${url}?v=${stats.generated_at || ""}`;
+  const current = feed.request === request && feed.attempt === attempt;
+  const data = current ? feed.data : null;
 
   useEffect(() => {
-    if (!sliceId) return;
-    let cancelled = false;
-    setStatus("loading");
-    const url = staticMode ? `${apiBase}/trends-${sliceId}.json` : `${apiBase}/trends/${sliceId}`;
-    fetch(url)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => { if (!cancelled) { setData(d); setStatus("ready"); } })
-      .catch(() => { if (!cancelled) { setData(null); setStatus("error"); } });
-    return () => { cancelled = true; };
-  }, [apiBase, staticMode, sliceId]);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    let active = true;
+    setSelected(null);
+    setDay(null);
+    fetch(request, { signal: controller.signal, cache: "no-cache" })
+      .then((r) => r.ok ? r.json() : Promise.reject())
+      .then((result) => {
+        if (result.slice_id && result.slice_id !== sliceId) throw Error("Wrong sample");
+        if (active) setFeed({ request, attempt, data: result });
+      })
+      .catch(() => { if (active) setFeed({ request, attempt, failed: true }); })
+      .finally(() => clearTimeout(timeout));
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, [request, attempt, sliceId]);
 
-  const nameOf = useMemo(() => ({
-    units: (id) => stats.champion_names?.[id] || id,
-    items: (id) => stats.item_names?.[id] || id,
-    traits: (id) => traitMeta?.[id]?.name || id,
-    comps: (id) => stats.comp_names?.[id] || id,
-  }), [stats, traitMeta]);
+  const days = data?.days || [];
+  const last = days.at(-1);
+  const rows = useMemo(() => {
+    function name(id) {
+      if (kind === "units") return stats.champion_names?.[id] || short(id);
+      if (kind === "items") return stats.item_names?.[id] || short(id);
+      if (kind === "traits") return traitMeta[id]?.name || stats.trait_names?.[id] || short(id);
+      const [trait, carry] = id.split(" :: ");
+      return stats.comp_names?.[id] || [traitMeta[trait]?.name || short(trait),
+        carry && (stats.champion_names?.[carry] || short(carry))].filter(Boolean).join(" ");
+    }
+    // Rank on ONE common date. All keeps intermittent series available,
+    // with a dash if the inspected date lacks a published observation.
+    return Object.entries(data?.series?.[kind] || {})
+      .map(([id, points]) => ({ id, points, name: name(id), value: points.find((p) => p.d === last)?.[metric] }))
+      .filter((r) => !topN || r.value != null)
+      .sort((a, b) => a.value == null || b.value == null
+        ? Number(a.value == null) - Number(b.value == null)
+        : metric === "place" ? a.value - b.value : b.value - a.value)
+      .slice(0, topN || Infinity)
+      .map((r, i) => ({ ...r, color: COLORS[i % COLORS.length] }));
+  }, [data, kind, metric, topN, last, stats, traitMeta]);
 
-  const series = useMemo(() => {
-    if (!data?.series?.[kind]) return [];
-    const m = METRICS[metric];
-    const rows = Object.entries(data.series[kind])
-      .filter(([, pts]) => pts.length >= 2)
-      .map(([id, points]) => {
-        const last = points[points.length - 1];
-        return { id, points, last: last[m.key], sample: points.reduce((s, p) => s + p.n, 0) };
-      });
-    // Ranked by the metric on show, not by sample: a "top 10 by play rate"
-    // list and a "top 10 by placement" list are different questions, and
-    // ranking both by volume would answer neither.
-    rows.sort((a, b) => (m.better === "low" ? a.last - b.last : b.last - a.last));
-    return rows.slice(0, topN).map((r, i) => ({
-      ...r, name: nameOf[kind](r.id), color: LINE_COLORS[i % LINE_COLORS.length],
-    }));
-  }, [data, kind, metric, topN, nameOf]);
+  if (!current) return <p className="feed-loading" role="status"><RefreshCw size={17} className="animate-spin" />Loading trends…</p>;
+  if (feed.failed || days.length < 2) return (
+    <p className="feed-message" role="status">
+      {feed.failed ? "Trend history couldn’t load." : "This sample needs at least two match days to show trends."}
+      <button onClick={() => setAttempt((n) => n + 1)}>Retry</button>
+    </p>
+  );
 
-  if (status === "loading") {
-    return (
-      <p className="flex items-center justify-center gap-2 text-[12.5px] py-16" style={{ color: "var(--dim)" }}>
-        <RefreshCw size={13} className="animate-spin" /> Loading trend history…
-      </p>
-    );
-  }
-
-  if (status === "error" || !data?.days?.length) {
-    return (
-      <div>
-        <div className="flex items-start gap-2 text-[12px] rounded px-3 py-2.5 border"
-             style={{ color: "var(--warn)", borderColor: "var(--warn)33", background: "var(--warn)0A" }}>
-          <AlertTriangle size={13} className="mt-[2px] shrink-0" />
-          <span>
-            No trend history for this slice yet. Trends are bucketed by match date, so they
-            appear once the store holds matches spanning more than one day — run
-            <span className="mono"> ./run-crawl.sh </span> again and republish.
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  const m = METRICS[metric];
-  const first = data.days[0], last = data.days[data.days.length - 1];
-
+  const index = days.includes(day) ? days.indexOf(day) : days.length - 1;
+  const inspect = (i) => setDay(days[i]);
+  const patch = data.day_patches?.[days[index]];
+  const stale = Date.now() - Date.parse(last) >= 7 * DAY;
+  const format = (value) => metric === "place" ? value.toFixed(2) : pct(value);
+  const caption = {
+    place: "Better finishes appear higher, closer to 1st",
+    rate: "Share of boards in the sample",
+    win: "Share of finishes in 1st place",
+    top4: "Share of finishes in the top four",
+  };
   return (
-    <div>
-      <PageHeader title="Daily Performance">
-        <p className="text-[11px] mt-1" style={{ color: "var(--muted)" }}>
-          {first} → {last} · {num(Object.values(data.day_samples).reduce((a, b) => a + b, 0))} boards across the window
-        </p>
-      </PageHeader>
-
-      <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
-        <SegmentedToggle value={kind} onChange={(k) => { setKind(k); setFocus(null); }} options={KINDS} />
-        <FilterChips label="metric" value={metric} onChange={setMetric}
-                     options={Object.entries(METRICS).map(([k, v]) => [k, v.label])} />
-        <FilterChips label="show" value={topN} onChange={setTopN}
-                     options={[[10, "Top 10"], [25, "Top 25"], [999, "All"]]} />
+    <section className="trends">
+      <header>
+        <h2 className="section-title">{date(days[0], true)} – {date(last, true)}</h2>
+        {stale && <strong>Historical</strong>}
+        <span>{num(days.reduce((total, d) => total + data.day_samples[d], 0))} boards · {days.length} match days</span>
+      </header>
+      <div className="trend-filters">
+        <div>
+          {Object.entries(KINDS).map(([id, label]) => (
+            <button key={id} aria-pressed={kind === id} onClick={() => { setKind(id); setSelected(null); }}>{label}</button>
+          ))}
+        </div>
+        <select aria-label="Trend metric" value={metric} onChange={(e) => { setMetric(e.target.value); setSelected(null); }}>
+          {Object.entries(METRICS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+        <select aria-label="Series shown" value={topN} onChange={(e) => { setTopN(Number(e.target.value)); setSelected(null); }}>
+          {[5, 10, 25, 0].map((n) => <option key={n} value={n}>{n ? `Top ${n}` : "All"}</option>)}
+        </select>
       </div>
-
-      <div className="rounded-lg border p-2" style={{ borderColor: "var(--line)", background: "var(--surface)" }}>
-        <p className="text-[10px] uppercase tracking-wider px-2 pt-1" style={{ color: "var(--muted)" }}>
-          {m.label} · better is {m.better === "low" ? "lower" : "higher"}, so up is better on this axis
-        </p>
-        <LineChart series={series} metric={metric} days={data.days}
-                   patchByDay={data.day_patches || {}} focus={focus} onFocus={setFocus} />
-      </div>
-
-      <div className="flex flex-wrap gap-1.5 mt-3">
-        {series.map((s) => (
-          <button key={s.id}
-                  onMouseEnter={() => setFocus(s.id)} onMouseLeave={() => setFocus(null)}
-                  onClick={() => setFocus(focus === s.id ? null : s.id)}
-                  className="flex items-center gap-2 rounded-lg border px-2 py-1 transition-colors"
-                  style={{
-                    borderColor: focus === s.id ? s.color : "var(--line)",
-                    background: focus === s.id ? `color-mix(in srgb, ${s.color} 12%, transparent)` : "transparent",
-                    opacity: focus && focus !== s.id ? 0.45 : 1,
-                  }}>
-            <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: s.color }} />
-            {kind === "units" && <ChampionIcon src={stats.champion_icons?.[s.id]} name={s.name} size={18} />}
-            {kind === "items" && <ItemIcon src={stats.item_icons?.[s.id]} name={s.name} size={18} />}
-            <span className="text-[11.5px]">{s.name}</span>
-            <span className="mono text-[11px]" style={{ color: "var(--dim)" }}>{m.fmt(s.last)}</span>
-          </button>
-        ))}
-      </div>
-
-      <p className="text-[10.5px] mt-4 leading-relaxed max-w-3xl" style={{ color: "var(--muted)" }}>
-        The most recent day keeps filling as later crawls pull matches that were already
-        played, so its point firms up over the following runs rather than being final when
-        first drawn. Patch boundaries are marked because a line crossing one is comparing
-        two different games.
-      </p>
-    </div>
+      {!rows.length ? <p role="status">{topN ? `No results on ${date(last)}. Select All to see earlier dates.` : "No results for this category."}</p> : <>
+        <div className="trend-plot">
+          <p>{METRICS[metric]} · {caption[metric]}</p>
+          <LineChart {...{ rows, days, metric, index, inspect, format }} focus={selected} patches={data.day_patches || {}} />
+          <div className="trend-day">
+            <button className="icon-btn" aria-label="Previous match day" disabled={!index}
+                    onClick={() => inspect(index - 1)}><ChevronLeft size={18} /></button>
+            <label><CalendarDays size={15} />
+              <select aria-label="Inspect match day" value={days[index]} onChange={(e) => setDay(e.target.value)}>
+                {days.map((d) => <option key={d} value={d}>{date(d, true)}</option>)}
+              </select>
+            </label>
+            <button className="icon-btn" aria-label="Next match day" disabled={index === days.length - 1}
+                    onClick={() => inspect(index + 1)}><ChevronRight size={18} /></button>
+            <span aria-live="polite">{num(data.day_samples[days[index]])} boards · {patch ? `Patch ${patch}` : "Patch unavailable"}</span>
+          </div>
+        </div>
+        <p>Ranked by {METRICS[metric].toLowerCase()} on {date(last)}. {index !== days.length - 1 && `Showing values for ${date(days[index])}. `}
+          Select a name to highlight its line.</p>
+        <div className="trend-legend">
+          {rows.map((r) => {
+            const point = r.points.find((p) => p.d === days[index]);
+            return (
+              <button key={r.id} aria-pressed={selected === r.id} style={{ "--series": r.color }}
+                      onClick={() => setSelected(selected === r.id ? null : r.id)}>
+                {kind === "units" && <ChampionIcon src={stats.champion_icons?.[r.id]} name={r.name} size={26} />}
+                {kind === "items" && <ItemIcon src={stats.item_icons?.[r.id]} name={r.name} size={26} />}
+                <span>{r.name}</span>
+                <strong>{point ? format(point[metric]) : "—"}<small>{point ? `${num(point.n)} boards` : "No sample"}</small></strong>
+              </button>
+            );
+          })}
+        </div>
+        <p>Dates use UTC. Gaps indicate insufficient data. The latest day may be incomplete.</p>
+      </>}
+    </section>
   );
 }

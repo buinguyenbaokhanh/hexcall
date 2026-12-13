@@ -311,7 +311,12 @@ CHAT_MAX_CHARS = 500
 
 @app.post("/api/chat")
 def chat():
-    from chat import answer, NoKey
+    try:
+        from chat import answer, NoKey
+    except ModuleNotFoundError as exc:
+        if exc.name != "anthropic":
+            raise
+        return jsonify({"error": "Chat is unavailable. Install the optional chat dependencies on the API server."}), 503
 
     body = request.get_json(silent=True) or {}
     question = (body.get("question") or "").strip()

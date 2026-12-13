@@ -34,3 +34,6 @@ pipeline/scheduler_state.json
 pipeline/stats*.json
 pipeline/review.json
 crawl.log
+
+app/test-results/
+app/playwright-report/

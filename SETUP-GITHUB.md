@@ -1,81 +1,39 @@
-# Putting this on GitHub
+# Deploy HexCall to GitHub Pages
 
-## 1. Check nothing sensitive is staged
+The site serves the React client and the aggregate files tracked in `data/`. GitHub Pages needs no credentials. Personal match lookup and chat require a separate API server.
 
-The `.gitignore` covers keys, the match database, and generated stats. Verify before
-your first push:
+## Deploy the checked-in snapshot
 
-```bash
-git init
-git add -A
-git status              # scan this list — no .env, no *.db, no RGAPI- strings
-git diff --cached | grep -i "RGAPI" && echo "STOP: key found" || echo "clean"
-```
+1. Open your repository’s **Settings → Pages** and select **GitHub Actions** as the source.
+2. On **Actions → deploy-site**, choose **Run workflow** on `main`. The [deployment workflow](.github/workflows/deploy.yml) also runs when relevant files change on `main`.
+3. Open the deployment URL from the completed run. Check that the sample selector, comp details and Trends page load. The date shown in the app reflects the games in the sample.
 
-If a key ever does get committed, rotating it at developer.riotgames.com is faster and
-safer than rewriting history. Do both.
-
-## 2. First commit
+To verify a project-site build locally, replace `hexcall` with your repository name.
 
 ```bash
-git commit -m "HexCall: TFT decision-assist tool with conditional comp statistics"
-git branch -M main
-git remote add origin git@github.com:YOU/hexcall.git
-git push -u origin main
+cd app
+npm ci
+VITE_BASE=/hexcall/ npm run build:static
+VITE_BASE=/hexcall/ npm run preview
 ```
 
-## 3. Repo presentation
+Open [the local preview](http://localhost:4173/hexcall/).
 
-**Description:** `TFT decision-assist tool — conditional comp statistics from the Riot API, plus personal leak detection`
+## Enable daily match collection
 
-**Topics:** `teamfight-tactics` `riot-api` `react` `python` `data-pipeline` `game-analytics` `vite` `sqlite`
+1. Obtain an appropriate [Riot developer key](https://developer.riotgames.com/) for your deployment.
+2. Create the repository secret `RIOT_API_KEY` under **Settings → Secrets and variables → Actions**. Keep it out of the client bundle, including all `VITE_` variables.
+3. Ensure your repository allows the [crawl workflow](.github/workflows/crawl.yml) to update `data/` on the default branch and dispatch the deploy workflow. Check branch protection and Actions permissions if a push fails.
+4. Run **Actions → crawl-and-publish** on the default branch. It also runs daily. Review the logs and the resulting data commit. When no sample passes the publication thresholds, the existing site stays available.
 
-**Add screenshots.** A README with images gets read; one without gets skimmed. Capture:
-1. The recommender with augments selected, showing the ranking reorder
-2. The review tab with leaks detected
+The crawler caches its SQLite store between runs. The publisher chooses the set from ranked matches. Changing `CACHE_GENERATION` starts a clean cache when needed.
 
-```bash
-mkdir -p docs/img
-# save screenshots there, then reference in README.md:
-# ![Recommender](docs/img/recommender.png)
-```
+## Keep patch labels accurate
 
-Put them near the top, right after the intro paragraph.
+Check [Riot’s TFT schedule](https://support.riotgames.com/en-us/tft/events/patch-schedule-teamfight-tactics/) and update `PATCH_CALENDAR` in [providers.py](pipeline/providers.py) when Riot confirms dates. Verify the rollout window when a release moves. The publisher excludes ambiguous dates from patch rankings. Trend charts can include later match days.
 
-## 4. What to say about it
+If the latest ranked match stays old despite successful builds, inspect the set, patch, unassigned matches and sample counts in the crawl logs. A new build timestamp alone does not establish fresh rankings.
 
-The parts worth leading with in an interview or portfolio blurb, roughly in order of
-how much they differentiate you:
+## Before pushing local changes
 
-- **The statistical model.** Conditional lift with empirical-Bayes shrinkage, and the
-  reasoning for why unshrunk lifts produce a misleading leaderboard. Most data projects
-  stop at "I computed averages."
-- **Testing without live data.** Synthetic matches with planted ground truth let the
-  aggregation and leak detection be validated with no API key and no network. That's a
-  real engineering answer to "how do you test a data pipeline."
-- **Constraints as design input.** Riot's policy forbids real-time in-game
-  recommendations; the architecture treats that as a product decision rather than
-  something to work around. Being able to explain a constraint you *didn't* fight is
-  more interesting than a feature list.
-- **Honest failure modes.** The UI distinguishes live data from a stale snapshot,
-  withholds under-sampled slices, and surfaces confidence. Knowing when not to show a
-  number is a senior instinct.
-
-## 5. Enable the automated crawl
-
-`.github/workflows/crawl.yml` crawls once a day, commits the refreshed `data/`, and
-dispatches `deploy.yml` to redeploy Pages. The schedule is on.
-
-1. Settings → Secrets and variables → Actions → New secret: `RIOT_API_KEY`, set to
-   the registered product key from the app's page in the developer portal
-2. Settings → Pages → Source: **GitHub Actions**
-3. Actions → crawl-and-publish → **Run workflow** to publish without waiting a day
-
-It needs the registered key, which doesn't expire. A development key would fail
-the schedule from day two, and a workflow with a long red failure history looks
-worse on a portfolio repo than no workflow at all. If the secret is missing or
-the key stops working, the run fails loudly rather than going green with nothing
-crawled.
-
-When a new TFT set launches, change `TFT_SET` at the top of `crawl.yml`. The match
-store's cache key follows it, so the new set starts from a clean store.
+Use `git status --short` and `git diff --cached` to check staged files. Keep local environment files, SQLite stores, raw match records and credentials private. Revoke any exposed key promptly.

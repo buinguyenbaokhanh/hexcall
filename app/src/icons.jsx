@@ -10,11 +10,12 @@ import { HoverCard } from "./HoverCard.jsx";
 // a small styled placeholder instead of a broken image icon.
 
 export function ChampionIcon({ src, name, size = 24, className = "" }) {
-  const [broken, setBroken] = useState(false);
+  const [failed, setFailed] = useState(null);
+  const broken = failed === src;
   const initial = (name || "?").trim().slice(0, 1).toUpperCase();
   if (!src || broken) {
     return (
-      <div
+      <span
         className={`shrink-0 rounded-full flex items-center justify-center font-semibold select-none ${className}`}
         // --dim on --faint is 3.28:1, under the 4.5:1 this needs. The initial
         // is the only identification a unit has whenever Data Dragon hasn't
@@ -23,7 +24,7 @@ export function ChampionIcon({ src, name, size = 24, className = "" }) {
         title={name}
       >
         {initial}
-      </div>
+      </span>
     );
   }
   return (
@@ -32,7 +33,7 @@ export function ChampionIcon({ src, name, size = 24, className = "" }) {
       alt={name || ""}
       title={name}
       loading="lazy"
-      onError={() => setBroken(true)}
+      onError={() => setFailed(src)}
       className={`shrink-0 rounded-full object-cover border ${className}`}
       style={{ width: size, height: size, borderColor: "var(--line)" }}
     />
@@ -42,31 +43,33 @@ export function ChampionIcon({ src, name, size = 24, className = "" }) {
 // Small icon used inside the tooltip's "combine" recipe row -- no nested
 // tooltip of its own, just the picture.
 function MiniItemIcon({ src, name, size = 22 }) {
-  const [broken, setBroken] = useState(false);
+  const [failed, setFailed] = useState(null);
+  const broken = failed === src;
   if (!src || broken) {
-    return <div className="shrink-0 rounded" style={{ width: size, height: size, background: "var(--faint)", border: "1px solid var(--line)" }} />;
+    return <span className="shrink-0 rounded" style={{ width: size, height: size, background: "var(--faint)", border: "1px solid var(--line)" }} />;
   }
   return (
-    <img src={src} alt={name || ""} loading="lazy" onError={() => setBroken(true)}
+    <img src={src} alt={name || ""} loading="lazy" onError={() => setFailed(src)}
          className="shrink-0 rounded border" style={{ width: size, height: size, borderColor: "var(--line)" }} />
   );
 }
 
 export function ItemIcon({ src, name, size = 20, className = "", meta = null }) {
-  const [broken, setBroken] = useState(false);
+  const [failed, setFailed] = useState(null);
+  const broken = failed === src;
   const img = !src || broken ? (
-    <div
-      className={`shrink-0 rounded ${className}`}
-      style={{ width: size, height: size, background: "var(--faint)", border: "1px solid var(--line)" }}
+    <span
+      className={`shrink-0 rounded inline-grid place-items-center font-semibold ${className}`}
+      style={{ width: size, height: size, background: "var(--faint)", fontSize: size * .45, lineHeight: 1 }}
       title={meta ? undefined : name}
-    />
+    >{name?.[0] || "·"}</span>
   ) : (
     <img
       src={src}
       alt={name || ""}
       title={meta ? undefined : name}
       loading="lazy"
-      onError={() => setBroken(true)}
+      onError={() => setFailed(src)}
       className={`shrink-0 rounded border ${className}`}
       style={{ width: size, height: size, borderColor: "var(--line)" }}
     />
@@ -118,10 +121,11 @@ export function ItemIcon({ src, name, size = 20, className = "", meta = null }) 
 }
 
 export function AugmentIcon({ src, name, size = 24, className = "" }) {
-  const [broken, setBroken] = useState(false);
+  const [failed, setFailed] = useState(null);
+  const broken = failed === src;
   if (!src || broken) {
     return (
-      <div
+      <span
         className={`shrink-0 rounded flex items-center justify-center ${className}`}
         style={{
           width: size, height: size,
@@ -131,7 +135,7 @@ export function AugmentIcon({ src, name, size = 24, className = "" }) {
         title={name}
       >
         <Sparkles size={Math.round(size * 0.55)} style={{ color: "var(--accent)" }} />
-      </div>
+      </span>
     );
   }
   return (
@@ -140,7 +144,7 @@ export function AugmentIcon({ src, name, size = 24, className = "" }) {
       alt={name || ""}
       title={name}
       loading="lazy"
-      onError={() => setBroken(true)}
+      onError={() => setFailed(src)}
       className={`shrink-0 rounded border ${className}`}
       style={{ width: size, height: size, borderColor: "var(--line)" }}
     />

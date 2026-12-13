@@ -1,0 +1,32 @@
+.trends { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.trends > header, .trend-filters, .trend-day, .trend-day label { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.trends h2 { color: var(--text); }
+.trends header strong { color: var(--accent); font-weight: 600; }
+.trend-filters { margin: 15px 0; gap: 8px; }
+.trend-filters > div { display: flex; gap: 3px; background: var(--surface); border: 1px solid var(--line); padding: 3px; border-radius: 9px; margin-right: auto; }
+.trend-filters button { padding: 7px 14px; font-weight: 550; border-radius: 6px; }
+.trend-filters button:hover, .trend-filters button[aria-pressed=true] { background: var(--raised); color: var(--accent); }
+.trends select { color: var(--text); background: var(--surface); padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; min-height: 40px; }
+.trend-plot { padding: 16px 16px 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.trend-plot > svg { display: block; margin-block: 8px; cursor: crosshair; }
+.trend-plot text { font-size: 11px; fill: var(--dim); }
+.trend-day { border-top: 1px solid var(--line); padding-top: 6px; gap: 4px; }
+.trend-day label { color: var(--accent); gap: 0; }
+.trend-day select { border: 0; font-weight: 600; }
+.trend-day span { margin-left: auto; }
+.trend-day button:disabled { opacity: .4; }
+.trends > p { margin: 16px 0 10px; line-height: 1.55; }
+.trend-legend { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.trend-legend button { display: flex; align-items: center; gap: 9px; text-align: left; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.trend-legend button::before { content: ""; width: 4px; flex: none; background: var(--series); height: 28px; border-radius: 2px; }
+.trend-legend button:hover, .trend-legend button[aria-pressed=true] { border-color: var(--series); background: var(--raised); }
+.trend-legend strong { margin-left: auto; text-align: right; font-size: 13px; }
+.trend-legend small { display: block; color: var(--dim); font-weight: 450; white-space: nowrap; }
+@media (max-width: 650px) {
+  .trend-filters > div { width: 100%; }
+  .trend-filters button { flex: 1; padding-inline: 3px; min-height: 37px; }
+  .trend-filters select { flex: 1; }
+  .trend-plot { padding: 10px; }
+  .trend-day { justify-content: center; }
+  .trend-day span { width: 100%; text-align: center; }
+}

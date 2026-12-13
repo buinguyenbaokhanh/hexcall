@@ -1,94 +1,25 @@
-# TFT Comp Advisor — data pipeline
+# HexCall data pipeline
 
-Turns Riot's TFT match API into the comp/augment statistics the advisor UI consumes.
+The daily collector samples ranked matches and publishes aggregate JSON. The [public site](https://buinguyenbaokhanh.github.io/hexcall/) reads the files directly. [Local setup](../START-HERE.md) also supports a Flask API and a temporary synthetic demo.
 
-```
-ladder (tft-league-v1) → puuids → match ids (tft-match-v1) → match json
-        → SQLite (raw, replayable) → aggregate.py → stats.json → StatsSource → UI
-```
+## From a match to a comp
 
-## Setup
+1. [ingest.py](ingest.py) collects ladder seeds and match IDs. [riot_client.py](riot_client.py) handles routing and rate limits. SQLite retains raw records for deduplication and replay.
+2. [publish.py](publish.py) selects ranked games from one set and patch. It filters by platform and, for restricted samples, by known ladder membership.
+3. [aggregate.py](aggregate.py) identifies a board by its strongest active trait and likely carry. The carry score uses item weights with cost and star-level tie breakers. The signature allows different unit counts and flex slots to belong to the same comp.
+4. [comp_detail.py](comp_detail.py) aggregates the units, item sets, traits and final levels associated with each comp. [static_data.py](static_data.py) resolves game names, metadata, icons and available team codes.
+5. [trends.py](trends.py) groups results by match day. The publisher assembles a build under `public/builds/` and switches `public/current` when the build is ready. Only the staged aggregates go in the repository's [data directory](../data).
 
-```bash
-pip install requests
-export RIOT_API_KEY=RGAPI-...          # developer.riotgames.com
-python ingest.py --platform na1 --tiers challenger grandmaster --lookback-days 3
-python aggregate.py --db tft.db --set 18 --out stats.json
-```
+## Coverage and patch boundaries
 
-Development keys expire every 24 hours; the registered HexCall personal key
-does not. Both are rate limited to 20 req/s and 100 req/2min, and
-`riot_client.py` enforces those budgets and backs off on 429s. That is enough
-for the daily three-region crawl in `.github/workflows/crawl.yml`; anything much
-heavier needs a production key.
+The default set selection prefers the newest set with at least 200 ranked matches. Patch selection prefers the newest patch with at least 1,200 matches within that set. If no candidate clears a selection threshold, the selector tries the best-sampled candidate. Publication still requires at least 4,000 boards and five eligible comps per sample. Each ranked comp needs at least 200 boards.
 
-## Files
+When a match has no usable game version, the publisher consults [the patch calendar](providers.py). It excludes ambiguous rollout dates and checks the set number before assigning a patch. A stored calendar estimate can change when the calendar is updated. Missing patch coverage prevents a new mixed-patch ranking from replacing the previous publication. Trends may show later days with an unknown patch.
 
-| File | Does |
-|---|---|
-| `riot_client.py` | Rate-limited API client, retry/backoff, routing tables |
-| `ingest.py` | Ladder crawl → raw match store (checkpointed, resumable) |
-| `aggregate.py` | Comp clustering, augment stats, augment→comp lift |
-| `static_data.py` | Data Dragon names/icons, key-free, with ID fallback |
-| `providers.py` | `StatsSource` interface + Riot / licensed-provider adapters |
-| `test_pipeline.py` | Validates aggregation against synthetic matches with known ground truth |
+Inspect `last_match_at` for the newest match in a sample. The build timestamp records when the aggregates were created. The two can differ substantially when a new set launches, collection is interrupted or the calendar needs an update.
 
-`python test_pipeline.py` runs without an API key and confirms the aggregation
-recovers planted comp strengths, augment strengths, and augment×comp synergies,
-and that Legend augments are filtered.
+## Interpretation
 
-## Compliance constraints baked in
+Each player in a sampled match contributes a board subject to the selected filters. Final-board outcomes cannot establish whether an item, level or champion caused a higher finish. The current Riot feed has no per-player augment choices. The advisor uses [catalogue matching rules](../app/src/fit.jsx). Pair statistics in synthetic fixtures validate aggregation code and do not supply public recommendations.
 
-From Riot's TFT game policy — these shape the product, not just the code:
-
-1. **No Legend augment win rates.** Filtered in `aggregate.py`
-   (`LEGEND_AUGMENT_PREFIXES`). Verify the ID pattern each set.
-2. **No real-time game-state recommendations.** Static pre-game guidance is
-   explicitly allowed; recommendations that "adjust in real time based on the
-   player's actions in game and give direct prescriptions" are not. Keep augment
-   entry manual and player-driven. Do not read game state.
-3. **No opponent/lobby scouting during gameplay**, including aggregate stats on
-   other players in the lobby.
-4. **Register the product** with Riot regardless of whether it uses official
-   APIs, and keep a free tier if you monetize.
-
-The practical line: you are shipping a *reference tool the player consults*, not
-an *assistant that watches the game and tells them what to do*.
-
-## Why self-aggregation over a stats provider
-
-I originally offered "use an existing provider" as the easy path. On checking,
-that's shakier than it sounded — the major TFT stats sites have no public
-developer API, only internal endpoints, and MetaTFT's ToS claims ownership of
-their platform data. Riot separately requires monetized products to be
-"transformative," which reselling someone else's numbers is not.
-
-So: aggregate it yourself (`RiotDerivedSource`), use Data Dragon for static
-assets, and approach a provider for a *licensed* feed only if you want one —
-`LicensedProviderSource` is the adapter shell for that. Several of these sites
-are 1–2 person teams and are reachable if you just ask.
-
-## Where the actual product differentiation is
-
-Every stats site shows "augment X averages 4.1." Few show it *conditionally*:
-
-```
-RichGetRicher → Stargazer/Fast9 comps   avg 2.79   lift -0.88   n=2176
-RichGetRicher → Reroll comps            avg 5.40   lift +0.31   n=1474
-```
-
-That conditional table is what makes "given these augments, build this" a real
-recommendation instead of a restated tier list. It falls straight out of
-`augment_comp_pairs` and it's what the UI's fit score should be weighted on
-once you swap the placeholder tags for real numbers.
-
-## Next steps
-
-- Wire `RiotDerivedSource` into the UI, replacing the hardcoded `COMPS`/`AUGMENTS`
-  arrays; scoring becomes `lift_vs_comp` lookups instead of tag matching.
-- Fill `COMP_NAMES` in `providers.py` with community comp names per patch.
-- Add a nightly job: crawl → aggregate → publish `stats.json` behind a CDN.
-- Add rank-tier splits (Challenger vs Emerald) — comps that need tight execution
-  look very different at each, and that's genuinely useful to surface.
-- Improve `carry_unit()` by weighting offensive vs defensive items from
-  `tft-item.json` rather than counting item slots.
+The crawler keeps raw match data, ladder identifiers and credentials outside the public directory. Run [the tests](../START-HERE.md#run-checks) before changing the sample definitions. See [deployment](DEPLOYMENT.md) for publication and troubleshooting.

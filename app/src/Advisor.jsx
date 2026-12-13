@@ -1,447 +1,361 @@
-import React, { useMemo, useState } from "react";
-import { Search, X, Sparkles, Anchor, Shuffle, ArrowRight, Info, Check } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import {
+  ArrowUpRight, Check, ChevronDown, Info, Plus, RotateCcw, Search, X,
+} from "lucide-react";
 import { AugmentIcon, ChampionIcon, ItemIcon, carryIdFromSig } from "./icons.jsx";
-import { HoverCard } from "./HoverCard.jsx";
 import { rankComps, pivotAdvice, augmentTypes, fitScore } from "./fit.jsx";
-import { TeamCodeButton } from "./Comps.jsx";
+import { TeamCodeButton } from "./TeamCodeButton.jsx";
+import "./advisor.css";
 
-const RARITY = { Silver: "#9FB0C4", Gold: "#F0B429", Prismatic: "#8FE3D2" };
-const STAGES = [
-  { slot: 0, stage: "2-1", label: "1st augment", blurb: "This sets your direction." },
-  { slot: 1, stage: "3-2", label: "2nd augment", blurb: "Reinforce what you committed to." },
-  { slot: 2, stage: "4-2", label: "3rd augment", blurb: "Too late to pivot — take what fits." },
-];
+const RARITY = { Silver: "#bbccde", Gold: "#ffcf76", Prismatic: "#96eddf" };
+const STAGES = ["2-1", "3-2", "4-2"];
+const EMPTY = [null, null, null];
+const normalize = (s) => s.toLowerCase().replace(/['’]/g, "").trim();
 
-function AugmentPick({ a, onClick, disabled }) {
-  return (
-    <HoverCard as="div" className="w-full"
-               card={
-                 <>
-                   <span className="flex items-center gap-2 mb-1.5">
-                     <AugmentIcon src={a.icon} name={a.name} size={26} />
-                     <span className="min-w-0">
-                       <span className="display text-[13px] block" style={{ color: "var(--text)" }}>{a.name}</span>
-                       {a.rarity && (
-                         <span className="text-[9.5px] uppercase tracking-wider"
-                               style={{ color: RARITY[a.rarity] }}>{a.rarity}</span>
-                       )}
-                     </span>
-                   </span>
-                   {a.description && (
-                     <span className="block text-[11.5px] leading-relaxed whitespace-pre-line"
-                           style={{ color: "var(--text)", opacity: 0.85 }}>{a.description}</span>
-                   )}
-                 </>
-               }>
-      <button disabled={disabled} onClick={onClick}
-              className={`w-full text-left rounded px-2 py-[6px] border row-hover ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
-              style={{ borderColor: "transparent" }}>
-        <span className="flex items-center gap-2 min-w-0">
-          <span className="shrink-0 rounded p-[1.5px]"
-                style={{ border: `1.5px solid ${RARITY[a.rarity] || "var(--line)"}` }}>
-            <AugmentIcon src={a.icon} name={a.name} size={20} />
-          </span>
-          <span className="text-[12px] truncate flex-1">{a.name}</span>
-          {[...augmentTypes(a)].slice(0, 1).map((t) => (
-            <span key={t} className="text-[9px] px-1 py-[1px] rounded shrink-0"
-                  style={{ color: "var(--dim)", background: "var(--raised)" }}>{t}</span>
-          ))}
-        </span>
-      </button>
-    </HoverCard>
-  );
+// The same augment often has multiple catalogue IDs. Keep separate entries
+// when the named champions or traits differ (e.g. the Beast Within variants).
+function catalogue(meta, ctx) {
+  const entries = new Map();
+  for (const [id, m] of Object.entries(meta || {})) {
+    if (!m.name) continue;
+    const units = (m.refs?.champions || []).map((key) => ctx.championNames[key] || key);
+    const traits = (m.refs?.traits || []).map((key) => ctx.traitNames[key] || key);
+    const key = JSON.stringify([normalize(m.name), units, traits]);
+    const previous = entries.get(key);
+    if (previous && (previous.rarity || !m.rarity)) continue;
+    const tags = [...traits, ...units, ...augmentTypes(m)];
+    entries.set(key, {
+      ...m, id, tags, term: normalize(m.name),
+      searchable: normalize([m.name, ...tags, m.description].join(" ")),
+    });
+  }
+  return [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function CompCard({ comp, stats, itemMeta, traitMeta, onOpen, highlight }) {
-  const p = comp.profile || {};
-  return (
-    <button onClick={() => onOpen(comp)}
-            className="w-full text-left rounded-lg border p-3 row-hover"
-            style={{ background: "var(--bg)",
-                     borderColor: highlight ? "var(--signal)" : "var(--line)" }}>
-      <div className="flex items-center gap-3">
-        <ChampionIcon src={stats.champion_icons?.[carryIdFromSig(comp.sig)]} name={comp.name} size={38} />
-        <div className="flex-1 min-w-0">
-          <p className="display text-[14px] truncate">{comp.name}</p>
-          <p className="mono text-[10.5px]" style={{ color: "var(--dim)" }}>
-            {(comp.top4_rate * 100).toFixed(0)}% top4 · n={comp.n.toLocaleString()}
-            {p.finish_level ? ` · finishes lv${p.finish_level}` : ""}
-            {p.reroll ? ` · rerolls ${p.three_stars.join(", ")}` : ""}
-          </p>
-        </div>
-        <span className="text-right shrink-0">
-          <p className="mono text-[19px] font-bold"
-             style={{ color: comp.avg_placement < stats.baseline_placement ? "var(--signal)" : "var(--text)" }}>
-            {comp.avg_placement.toFixed(2)}
-          </p>
-          <span className="flex justify-end mt-1"><TeamCodeButton code={comp.team_code} /></span>
-        </span>
-      </div>
-
-      {comp.board?.length > 0 && (
-        <div className="flex gap-1 flex-wrap mt-2">
-          {comp.board.slice(0, 9).map((u) => (
-            <span key={u.id} className="rounded-full p-[1.5px]"
-                  style={{ border: `1.5px solid ${u.carry ? "var(--accent)" : "transparent"}` }}>
-              <ChampionIcon src={u.icon} name={u.name} size={24} />
-            </span>
-          ))}
-        </div>
-      )}
-
-      {comp.reasons?.length > 0 && (
-        <ul className="mt-2 space-y-[2px]">
-          {comp.reasons.slice(0, 3).map((r, i) => (
-            <li key={i} className="flex items-start gap-1.5 text-[11px]" style={{ color: "var(--signal)" }}>
-              <Check size={11} className="mt-[2px] shrink-0" />
-              <span style={{ color: "var(--dim)" }}>{r}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </button>
-  );
-}
-
-/**
- * The staged augment advisor.
- *
- * The premise the tool is built on: your first augment sets a direction, and
- * the next two should usually reinforce it. Pivoting is possible and sometimes
- * right, but it costs the items and board you already committed -- so the
- * default answer here is "stay", and a pivot is only named when the
- * alternative is meaningfully better AND it is early enough to matter.
- *
- * Comps are RANKED by measured placement. Augments decide which comps are
- * shown and why; they never invent how good a comp is. See fit.jsx for why
- * there are no augment win rates anywhere in this flow.
- */
-export default function Advisor({ stats, augmentMeta, itemMeta, traitMeta, onOpenComp }) {
-  const [picks, setPicks] = useState([null, null, null]);
-  const [slot, setSlot] = useState(0);
+function AugmentPicker({ entries, chosen, slot, onPick, search }) {
   const [query, setQuery] = useState("");
+  const [rarity, setRarity] = useState("All");
+  const [limit, setLimit] = useState(30);
+  const [detail, setDetail] = useState(null);
+  const list = useRef(null);
+  const [expanded, setExpanded] = useState(!chosen.some(Boolean));
+  const term = normalize(query);
+  const matches = useMemo(() => {
+    const words = term.split(/\s+/);
+    const rank = (a) => a.term === term ? 0 : a.term.startsWith(term) ? 1 : a.term.includes(term) ? 2 : 3;
+    const rows = entries.filter((a) => (rarity === "All" || a.rarity === rarity)
+      && words.every((word) => a.searchable.includes(word)));
+    return term ? rows.sort((a, b) => rank(a) - rank(b)) : rows;
+  }, [entries, term, rarity]);
+  const selected = (a) => chosen.findIndex((pick) => pick?.term === a.term);
 
-  const ctx = useMemo(() => ({
-    championNames: stats.champion_names || {},
-    traitNames: Object.fromEntries(
-      Object.entries(traitMeta || {}).map(([k, v]) => [k, v.name || k])),
-  }), [stats, traitMeta]);
-
-  const comps = useMemo(
-    () => Object.entries(stats.comps || {}).map(([sig, c]) => ({
-      sig, name: stats.comp_names?.[sig] || sig, ...c })),
-    [stats]);
-
-  const chosen = picks.map((id) => (id ? { id, ...(augmentMeta?.[id] || {}) } : null));
-  const filled = chosen.filter(Boolean).length;
-
-  // Anchor = the comp the FIRST augment pointed at, carried forward.
-  const anchorRank = useMemo(
-    () => rankComps(comps, [chosen[0]], ctx), [comps, chosen[0], ctx]);
-  const anchor = filled > 0 ? anchorRank[0] : null;
-
-  const ranked = useMemo(() => rankComps(comps, chosen, ctx), [comps, chosen, ctx]);
-  const advice = useMemo(
-    () => (filled > 1 ? pivotAdvice(anchor, ranked, filled - 1) : null),
-    [anchor, ranked, filled]);
-
-  const augList = useMemo(() => {
-    let rows = Object.entries(augmentMeta || {}).map(([id, m]) => ({ id, ...m }));
-    if (query.trim()) {
-      const q = query.toLowerCase();
-      rows = rows.filter((a) => (a.name || "").toLowerCase().includes(q)
-        || (a.description || "").toLowerCase().includes(q));
-    }
-    return rows.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-  }, [augmentMeta, query]);
-
-  const setPick = (i, v) => setPicks((p) => { const n = [...p]; n[i] = v; return n; });
-  const pick = (id) => {
-    setPick(slot, id);
-    const next = picks.findIndex((p, i) => !p && i !== slot);
-    if (next >= 0) setSlot(next);
-  };
-
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6 items-start">
-      {/* Picker */}
-      <aside className="rounded-lg border p-3.5 lg:sticky lg:top-[130px]"
-             style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-        <div className="flex gap-1.5 mb-3">
-          {STAGES.map(({ slot: s, stage }) => {
-            const id = picks[s];
-            const active = slot === s;
-            return (
-              <button key={s} onClick={() => setSlot(s)}
-                      className="flex-1 rounded-lg border p-1.5 text-center transition-colors"
-                      style={{ borderColor: active ? "var(--accent)" : id ? "var(--line)" : "var(--faint)",
-                               background: active ? "color-mix(in srgb, var(--accent) 10%, transparent)" : "transparent" }}>
-                <p className="mono text-[10px] mb-1" style={{ color: active ? "var(--accent)" : "var(--dim)" }}>{stage}</p>
-                <span className="flex justify-center items-center h-[26px]">
-                  {id ? <AugmentIcon src={augmentMeta?.[id]?.icon} name={augmentMeta?.[id]?.name} size={26} />
-                      : <Sparkles size={14} style={{ color: "var(--muted)" }} />}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {picks[slot] && (
-          <button onClick={() => setPick(slot, null)}
-                  className="w-full flex items-center justify-between gap-2 text-[11.5px] rounded px-2 py-1.5 border mb-2.5"
-                  style={{ borderColor: "var(--accent)", color: "var(--accent)",
-                           background: "color-mix(in srgb, var(--accent) 10%, transparent)" }}>
-            <span className="truncate">{augmentMeta?.[picks[slot]]?.name || picks[slot]}</span>
-            <X size={11} className="shrink-0" />
-          </button>
-        )}
-
-        <p className="text-[11px] mb-2" style={{ color: "var(--dim)" }}>
-          What were you offered at <span className="mono" style={{ color: "var(--accent)" }}>{STAGES[slot].stage}</span>?
-        </p>
-
-        <div className="relative mb-2">
-          <Search size={12} className="absolute left-2.5 top-[9px]" style={{ color: "var(--dim)" }} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)}
-                 placeholder="Search augments"
-                 className="w-full rounded pl-7 pr-2 py-2 text-[12px] border outline-none focus:border-[var(--accent)]"
-                 style={{ background: "var(--bg)", borderColor: "var(--line)", color: "var(--text)" }} />
-        </div>
-
-        <div className="max-h-[calc(100vh-360px)] overflow-y-auto scroll-thin pr-1 space-y-[2px]">
-          {augList.map((a) => (
-            <AugmentPick key={a.id} a={a} onClick={() => pick(a.id)}
-                         disabled={picks.includes(a.id) && picks[slot] !== a.id} />
-          ))}
-        </div>
-      </aside>
-
-      {/* Plan */}
-      <section className="space-y-4">
-        {filled === 0 ? (
-          <div className="rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-            <h2 className="display text-[15px] font-semibold mb-1">Choose Your 2-1 Augment</h2>
-            <p className="text-[12.5px] leading-relaxed mb-3" style={{ color: "var(--dim)" }}>
-              Your first augment sets a direction. Pick it and this becomes a plan: which comps
-              it supports, why, and what to look for at 3-2 to reinforce rather than fight it.
-            </p>
-            <div className="flex items-start gap-2 text-[11px] rounded px-2.5 py-2 border"
-                 style={{ borderColor: "var(--line)", color: "var(--dim)" }}>
-              <Info size={12} className="mt-[2px] shrink-0" style={{ color: "var(--accent)" }} />
-              <span>
-                Comps are ranked by <strong style={{ color: "var(--text)" }}>measured placement</strong>.
-                Augments decide which are shown and why — there are no augment win rates here,
-                because Riot's match API records no augments for anyone to measure.
-              </span>
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Verdict */}
-            <div className="rounded-lg border p-4"
-                 style={{ background: "var(--surface)",
-                          borderColor: advice?.kind === "pivot" ? "var(--warn)" : "var(--signal)" }}>
-              <div className="flex items-center gap-2 mb-2.5">
-                {advice?.kind === "pivot"
-                  ? <Shuffle size={14} style={{ color: "var(--warn)" }} />
-                  : <Anchor size={14} style={{ color: "var(--signal)" }} />}
-                <h2 className="display text-[14px] font-semibold"
-                    style={{ color: advice?.kind === "pivot" ? "var(--warn)" : "var(--signal)" }}>
-                  {filled === 1 ? "Recommended Comp"
-                    : advice?.kind === "pivot" ? "Consider a Pivot"
-                    : advice?.kind === "hold" ? "Keep Your Current Comp"
-                    : "Stay the Course"}
-                </h2>
-                <span className="mono text-[10.5px]" style={{ color: "var(--dim)" }}>
-                  after {filled} of 3
-                </span>
-              </div>
-
-              {advice?.kind === "hold" && advice.alternative && (
-                <p className="text-[12px] mb-2.5" style={{ color: "var(--dim)" }}>
-                  {advice.alternative.name} rates {advice.gain > 0 ? advice.gain.toFixed(2) : "0.00"} better,
-                  {" "}but you'd abandon the items and board you've already committed
-                  {filled > 2 ? " and it's 4-2 — too late." : ". Not worth it below ~0.15."}
-                </p>
-              )}
-              {advice?.kind === "pivot" && advice.alternative && (
-                <p className="text-[12px] mb-2.5" style={{ color: "var(--dim)" }}>
-                  <span style={{ color: "var(--text)" }}>{advice.anchor.name}</span>
-                  <ArrowRight size={11} className="inline mx-1.5" />
-                  <span style={{ color: "var(--text)" }}>{advice.alternative.name}</span>
-                  {" "}— worth {advice.gain.toFixed(2)} placement, and it's still early enough to move.
-                </p>
-              )}
-
-              <CompCard comp={advice?.kind === "pivot" ? advice.alternative : (anchor || ranked[0])}
-                        stats={stats} itemMeta={itemMeta} traitMeta={traitMeta}
-                        onOpen={onOpenComp} highlight />
-
-              {/* Closing the loop: the augment picked the comp, the comp picks
-                  the build. Same question a player asks next, so it shouldn't
-                  need another tab. */}
-              <BuildPlan comp={advice?.kind === "pivot" ? advice.alternative : (anchor || ranked[0])}
-                         itemMeta={itemMeta} />
-            </div>
-
-            {/* Next augment guidance */}
-            {filled < 3 && (
-              <div className="rounded-lg border p-4" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-                <h3 className="display text-[13px] font-semibold mb-1">
-                  Augments for Stage {STAGES[filled].stage}
-                </h3>
-                <p className="text-[11.5px] mb-2.5" style={{ color: "var(--dim)" }}>
-                  {STAGES[filled].blurb} These support{" "}
-                  <span style={{ color: "var(--text)" }}>{(anchor || ranked[0])?.name}</span>:
-                </p>
-                <NextAugments comp={anchor || ranked[0]} augmentMeta={augmentMeta}
-                              taken={picks.filter(Boolean)} ctx={ctx} />
-              </div>
-            )}
-
-            {/* Other comps that fit */}
-            <div>
-              <h3 className="display text-[13px] mb-2">Other Comps Your Augments Support</h3>
-              <div className="space-y-2">
-                {ranked.filter((c) => c.sig !== (anchor || ranked[0])?.sig && c.fit > 0)
-                       .slice(0, 4)
-                       .map((c) => (
-                  <CompCard key={c.sig} comp={c} stats={stats} itemMeta={itemMeta}
-                            traitMeta={traitMeta} onOpen={onOpenComp} />
-                ))}
-                {ranked.filter((c) => c.fit > 0).length <= 1 && (
-                  <p className="text-[12px]" style={{ color: "var(--dim)" }}>
-                    No other comp has a known link to your augments. That usually means the
-                    augment is generic — take the strongest comp on the Comps tab instead.
-                  </p>
-                )}
-              </div>
-            </div>
-          </>
-        )}
-      </section>
-    </div>
-  );
-}
-
-/**
- * What to build for the anchored comp: the carry's measured best item set, and
- * the components it costs.
- *
- * Components come from inverting the item recipes rather than a hand-kept
- * list, so this follows the live set. The API has no round timeline, so this
- * says what the build consumes -- not when to pick each piece up.
- */
-function BuildPlan({ comp, itemMeta }) {
-  // Prefer the carry, but fall back to the most-played unit that actually has
-  // a measured build. On a thin crawl the carry often hasn't repeated one item
-  // set often enough to clear the floor, and showing nothing there is worse
-  // than showing a real build on a different unit -- as long as it says whose.
-  const board = comp?.board || [];
-  const holder = board.find((u) => u.carry && u.items?.length)
-              || board.find((u) => u.items?.length);
-  const items = holder?.items || [];
-  if (!items.length) {
-    return (
-      <p className="mt-3 text-[11.5px]" style={{ color: "var(--muted)" }}>
-        No item set has repeated often enough in this data cut to recommend a build yet.
-      </p>
-    );
+  function filter(text, tier) {
+    setQuery(text);
+    setRarity(tier);
+    setLimit(30);
+    setDetail(null);
+    list.current.scrollTop = 0;
   }
 
-  const components = [];
-  const seen = new Map();
-  for (const id of items) {
-    for (const c of itemMeta?.[id]?.recipe || []) {
-      const prev = seen.get(c.id);
-      if (prev) prev.n += 1;
-      else { const row = { ...c, n: 1 }; seen.set(c.id, row); components.push(row); }
-    }
+  function pick(a) {
+    if (!a || (selected(a) !== -1 && selected(a) !== slot)) return;
+    onPick(a.id);
   }
-  components.sort((a, b) => b.n - a.n);
 
   return (
-    <div className="mt-3 rounded-lg border p-3" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
-      <p className="text-[10px] uppercase tracking-wider mb-2" style={{ color: "var(--muted)" }}>
-        then build — on {holder.name}{holder.carry ? "" : " (the carry has no measured build yet)"}
-      </p>
-      <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
-        {items.map((id, i) => (
-          <ItemIcon key={i} src={holder.item_icons?.[i]} name={id} size={30} meta={itemMeta?.[id]} />
+    <section className="advisor-picker advisor-panel" aria-label="Augment picker" data-compact={!expanded || undefined}>
+      <div className="advisor-line">
+        <h2>{chosen[slot] ? "Replace" : "Choose"} {STAGES[slot]} augment</h2>
+        <small role="status">{matches.length} {matches.length === 1 ? "result" : "results"}</small>
+        {chosen.some(Boolean) && <button className="advisor-browse advisor-text" aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}>{expanded ? "Hide list" : "Browse"} <ChevronDown size={14} /></button>}
+      </div>
+      <div className="advisor-search">
+        <Search size={16} aria-hidden="true" />
+        <input ref={search} aria-label="Search augments" placeholder="Search augments, units or effects"
+               value={query} onFocus={() => setExpanded(true)} onChange={(e) => filter(e.target.value, rarity)}
+               onKeyDown={(e) => {
+                 if (e.key === "Enter" && term && !e.nativeEvent.isComposing) {
+                   e.preventDefault();
+                   pick(matches[0]);
+                 }
+                 if (e.key === "Escape") filter("", rarity);
+               }} />
+        {query && <button aria-label="Clear search" onClick={() => { filter("", rarity); search.current.focus(); }}><X size={16} /></button>}
+      </div>
+      <div className="advisor-filter" role="group" aria-label="Filter by rarity">
+        {["All", ...Object.keys(RARITY)].map((r) => (
+          <button key={r} aria-pressed={rarity === r} style={{ "--rarity": RARITY[r] }}
+                  onClick={() => filter(query, r)}>{r}</button>
         ))}
       </div>
-      {components.length > 0 && (
-        <>
-          <p className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-            components to prioritise
-          </p>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {components.map((c) => (
-              <span key={c.id} className="flex items-center gap-1.5 rounded border px-2 py-1"
-                    style={{ borderColor: "var(--line)" }}>
-                <ItemIcon src={c.icon} name={c.name} size={20} meta={itemMeta?.[c.id]} />
-                <span className="text-[11px]" style={{ color: "var(--dim)" }}>{c.name}</span>
-                {c.n > 1 && (
-                  <span className="mono text-[10.5px] font-bold" style={{ color: "var(--accent)" }}>×{c.n}</span>
+      <div ref={list} className="advisor-list scroll-thin">
+        {matches.slice(0, limit).map((a) => {
+          const index = selected(a);
+          const open = detail === a.id;
+          const blocked = index !== -1 && index !== slot;
+          return (
+            <div className="advisor-entry" key={a.id} style={{ "--rarity": RARITY[a.rarity] }}>
+              <div className="advisor-line">
+                <button className="advisor-add" onClick={() => pick(a)} disabled={blocked}
+                        aria-label={blocked ? `${a.name} selected at ${STAGES[index]}` : `Choose ${a.name} for ${STAGES[slot]}`}
+                        aria-describedby={`augment-${a.id}`}>
+                  <AugmentIcon src={a.icon} name={a.name} size={32} />
+                  <span>
+                    <strong>{a.name}</strong>
+                    <small id={`augment-${a.id}`}>{index !== -1 ? `Selected at ${STAGES[index]}`
+                      : [a.rarity, ...a.tags.slice(0, 3)].filter(Boolean).join(" · ")}</small>
+                  </span>
+                  {index !== -1 ? <Check size={15} /> : <Plus size={15} />}
+                </button>
+                {a.description && (
+                  <button className="advisor-toggle" aria-label={`Effect of ${a.name}`} aria-expanded={open}
+                          onClick={() => setDetail(open ? null : a.id)}><ChevronDown size={16} /></button>
                 )}
-              </span>
-            ))}
-          </div>
-        </>
-      )}
+              </div>
+              {open && <p className="advisor-effect">{a.description}</p>}
+            </div>
+          );
+        })}
+        {matches.length > limit && <button className="advisor-text" onClick={() => setLimit(limit + 30)}>Show more augments</button>}
+        {!matches.length && <div className="advisor-empty">
+          <p>No matching augments.</p>
+          {rarity !== "All" && <button className="advisor-text" onClick={() => filter(query, "All")}>Search all rarities</button>}
+          <button className="advisor-text" onClick={() => filter("", "All")}>Clear filters</button>
+        </div>}
+      </div>
+    </section>
+  );
+}
+
+function BuildPlan({ comp, itemMeta, stats }) {
+  const board = comp.board || [];
+  const holder = board.find((u) => u.carry && u.items?.length) || board.find((u) => u.items?.length);
+  if (!holder) return <p className="advisor-note">Too few repeated item builds for this comp.</p>;
+
+  const components = new Map();
+  for (const id of holder.items) {
+    for (const c of itemMeta?.[id]?.recipe || []) {
+      components.set(c.id, { ...c, n: (components.get(c.id)?.n || 0) + 1 });
+    }
+  }
+  return (
+    <div className="advisor-items">
+      <h4>Item build for {holder.name}</h4>
+      <div>
+        {holder.items.map((id, i) => {
+          const name = itemMeta?.[id]?.name || stats.item_names?.[id] || id;
+          return <span key={i}><ItemIcon src={holder.item_icons?.[i] || itemMeta?.[id]?.icon}
+                       name={name} size={23} meta={itemMeta?.[id]} />{name}</span>;
+        })}
+      </div>
+      {components.size > 0 && <p>Components · {[...components.values()].sort((a, b) => b.n - a.n)
+        .map((c) => c.name + (c.n > 1 ? ` ×${c.n}` : "")).join(", ")}</p>}
     </div>
   );
 }
 
-/** Augments that support the anchor comp, grouped by why. */
-function NextAugments({ comp, augmentMeta, taken, ctx }) {
-  const rows = useMemo(() => {
-    if (!comp) return [];
-    const out = [];
-    for (const [id, m] of Object.entries(augmentMeta || {})) {
-      if (taken.includes(id)) continue;
-      const { score, reasons } = fitScore({ id, ...m }, comp, ctx);
-      if (score > 0) out.push({ id, ...m, score, reasons });
-    }
-    return out.sort((a, b) => b.score - a.score).slice(0, 6);
-  }, [comp, augmentMeta, taken, ctx]);
-
-  if (!rows.length) {
-    return (
-      <p className="text-[12px]" style={{ color: "var(--dim)" }}>
-        Nothing in the pool has a specific link to this comp — take the best generic augment.
-      </p>
-    );
-  }
+function CompCard({ comp, stats, onOpen, featured, itemMeta }) {
+  const carry = comp.board?.find((u) => u.carry);
+  const p = comp.profile;
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-      {rows.map((a) => (
-        <HoverCard key={a.id} as="div"
-                   className="flex items-start gap-2 rounded-lg border px-2 py-1.5"
-                   card={
-                     <>
-                       <span className="flex items-center gap-2 mb-1.5">
-                         <AugmentIcon src={a.icon} name={a.name} size={26} />
-                         <span className="display text-[13px]" style={{ color: "var(--text)" }}>{a.name}</span>
-                       </span>
-                       {a.description && (
-                         <span className="block text-[11.5px] leading-relaxed whitespace-pre-line"
-                               style={{ color: "var(--text)", opacity: 0.85 }}>{a.description}</span>
-                       )}
-                     </>
-                   }>
-          <span className="shrink-0 rounded p-[1.5px] mt-[1px]"
-                style={{ border: `1.5px solid ${RARITY[a.rarity] || "var(--line)"}` }}>
-            <AugmentIcon src={a.icon} name={a.name} size={20} />
+    <article className="advisor-board advisor-panel" data-featured={featured || undefined}>
+      <div className="advisor-line">
+        <button className="advisor-open" onClick={() => onOpen(comp)} aria-label={`View build for ${comp.name}`}>
+          <ChampionIcon src={carry?.icon || stats.champion_icons?.[carryIdFromSig(comp.sig)]}
+                        name={carry?.name || comp.name} size={42} />
+          <span>
+            <strong>{comp.name} <ArrowUpRight size={14} /></strong>
+            <small>{(comp.top4_rate * 100).toFixed(1)}% top 4 · {comp.n.toLocaleString()} boards</small>
           </span>
-          <span className="min-w-0">
-            <span className="text-[12px] block truncate">{a.name}</span>
-            <span className="text-[10px] block leading-snug" style={{ color: "var(--dim)" }}>
-              {a.reasons[0]}
-            </span>
-          </span>
-        </HoverCard>
-      ))}
+        </button>
+        <div className="advisor-stat">
+          <strong style={{ color: comp.avg_placement < stats.baseline_placement ? "var(--signal)" : "var(--text)" }}>
+            {comp.avg_placement.toFixed(2)}
+          </strong>
+          <small>Avg. place</small>
+        </div>
+      </div>
+      <div className="advisor-actions">
+        {comp.board?.length > 0 && <div className="advisor-roster">
+          {comp.board.map((u) => <ChampionIcon key={u.id} name={u.name} src={u.icon} size={30}
+                        className={u.carry ? "advisor-carry" : ""} />)}
+        </div>}
+        <TeamCodeButton code={comp.team_code} />
+      </div>
+      {featured && <>
+        <div className="advisor-explain">
+          {p?.finish_level && <p>Typical finish · Level {p.finish_level}
+            {p.reroll && p.three_stars?.length > 0 && ` · Reroll ${p.three_stars.join(", ")}`}</p>}
+          {comp.fitPer.map(({ aug, reasons }) => (
+            <p key={aug.id} data-unmatched={!reasons.length || undefined}>
+              <strong>{aug.name}</strong> {reasons.join(" ") || "No specific link to this board."}
+            </p>
+          ))}
+        </div>
+        <BuildPlan comp={comp} itemMeta={itemMeta} stats={stats} />
+      </>}
+    </article>
+  );
+}
+
+function NextAugments({ comp, entries, chosen, slot, onPick, ctx }) {
+  const rows = useMemo(() => entries
+    .filter((a) => !chosen.some((pick) => pick?.term === a.term))
+    .map((aug) => ({ aug, ...fitScore(aug, comp, ctx) }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6), [entries, chosen, comp, ctx]);
+  if (!rows.length) return null;
+  return (
+    <div className="advisor-next">
+      <h3>Try another augment at {STAGES[slot]}</h3>
+      <div>
+        {rows.map(({ aug, reasons }) => (
+          <button key={aug.id} onClick={() => onPick(aug.id, slot)}>
+            <AugmentIcon src={aug.icon} name={aug.name} size={28} />
+            <span><strong>{aug.name}</strong><small>{reasons[0]}</small></span>
+            <Plus size={15} />
+          </button>
+        ))}
+      </div>
     </div>
   );
+}
+
+function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, onPick, slot }) {
+  const picks = chosen.filter(Boolean);
+  const comps = useMemo(() => Object.entries(stats.comps || {}).map(([sig, c]) => ({
+    sig, name: stats.comp_names?.[sig] || sig, ...c,
+  })), [stats]);
+  const ranked = useMemo(() => rankComps(comps, chosen, ctx), [comps, chosen, ctx]);
+  const matches = ranked.filter((c) => c.fit > 0);
+  const best = matches[0];
+  const opening = picks.length > 1 && chosen[0] && rankComps(comps, [chosen[0]], ctx)[0];
+  const advice = opening && pivotAdvice(opening, ranked, chosen[2] ? 2 : 1);
+  const nextSlot = chosen[slot] ? chosen.indexOf(null) : slot;
+  const cardProps = { stats, itemMeta, onOpen: onOpenComp };
+
+  return (
+    <section className="advisor-results" aria-label="Comp suggestions">
+      <div className="advisor-line">
+        <h2 aria-live="polite">{best ? "Closest match" : "Top comps by placement"}</h2>
+        <a className="advisor-text" href="#/comps">All comps <ArrowUpRight size={14} /></a>
+      </div>
+      {comps.length > 0 && <p className="advisor-note" role="status">
+        {!picks.length ? "Choose an augment to find matching comps and see their item builds."
+          : !best ? "No specific match for these picks. These are the top boards overall."
+          : `${matches.length} ${matches.length === 1 ? "comp matches" : "comps match"} at least one pick. Sorted by inferred fit, then average placement.`}
+      </p>}
+      {!comps.length && <p className="advisor-empty">No comps in this sample. Try a different sample above.</p>}
+      {best ? <>
+        <CompCard key={best.sig} comp={best} {...cardProps} featured />
+        {advice && <p className="advisor-note">
+          {advice.kind === "reinforce" ? "Your opening comp is still the closest match." :
+            <><button className="advisor-text" onClick={() => onOpenComp(advice.anchor)}>{advice.anchor.name}</button>
+              {" "}was the closest match for your first pick. {advice.kind === "pivot"
+                ? `${best.name} also averages ${advice.gain.toFixed(2)} places better. Compare the builds before switching.`
+                : chosen[2] ? "A late switch can mean rebuilding your team and items."
+                : "The new match has little or no placement advantage."}</>}
+        </p>}
+        {nextSlot !== -1 && <NextAugments comp={best} entries={entries} chosen={chosen} ctx={ctx}
+                                          slot={nextSlot} onPick={onPick} />}
+        {matches.length > 1 && <h3>Other matches</h3>}
+        {matches.slice(1, 5).map((c) => <CompCard key={c.sig} comp={c} {...cardProps} />)}
+      </> : ranked.slice(0, 3).map((c) => <CompCard key={c.sig} comp={c} {...cardProps} />)}
+      <div className="advisor-note"><Info size={15} /><p>Fit is inferred from augment effects and board patterns.
+        Placement and top 4 reflect the entire comp sample. The match data omits augment picks.</p></div>
+    </section>
+  );
+}
+
+function restoreDraft(key) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    if (Array.isArray(saved) && saved.length === STAGES.length) return saved;
+  } catch { /* A private browsing session may block storage. */ }
+  return EMPTY;
+}
+
+function Draft({ entries, storageKey, ...props }) {
+  const [ids, setIds] = useState(() => restoreDraft(storageKey));
+  const chosen = useMemo(() => ids.map((id) => entries.find((a) => a.id === id) || null), [ids, entries]);
+  const [slot, setSlot] = useState(() => Math.max(0, chosen.indexOf(null)));
+  const [revision, setRevision] = useState(0);
+  const filled = chosen.filter(Boolean).length;
+  const search = useRef(null);
+  const stages = useRef([]);
+
+  function update(next, active) {
+    setIds(next);
+    setSlot(active);
+    setRevision((i) => i + 1);
+    stages.current[active]?.focus({ preventScroll: true });
+    stages.current[active]?.scrollIntoView({ block: "nearest" });
+    try {
+      if (next.some(Boolean)) sessionStorage.setItem(storageKey, JSON.stringify(next));
+      else sessionStorage.removeItem(storageKey);
+    } catch { /* The draft still works in memory. */ }
+  }
+
+  function pick(id, target = slot) {
+    const next = chosen.map((a, i) => i === target ? id : a?.id ?? null);
+    const empty = next.indexOf(null);
+    update(next, !id || empty === -1 ? target : empty);
+  }
+
+  return (
+    <div className="advisor">
+      <div className="advisor-line">
+        <h2>Your augments <small aria-live="polite">{filled} / 3</small></h2>
+        <button className="advisor-text" disabled={!filled} onClick={() => update(EMPTY, 0)}>
+          <RotateCcw size={14} /> Reset
+        </button>
+      </div>
+      <div className="advisor-stages">
+        {STAGES.map((stage, i) => {
+          const aug = chosen[i];
+          return (
+            <div className="advisor-stage" key={stage} data-active={i === slot || undefined}>
+              <button ref={(el) => { stages.current[i] = el; }} aria-pressed={i === slot}
+                      aria-label={`Stage ${stage}, ${aug?.name || "empty"}`}
+                      onClick={() => { setSlot(i); search.current?.focus(); }}>
+                {aug ? <AugmentIcon name={aug.name} src={aug.icon} size={36} /> : <span className="advisor-plus"><Plus size={19} /></span>}
+                <span><small>Stage {stage}</small><strong>{aug?.name || "Add augment"}</strong></span>
+              </button>
+              {aug && <button aria-label={`Remove ${aug.name}`} className="advisor-remove"
+                       onClick={() => pick(null, i)}><X size={16} /></button>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="advisor-columns">
+        <div>
+          <AugmentPicker key={revision} entries={entries} chosen={chosen} slot={slot} onPick={pick} search={search} />
+        </div>
+        <BoardResults {...props} entries={entries} chosen={chosen} onPick={pick} slot={slot} />
+      </div>
+    </div>
+  );
+}
+
+export default function Advisor({ stats, augmentMeta, itemMeta, traitMeta, onOpenComp, catalogLoading, onRetry }) {
+  const ctx = useMemo(() => ({
+    championNames: stats.champion_names || {},
+    traitNames: { ...stats.trait_names, ...Object.fromEntries(
+      Object.entries(traitMeta || {}).map(([key, m]) => [key, m.name || key])) },
+  }), [stats, traitMeta]);
+  const entries = useMemo(() => catalogue(augmentMeta, ctx), [augmentMeta, ctx]);
+  const storageKey = `hexcall:advisor:${stats.tft_set || stats.patch}`;
+  if (!entries.length) {
+    return <section className="advisor-empty advisor-panel" role="status">
+      {catalogLoading ? "Loading augments…" : <>
+        <p>The augment catalogue is unavailable for this sample.</p>
+        {onRetry && <button className="advisor-text" onClick={() => onRetry()}>Try again</button>}
+        <a className="advisor-text" href="#/comps">Browse comps</a>
+      </>}
+    </section>;
+  }
+  return <Draft key={storageKey} storageKey={storageKey} entries={entries}
+                ctx={ctx} stats={stats} itemMeta={itemMeta} onOpenComp={onOpenComp} />;
 }

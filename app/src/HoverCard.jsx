@@ -83,7 +83,7 @@ export function HoverCard({ children, card, width = 260, className = "", as: Tag
         >
           {card}
         </span>,
-        document.body,
+        anchorRef.current?.closest("dialog") || document.body,
       )}
     </Tag>
   );
