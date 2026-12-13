@@ -372,6 +372,19 @@ def auto_comp_name(shape: dict, resolver) -> str | None:
 REROLL_STAR_SHARE = 0.30
 
 
+def _lineup_code(base: dict, planner_codes: dict[str, int], tft_set: int) -> str | None:
+    """Encode the exact positioning sample, preserving its unit order."""
+    lineup = base.get("lineup")
+    ids = lineup.get("units") if isinstance(lineup, dict) else None
+    # The legacy encoder can skip unknown units or truncate a long board.
+    # In either case the imported team would differ from the positioning tab.
+    if (not isinstance(ids, list) or not 0 < len(ids) <= BOARD_UNITS
+            or any(not isinstance(cid, str) or not planner_codes.get(cid) for cid in ids)
+            or len(set(ids)) != len(ids)):
+        return None
+    return team_planner_code(ids, planner_codes, tft_set)
+
+
 def comp_profile(base: dict) -> dict:
     """The measured characteristics an augment can be matched against.
 
@@ -675,6 +688,9 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
                     code = team_planner_code(ordered, planner_codes, tft_set)
                     if code:
                         stats["comps"][sig]["team_code"] = code
+                    lineup_code = _lineup_code(base, planner_codes, tft_set)
+                    if lineup_code:
+                        stats["comps"][sig]["lineup_code"] = lineup_code
             log.info("  %d comp detail docs for %s", len(details), sd["id"])
 
         # Trends run over the same population as the slice but across patches,

@@ -83,10 +83,25 @@ test("ranking columns stay aligned and controls fit at each breakpoint", async (
           const el = document.querySelector(selector);
           if (el.scrollWidth > el.clientWidth + 1) failures.push(selector);
         }
-        for (const header of document.querySelectorAll(".comp-columns button")) {
-          const a = header.getBoundingClientRect();
-          const b = document.querySelector(".comp-metric." + header.className).getBoundingClientRect();
-          if (a.width && (!b.width || Math.abs(a.x - b.x) > 1)) failures.push(header.className);
+        const row = document.querySelector(".comp-summary");
+        const metrics = [...row.querySelectorAll(".comp-metric")];
+        if (metrics.length !== 4) failures.push("missing metrics");
+        let lastRight = 0;
+        for (const metric of metrics) {
+          const value = metric.querySelector("strong").getBoundingClientRect();
+          const label = metric.querySelector("small").getBoundingClientRect();
+          if (!label.width || value.bottom > label.top || Math.min(value.left, label.left) < lastRight) {
+            failures.push(metric.className);
+          }
+          lastRight = Math.max(value.right, label.right);
+        }
+        for (const team of document.querySelectorAll(".comp-summary")) {
+          const title = team.querySelector(".comp-title button").getBoundingClientRect();
+          const actions = team.querySelector(".comp-actions").getBoundingClientRect();
+          if (title.right > actions.left || actions.right > team.getBoundingClientRect().right) {
+            failures.push("crowded actions");
+            break;
+          }
         }
         return failures;
       });
@@ -113,4 +128,27 @@ test("Tier View keeps the filters and opens the same detailed guide as a list ro
   await expect(button(page, "Tier S")).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(button(page, "Tier View")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("row actions copy a code without expanding, hide persistently and restore a saved comp", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const first = page.locator(".comp-entry").first();
+  const name = await first.locator(".comp-title button").innerText();
+  const haveCode = await button(first, "Copy Team Code").count();
+  await button(first, haveCode ? "Copy Team Code" : "Copy Champion Names").click();
+  await expect(button(first, "Copied")).toBeVisible();
+  const value = await page.evaluate(() => navigator.clipboard.readText());
+  if (haveCode) expect(value).toMatch(/^(02[0-9a-f]{30}TFTSet19|01[0-9a-f]+TFTSet\d+)$/);
+  else expect(value).toEqual((await first.locator(".unit-name").allTextContents()).join(", "));
+  await expect(first).toHaveAttribute("data-open", "false");
+  await button(first, "Save " + name).click();
+  await button(first, "Hide " + name).click();
+  await expect(first.locator(".comp-title button")).not.toHaveText(name);
+  await page.reload();
+  await button(page, "Show Hidden (1)").click();
+  await expect(first.locator(".comp-title button")).toHaveText(name);
+  await button(first, "Unhide " + name).click();
+  await expect(button(page, "Show Hidden (1)")).toHaveCount(0);
+  await button(page, "Saved 1").click();
+  await expect(first.locator(".comp-title button")).toHaveText(name);
 });

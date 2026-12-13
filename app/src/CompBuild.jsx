@@ -1,3 +1,4 @@
+import { metricColor } from "./compRanking.js";
 import React, { useState, useEffect, useMemo } from "react";
 import { Loader2, AlertTriangle, Star } from "lucide-react";
 import { ChampionIcon, ItemIcon, AugmentIcon } from "./icons.jsx";
@@ -199,10 +200,13 @@ export default function CompBuild({
           ["Carry", short(carry?.name || carry?.id || "—")],
           ["Playstyle", style?.label || "—"],
           ["Boards", view.boards.toLocaleString()],
-          ["Avg. Place", view.avg_placement.toFixed(2)],
-          ...(lens === "base" ? [["Top 4", pct(comp.top4_rate)], ["Win Rate", pct(comp.win_rate)]] : []),
-        ].map(([label, value]) => (
-          <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+          ["Avg. Place", view.avg_placement.toFixed(2), metricColor("avg_placement", view.avg_placement)],
+          ...(lens === "base" ? [
+            ["Win Rate", pct(comp.win_rate), metricColor("win_rate", comp.win_rate)],
+            ["Top 4 Rate", pct(comp.top4_rate), metricColor("top4_rate", comp.top4_rate)],
+          ] : []),
+        ].map(([label, value, color]) => (
+          <div key={label}><dt>{label}</dt><dd style={{ color }}>{value}</dd></div>
         ))}
       </dl>
       {lens !== "base" && (
@@ -211,7 +215,8 @@ export default function CompBuild({
         </p>
       )}
 
-      <CompPanels key={lens} inGuide comp={comp} stats={stats} onOpenComp={onOpenComp}
+      <CompPanels key={lens} inGuide boardCode={lens === "base" ? comp.lineup_code : null}
+                  comp={comp} stats={stats} onOpenComp={onOpenComp}
                   view={view} championMeta={championMeta} traitMeta={traitMeta} itemMeta={itemMeta} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6 mt-6">

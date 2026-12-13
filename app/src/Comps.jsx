@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Check, ChevronDown, Columns2, Crown, BarChartHorizontal,
+  ArrowDown, ArrowUp, Eye, EyeOff, Bookmark, Check, ChevronDown, Columns2, Crown, BarChartHorizontal,
   MousePointerClick, Layers, Search, SlidersHorizontal, X, Repeat2, ChevronsUp, LayoutGrid, List, ArrowUpToLine, ArrowUpRight,
 } from "lucide-react";
 import { usePageQuery } from "./Navigation.jsx";
@@ -8,10 +8,10 @@ import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { assignTiers, TIER_COLORS } from "./tiers.jsx";
 import { COST_COLORS } from "./table.jsx";
-import { metrics, normalize, playstyle, selectComps } from "./compRanking.js";
+import { metricColor, metrics, normalize, playstyle, selectComps } from "./compRanking.js";
 import Dialog from "./Dialog.jsx";
 import CompDetail from "./CompDetail.jsx";
-import { TeamCodeButton } from "./TeamCodeButton.jsx";
+import { CompCopyActions } from "./TeamCodeButton.jsx";
 import "./comps.css";
 
 const BATCH = 20;
@@ -23,8 +23,8 @@ const VIEWS = [
 const DEFAULT_SORT = { key: "avg_placement", asc: true };
 const TIERS = ["S", "A", "B", "C", "D"];
 
-function useSaved(setNumber) {
-  const key = `hexcall:saved:${setNumber}`;
+function useCompSet(setNumber, group) {
+  const key = `hexcall:${group}:${setNumber}`;
   const [temporary, setTemporary] = useState(false);
   const [saved, setSaved] = useState(() => {
     try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); }
@@ -91,7 +91,7 @@ function Comparison({ rows, onClose, onOpen }) {
             {metrics.map(({ key, label, asc, format }) => {
               const best = (asc ? Math.min : Math.max)(...rows.map((c) => c[key]));
               return <tr key={key}><th scope="row">{label}</th>
-                {rows.map((r) => <td key={r.sig} data-best={r[key] === best && key !== "n" && key !== "play_rate"}>
+                {rows.map((r) => <td key={r.sig} style={{ color: metricColor(key, r[key]) }} data-best={r[key] === best && key !== "n" && key !== "play_rate"}>
                   {format(r[key])}
                 </td>)}
               </tr>;
@@ -117,7 +117,7 @@ function Options({ label, value, onChange, children }) {
 
 // Keep the tier boundaries of the whole sample while sorting within each
 // tier. The overview always shows all matches, including lower tiers.
-function TierOverview({ rows, championMeta, sort, saved, toggle, chosen, selecting, onOpen, onSelect }) {
+function TierOverview({ rows, championMeta, sort, saved, toggle, chosen, selecting, onOpen, onSelect, hidden, onHide }) {
   const metric = metrics.find((m) => m.key === sort.key);
   return <div className="tier-overview">
     {TIERS.map((tier) => {
@@ -136,8 +136,10 @@ function TierOverview({ rows, championMeta, sort, saved, toggle, chosen, selecti
               <button className="tile-guide" onClick={activate} disabled={blocked}
                       aria-pressed={selecting ? marked : undefined} aria-haspopup={selecting ? undefined : "dialog"}>
                 <strong>{c.name}</strong>
-                <span>{metric.format(c[metric.key])} <small>{metric.label}</small></span>
+                <span style={{ color: metricColor(metric.key, c[metric.key]) }}>{metric.format(c[metric.key])} <small>{metric.label}</small></span>
               </button>
+              {!selecting && hidden.has(c.sig) && <button className="tile-restore" onClick={() => onHide(c.sig)}
+                  aria-label={"Unhide " + c.name} title="Unhide Comp"><Eye size={14} /></button>}
               {selecting ? marked && <Check size={16} className="tile-check" /> :
                 <button className="tile-save" aria-label={(saved.has(c.sig) ? "Unsave " : "Save ") + c.name}
                         aria-pressed={saved.has(c.sig)} onClick={() => toggle(c.sig)}>
@@ -160,7 +162,9 @@ export default function Comps(props) {
   const [sort, setSort] = useState(DEFAULT_SORT);
   const [expanded, setExpanded] = useState(null);
   const [onlySaved, setOnlySaved] = useState(false);
-  const { saved, toggle, temporary } = useSaved(stats.tft_set);
+  const { saved, toggle, temporary } = useCompSet(stats.tft_set, "saved");
+  const { saved: hidden, toggle: toggleHidden, temporary: hiddenTemporary } = useCompSet(stats.tft_set, "hidden");
+  const [showHidden, setShowHidden] = useState(false);
   const [selected, setSelected] = useState(null);
   const [comparing, setComparing] = useState(false);
   const [limit, setLimit] = useState(BATCH);
@@ -180,7 +184,7 @@ export default function Comps(props) {
     try { localStorage.setItem("hexcall:comp-layout", id); } catch { /* Keep the view in memory. */ }
   }
   function reset() {
-    setTier(""); setStyle(""); setMinimum(0); setSort(DEFAULT_SORT);
+    setShowHidden(false); setTier(""); setStyle(""); setMinimum(0); setSort(DEFAULT_SORT);
     setExpanded(null); setLimit(BATCH);
   }
   const [query, edit] = usePageQuery("comps", () => { reset(); setOnlySaved(false); });
@@ -193,17 +197,25 @@ export default function Comps(props) {
   })), [stats]);
   useEffect(() => {
     setComparing(false);
+    setShowHidden(false);
     setSelected(null);
     setExpanded(null);
     setLimit(BATCH);
   }, [sliceId]);
   const savedCount = rows.filter((c) => saved.has(c.sig)).length;
-  const filtered = selectComps(rows, { query, tier, style, minimum, sort, saved: onlySaved && saved });
+  const matched = selectComps(rows, { query, tier, style, minimum, sort, saved: onlySaved && saved });
+  const hiddenCount = matched.filter((c) => hidden.has(c.sig)).length;
+  const viewingHidden = showHidden && hiddenCount > 0;
+  const filtered = matched.filter((c) => hidden.has(c.sig) === viewingHidden);
+  function hide(sig) {
+    if (expanded === sig) setExpanded(null);
+    if (hidden.has(sig) && hiddenCount === 1) setShowHidden(false);
+    toggleHidden(sig);
+  }
   const styles = [...new Set(rows.map((r) => r.style).filter(Boolean))].sort();
   const active = Boolean(query || tier || style || minimum);
-  const hasCodes = rows.some((r) => r.team_code);
   const toolCount = Number(!!style) + Number(minimum > 0);
-  const sortMenu = <div className="mobile-sort">
+  const sortMenu = <div className="comp-sort">
     <Options label="Sort Comps" value={sort.key} onChange={(v) => sortBy(metrics.find((m) => m.key === v))}>
       {metrics.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
     </Options>
@@ -231,7 +243,7 @@ export default function Comps(props) {
     }
   }
   return (
-    <section className="comp-browser" aria-label="Team comp rankings" data-layout={view} data-codes={hasCodes}
+    <section className="comp-browser" aria-label="Team comp rankings" data-layout={view}
              data-comparing={!!selected}>
       <div className="comp-tabs">
         <button ref={firstTab} aria-pressed={!onlySaved} onClick={() => switchView(false)}>
@@ -252,7 +264,7 @@ export default function Comps(props) {
           {selected ? <X size={16} /> : <Columns2 size={16} />}{selected ? "Cancel" : "Compare"}
         </button>
       </div>
-      {temporary && <p className="text-sm mt-3 text-[var(--warn)]" role="status">Browser storage is unavailable. Saves will last until you leave this page.</p>}
+      {(temporary || hiddenTemporary) && <p className="text-sm mt-3 text-[var(--warn)]" role="status">Browser storage is unavailable. Saved and hidden comps will reset when you leave this page.</p>}
       <div className="comp-tools">
         <div className="comp-search hc-control">
           <Search size={17} />
@@ -291,24 +303,21 @@ export default function Comps(props) {
           Compare ({chosen.length}/2)
         </button>
       </div>}
-      {filtered.length > 0 ? <>
+      <div className="comp-hints">
         <div className="inspect-hint"><MousePointerClick size={14} aria-hidden />
-          <span className="with-pointer">Hover or tap a champion for class and stats</span>
+          <span className="with-pointer">Hover over champions for stats and items for recipes</span>
           <span className="with-touch">Tap a champion for class and stats</span>
         </div>
+        {hiddenCount > 0 && <button className="show-hidden" type="button" aria-pressed={showHidden}
+          onClick={() => { setShowHidden(!showHidden); setLimit(BATCH); }}>
+          {showHidden ? <EyeOff size={14} /> : <Eye size={14} />}
+          {showHidden ? "Back to Results" : "Show Hidden (" + hiddenCount + ")"}
+        </button>}
+      </div>
+      {filtered.length > 0 ? <>
         {tiers ? <TierOverview rows={filtered} championMeta={championMeta} sort={sort} saved={saved}
                               toggle={toggle} chosen={chosen} selecting={!!selected} onOpen={onOpenComp}
-                              onSelect={select} /> : <>
-        <div className="comp-columns comp-grid">
-          <span>Tier</span><span>Composition</span><span className="lineup-heading">Champions
-            <small><MousePointerClick size={13} aria-hidden /><span className="with-pointer">Hover for class and stats</span><span className="with-touch">Tap for class and stats</span></small>
-          </span>
-          {metrics.map((m) => <button key={m.key} className={m.key} data-sorted={sort.key === m.key}
-            aria-label={`Sort by ${m.label}${sort.key === m.key ? sort.asc ? ", ascending" : ", descending" : ""}`}
-            onClick={() => sortBy(m)}>
-            {m.label}{sort.key === m.key ? sort.asc ? <ArrowUp size={13} /> : <ArrowDown size={13} /> : <ArrowUpDown size={11} />}
-          </button>)}
-        </div>
+                              onSelect={select} hidden={hidden} onHide={hide} /> : <>
         <div className="comp-list">
           {filtered.slice(0, limit).map((c) => {
             const open = expanded === c.sig && !selected;
@@ -320,7 +329,7 @@ export default function Comps(props) {
               else setExpanded(open ? null : c.sig);
             };
             return (
-              <article key={c.sig} data-open={open} data-selected={marked} className="comp-entry" style={{ "--tier": TIER_COLORS[c.tier] }}>
+              <article key={c.sig} data-open={open} data-hidden={hidden.has(c.sig)} data-selected={marked} className="comp-entry" style={{ "--tier": TIER_COLORS[c.tier] }}>
                 <div className="comp-grid comp-summary" onClick={(e) => {
                   if (!e.target.closest("button, dialog") && !blocked) activate();
                 }}>
@@ -337,12 +346,10 @@ export default function Comps(props) {
                        onKeyDown={moveAlongLineup}>
                     {c.board?.map((u, index) => <Portrait key={u.id} index={index} unit={u} meta={championMeta[u.id]} items={itemMeta} />)}
                   </div>
-                  {metrics.map((m) => (
-                    <span className={`comp-metric ${m.key}`} key={m.key} data-good={m.key === "avg_placement" && c.avg_placement < stats.baseline_placement}>
-                      <small>{m.label}</small>{m.format(c[m.key])}
-                    {m.key === "top4_rate" && <i className="rate-track" aria-hidden="true">
-                      <i style={{ width: `${100 * c.top4_rate}%` }} />
-                    </i>}
+                  {metrics.filter((m) => m.key !== "n").map((m) => (
+                    <span className={`comp-metric ${m.key}`} key={m.key}>
+                      <strong style={{ color: metricColor(m.key, c[m.key]) }}>{m.format(c[m.key])}</strong>
+                      <small>{m.label}</small>
                     </span>
                   ))}
                   <div className="comp-actions">
@@ -352,12 +359,17 @@ export default function Comps(props) {
                         {marked && <Check size={16} />}
                       </button>
                     ) : <>
-                      <div className="quick-copy"><TeamCodeButton code={c.team_code} compact /></div>
-                      <button className="icon-btn" aria-label={`${saved.has(c.sig) ? "Unsave" : "Save"} ${c.name}`}
+                      <CompCopyActions comp={c} sliceId={sliceId} compact />
+                      <button type="button" className="icon-btn hide-comp"
+                              aria-label={(hidden.has(c.sig) ? "Unhide " : "Hide ") + c.name}
+                              title={hidden.has(c.sig) ? "Unhide Comp" : "Hide Comp"} onClick={() => hide(c.sig)}>
+                        {hidden.has(c.sig) ? <Eye size={16} /> : <EyeOff size={16} />}
+                      </button>
+                      <button className="icon-btn" title={saved.has(c.sig) ? "Unsave Comp" : "Save Comp"} aria-label={`${saved.has(c.sig) ? "Unsave" : "Save"} ${c.name}`}
                               aria-pressed={saved.has(c.sig)} onClick={() => toggle(c.sig)}>
                         <Bookmark size={17} fill={saved.has(c.sig) ? "currentColor" : "none"} />
                       </button>
-                      <button className="icon-btn" onClick={activate} aria-expanded={cards ? undefined : open} aria-haspopup={cards ? "dialog" : undefined}
+                      <button className="icon-btn view-comp" onClick={activate} aria-expanded={cards ? undefined : open} aria-haspopup={cards ? "dialog" : undefined}
                               aria-label={`${open ? "Close" : "View"} Build for ${c.name}`}>
                         {cards ? <ArrowUpRight size={18} /> : <ChevronDown size={18} />}
                       </button>
@@ -379,7 +391,10 @@ export default function Comps(props) {
           }}><ArrowUpToLine size={15} />Back to Filters</button>
         </div>
       </> : <div className="comp-empty">
-        {onlySaved && !savedCount ? <>
+        {hiddenCount && !showHidden ? <>
+          <EyeOff size={25} /><h3>All Matching Comps Are Hidden</h3>
+          <button onClick={() => setShowHidden(true)}>Show Hidden Comps</button>
+        </> : onlySaved && !savedCount ? <>
           <Bookmark size={28} /><h3>No Saved Comps in This Sample</h3>
           <p>Bookmark a comp to keep it here on this device. Try another sample to see other saved boards.</p>
           <button className="hc-control" onClick={() => switchView(false)}>Browse All Comps</button>

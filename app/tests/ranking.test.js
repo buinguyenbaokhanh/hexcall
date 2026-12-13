@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalize, playstyle, selectComps } from "../src/compRanking.js";
+import { metricColor, normalize, playstyle, selectComps } from "../src/compRanking.js";
 
 const teams = [
   { sig: "a", name: "Kai’Sa", search: normalize("Kai’Sa Defender"), tier: "S", style: "Fast 9", n: 200, avg_placement: 3.5 },
@@ -32,4 +32,17 @@ test("a reroll comp can finish at level nine", () => {
   assert.equal(playstyle({ profile: { reroll: true, finish_level: 9 } }), "Reroll");
   assert.equal(playstyle({ levels: [{ level: 7, pct: 0.2 }, { level: 9, pct: 0.8 }] }), "Fast 9");
   assert.equal(playstyle({}), "");
+});
+
+test("performance colours reward lower placement and higher rates, while play rate measures demand", () => {
+  for (const [key, weak, even, strong] of [
+    ["avg_placement", 5, 4.5, 4], ["win_rate", .09, .125, .16], ["top4_rate", .40, .50, .60],
+  ]) {
+    assert.equal(metricColor(key, weak), "#ff646f");
+    assert.equal(metricColor(key, even), "#ffe17c");
+    assert.equal(metricColor(key, strong), "#adf76c");
+  }
+  assert.match(metricColor("win_rate", .132), /^color-mix/);
+  assert.equal(metricColor("play_rate", .03), "#ff855e");
+  assert.equal(metricColor("win_rate", null), "var(--dim)");
 });

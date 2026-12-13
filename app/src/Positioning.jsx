@@ -7,6 +7,7 @@ import { ChampionIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { COST_COLORS } from "./table.jsx";
 import { useChampionPreview } from "./championPreview.js";
+import { BoardCodeButton } from "./TeamCodeButton.jsx";
 import "./positioning.css";
 
 // Stagger tanks across the middle, leave room behind them for short-range
@@ -60,7 +61,7 @@ function suggestFormation(view, catalogue) {
 
 // Match history gives us a real final lineup, even on sets where we lack
 // the attack ranges needed for a suggested formation. Don't invent hexes.
-function SampleLineup({ view, championMeta }) {
+function SampleLineup({ view, championMeta, boardCode }) {
   const carry = view.carries?.[0]?.id;
   const ordered = [...view.lineup.units].sort((a, b) =>
     Number(b === carry) - Number(a === carry) || (championMeta[b]?.cost || 0) - (championMeta[a]?.cost || 0));
@@ -87,7 +88,10 @@ function SampleLineup({ view, championMeta }) {
           </li>;
         })}
       </ul>
-      <p className="position-intro">Attack ranges are unavailable for this lineup. Select a portrait to see the champion’s class and stats.</p>
+      <div className="position-footer">
+        <p className="position-intro">Attack ranges are unavailable for this lineup. Select a portrait to see the champion’s class and stats.</p>
+        <BoardCodeButton code={boardCode} />
+      </div>
     </section>
   );
 }
@@ -182,14 +186,14 @@ function PositionDetail({ unit, meta, traitMeta, row, column }) {
   );
 }
 
-export default function Positioning({ view, championMeta = {}, traitMeta = {} }) {
+export default function Positioning({ view, boardCode, championMeta = {}, traitMeta = {} }) {
   const [mirrored, setMirrored] = useState(false);
   const [showNames, setShowNames] = useState(true);
   const [selected, setSelected] = useState(null);
   const { slots, missing } = suggestFormation(view, championMeta);
   const active = slots.find((u) => u && u.index === selected) || slots.find((u) => u?.carry) || slots.find(Boolean);
   if (!active && view?.lineup?.units?.length) {
-    return <SampleLineup view={view} championMeta={championMeta} />;
+    return <SampleLineup view={view} championMeta={championMeta} boardCode={boardCode} />;
   }
   const cell = active ? slots.indexOf(active) : -1;
   const columnAt = (col) => mirrored ? 6 - col : col;
@@ -228,12 +232,15 @@ export default function Positioning({ view, championMeta = {}, traitMeta = {} })
           <PositionDetail unit={active} meta={championMeta[active.id]} traitMeta={traitMeta}
                           row={Math.floor(cell / 7) + 1} column={columnAt(cell % 7) + 1} />
         </div>
-        <p className="position-intro">
-          <Info size={13} aria-hidden="true" />
-          <span>This lineup appeared together in a ranked game. Suggested positions use range and durability.
-            {slots.some((u) => u?.threeStarShare > 0.5) && " Gold stars mark champions that finished at 3★ more than half the time."}
-            {missing.length > 0 && ` Missing range data for ${missing.join(", ")}.`}</span>
-        </p>
+        <div className="position-footer">
+          <p className="position-intro">
+            <Info size={13} aria-hidden="true" />
+            <span>This lineup appeared together in a ranked game. Suggested positions use range and durability.
+              {slots.some((u) => u?.threeStarShare > 0.5) && " Gold stars mark champions that finished at 3★ more than half the time."}
+              {missing.length > 0 && ` Missing range data for ${missing.join(", ")}.`}</span>
+          </p>
+          {!missing.length && <BoardCodeButton code={boardCode} />}
+        </div>
       </> : <p className="position-intro">Positioning is available once this comp has a sampled lineup and champion attack ranges.</p>}
     </section>
   );

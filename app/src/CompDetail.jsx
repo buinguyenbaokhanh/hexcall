@@ -4,7 +4,7 @@ import { FinalLevels, Matchups, QuickPicks } from "./CompContext.jsx";
 import Positioning from "./Positioning.jsx";
 import UnitsPane from "./UnitsPane.jsx";
 import { ItemsPane, TraitsPane, StatsPane } from "./CompPanes.jsx";
-import { TeamCodeButton } from "./TeamCodeButton.jsx";
+import { CompCopyActions } from "./TeamCodeButton.jsx";
 
 export default function CompDetail({ comp, stats, traitMeta, itemMeta, championMeta, onOpenComp, apiBase, staticMode, sliceId, version }) {
   const [doc, setDoc] = useState(null);
@@ -27,11 +27,11 @@ export default function CompDetail({ comp, stats, traitMeta, itemMeta, championM
 
   return <CompPanels comp={comp} stats={stats} traitMeta={traitMeta} itemMeta={itemMeta}
                      championMeta={championMeta} onOpenComp={onOpenComp} view={doc?.base}
-                     loading={loading} retry={slug && (() => setAttempt((n) => n + 1))} />;
+                     boardCode={comp.lineup_code} sliceId={sliceId} loading={loading} retry={slug && (() => setAttempt((n) => n + 1))} />;
 }
 
 export function CompPanels({ comp, stats, traitMeta, itemMeta, championMeta, onOpenComp,
-                             view, loading, retry, inGuide = false }) {
+                             view, boardCode, sliceId, loading, retry, inGuide = false }) {
   const [pane, setPane] = useState("positioning");
   const counters = stats.comp_versus?.[comp.sig] || [];
   const contested = stats.comp_contested?.[comp.sig] || [];
@@ -66,7 +66,7 @@ export function CompPanels({ comp, stats, traitMeta, itemMeta, championMeta, onO
 
         {!loading && view && pane === "units" && <UnitsPane view={view} championMeta={championMeta} itemMeta={itemMeta} />}
         {!loading && view && pane === "positioning" && <>
-          <Positioning view={view} championMeta={championMeta} traitMeta={traitMeta} />
+          <Positioning view={view} boardCode={boardCode} championMeta={championMeta} traitMeta={traitMeta} />
           <QuickPicks view={view} championMeta={championMeta} itemMeta={itemMeta} />
         </>}
         {!loading && view && pane === "items" && <ItemsPane championMeta={championMeta} view={view} itemMeta={itemMeta} />}
@@ -81,7 +81,7 @@ export function CompPanels({ comp, stats, traitMeta, itemMeta, championMeta, onO
 
         {!inGuide && <div className="detail-actions">
           <button onClick={() => onOpenComp(comp)} className="hc-control">Full Build Guide</button>
-          {comp.team_code && <TeamCodeButton code={comp.team_code} />}
+          <CompCopyActions comp={comp} sliceId={sliceId} />
           <span>{comp.n.toLocaleString()} Boards{comp.stderr ? " · Avg. Place " + comp.avg_placement.toFixed(2) + " ± " + (comp.stderr * 1.96).toFixed(2) + " (95% CI)" : ""}</span>
         </div>}
       </div>
