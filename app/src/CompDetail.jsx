@@ -48,6 +48,11 @@ export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, champio
   const counters = stats.comp_versus?.[comp.sig] || [];
   const contested = stats.comp_contested?.[comp.sig] || [];
   const active = groups.find(([,ids]) => ids.includes(pane))[1];
+  // Use the same sample in Quick Start, Stats and the final-level breakdown.
+  // Missing results in an augment cut must not inherit the overall comp's finish.
+  const total = view?.boards ?? comp.n;
+  const levels = view?.level_curve ?? (total === comp.n ? comp.levels : null) ?? [];
+  const commonFinish = levels.reduce((best, l) => !best || l.pct > best.pct ? l : best, null);
   const shared = { comp, stats, view, championMeta, traitMeta, itemMeta };
   return (
     <div className="comp-detail">
@@ -69,15 +74,15 @@ export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, champio
             {retry && <button className="underline ml-2" onClick={retry}>Retry</button>}
           </p>}
         {view && !loading && <>
-          {pane === "quick" && <QuickStart {...shared} boardCode={boardCode} initialPlan={plan}
+          {pane === "quick" && <QuickStart {...shared} boardCode={boardCode} initialPlan={plan} commonFinish={commonFinish}
               onPlan={setPlan} onCode={onCode} onShowLevels={() => setPane("levels")} />}
           {pane === "units" && <UnitsPane {...shared} onPickItem={id => { setItem(id); setPane("items"); }} />}
           {pane === "items" && <ItemsPane {...shared} initialItem={item} onItemChange={setItem} />}
           {pane === "traits" && <TraitsPane {...shared} />}
           {pane === "augments" && <GuideTips {...shared} augmentMeta={augmentMeta} />}
         </>}
-        {!loading && pane === "stats" && <StatsPane {...shared} view={view || {}} contested={contested} />}
-        {pane === "levels" && <FinalLevels levels={comp.levels} view={view} championMeta={championMeta} />}
+        {!loading && pane === "stats" && <StatsPane {...shared} view={view || {}} contested={contested} commonFinish={commonFinish} />}
+        {pane === "levels" && <FinalLevels levels={levels} view={view} championMeta={championMeta} />}
         {pane === "counters" && <Matchups {...shared} counters={counters} onOpenComp={onOpenComp} />}
         {!inGuide && <div className="detail-actions">
           <button className="hc-control" onClick={() => onOpenComp({...comp, initialLevel:plan.level, initialPlan:plan,
