@@ -269,7 +269,7 @@ export default function CompBuild({
         </p>
       )}
 
-      <Positioning key={`${slug}-${lens}`} view={view} championMeta={championMeta} />
+      <Positioning key={`${slug}-${lens}`} view={view} championMeta={championMeta} traitMeta={traitMeta} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-6">
         <div className="space-y-6">

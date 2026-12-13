@@ -221,17 +221,11 @@ export function ChampionProvider({ children, ...data }) {
   const dialogRef = useRef(null);
   const actions = useMemo(() => {
     let timer;
-    let ignorePointer = false;
     const stay = () => clearTimeout(timer);
     const close = () => {
       stay();
       // Restore keyboard focus while pinned so the portrait won't reopen on focus.
-      if (dialogRef.current?.open) {
-        ignorePointer = true;
-        dialogRef.current.close();
-        // Removing the backdrop can also emit pointerenter under a stationary mouse.
-        requestAnimationFrame(() => { ignorePointer = false; });
-      }
+      dialogRef.current?.close();
       setEntry(null);
     };
     return {
@@ -241,7 +235,6 @@ export function ChampionProvider({ children, ...data }) {
         timer = setTimeout(() => setEntry((prev) => prev?.pinned ? prev : null), 115);
       },
       show(next) {
-        if (ignorePointer && next.pointer) return;
         stay();
         setEntry((prev) => prev?.pinned ? prev : next);
       },

@@ -66,7 +66,7 @@ export default function CompDetail({ comp, stats, traitMeta, itemMeta, championM
         )}
 
         {!loading && view && pane === "units" && <UnitsPane view={view} baseline={baseline} />}
-        {!loading && view && pane === "positioning" && <Positioning view={view} championMeta={championMeta} />}
+        {!loading && view && pane === "positioning" && <Positioning view={view} championMeta={championMeta} traitMeta={traitMeta} />}
         {!loading && view && pane === "items" && <ItemsPane view={view} itemMeta={itemMeta} baseline={baseline} />}
         {!loading && view && pane === "traits" && <TraitsPane view={view} traitMeta={traitMeta} baseline={baseline} />}
         {!loading && pane === "stats" && (

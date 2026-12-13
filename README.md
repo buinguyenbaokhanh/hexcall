@@ -10,7 +10,7 @@
 
 1. Search **Team Comps** by champion, trait or comp name. Filter by tier, style and sample size. The header shows which set, patch and match dates the rankings cover.
 2. Switch between the list for a quick scan and the card grid for champion names and items. Your browser remembers the layout. Select **Compare** and pick two lineups to see their units and results side by side. Bookmark the ones you want to revisit.
-3. Open a lineup for its units, items, level distribution and matchups. When attack ranges are available, the guide suggests positioning. Otherwise, it shows a sample lineup from a ranked match. Copy its team code into the TFT Team Planner when available.
+3. Open a lineup for its units, items, level distribution and matchups. The [positioning board](docs/hexcall-positioning.png) suggests starting hexes for a ranked lineup. Select a champion to see its class, range and placement advice. **Mirror Board** switches sides while keeping that champion selected. When ranges are unavailable, the guide shows the lineup without suggested positions. Copy its team code into the TFT Team Planner when available.
 4. Use **Item Planner** to find recipes and holders. **Build Advisor** explains which champions, traits and playstyles fit your chosen augments.
 5. Record a placement in **Match Review** and compare your results by comp. Journal entries and saved comps stay in this browser, grouped by set.
 

@@ -1,8 +1,13 @@
 import React, { useState } from "react";
-import { Crown, FlipHorizontal2 } from "lucide-react";
+import {
+  ArrowRight, Coins, Columns3, Crosshair, Crown, FlipHorizontal2, Info, Layers3,
+  MapPin, Rows3, Shield, Swords,
+} from "lucide-react";
 import { ChampionIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { COST_COLORS } from "./table.jsx";
+import { useChampionPreview } from "./championPreview.js";
+import "./positioning.css";
 
 // Stagger tanks across the middle, leave room behind them for short-range
 // carries, and separate long-range units along the back edge.
@@ -81,12 +86,98 @@ function SampleLineup({ view, championMeta }) {
           </li>;
         })}
       </ul>
-      <p className="position-intro">This ranked lineup is shown without positioning because attack ranges are unavailable. Tap a portrait for stats and class.</p>
+      <p className="position-intro">Attack ranges are unavailable for this lineup. Select a portrait to see the champion’s class and stats.</p>
     </section>
   );
 }
 
-export default function Positioning({ view, championMeta = {} }) {
+// Keep the full name in the accessible label, hover card and selected panel.
+const SHORT_NAMES = {
+  "Renata Glasc": "Renata", "Baron Nashor": "Baron",
+  "Twisted Fate": "TF", "Miss Fortune": "MF", Mordekaiser: "Morde",
+};
+
+function BoardHex({ unit, row, column, cost, selected, onSelect }) {
+  const { hover, dismiss } = useChampionPreview(unit.id, unit.name);
+  const label = unit.name === "Nunu & Willump" ? "Nunu" : unit.name;
+  const short = SHORT_NAMES[label];
+  return (
+    <button className="position-hex" type="button" style={{ "--cost": COST_COLORS[cost] }}
+            aria-pressed={selected}
+            aria-label={`${unit.name}${unit.carry ? ", Carry" : ""}, Row ${row}, Column ${column}`}
+            {...hover} onClick={() => { dismiss?.(); onSelect(unit.index); }}>
+      <span className="position-token" aria-hidden="true">
+        <ChampionIcon src={unit.icon} name={unit.name} size={72} />
+        <span className="hex-name" data-long={label.length > 8 || undefined}>
+          {short ? <><span>{label}</span><span>{short}</span></> : label}
+        </span>
+      </span>
+      {unit.carry && <span className="position-crown"><Crown size={14} aria-hidden="true" /></span>}
+    </button>
+  );
+}
+
+function placementTip({ name, range }, row, column) {
+  if (row === 1) return `Put ${name} up front to draw enemy attacks away from your backline.`;
+  if (range === 1) return `Let the frontline take the first hits before ${name} moves into melee range.`;
+  if (row < 4) return `Keep ${name} behind your tanks but close enough to reach the enemy frontline.`;
+  if (column === 1 || column === 7) return `Keep ${name} in the corner, protected by your frontline.`;
+  return `Space ${name} away from nearby allies to limit damage from area attacks.`;
+}
+
+function PositionDetail({ unit, meta, traitMeta, row, column }) {
+  const { button } = useChampionPreview(unit.id, unit.name);
+  const classes = meta.classes;
+  const traits = classes ?? meta.traits ?? [];
+  return (
+    <div className="position-detail">
+      <div className="position-summary" aria-live="polite" aria-atomic="true">
+        <div className="position-unit">
+          <ChampionButton key={unit.id} unitId={unit.id} name={unit.name} className="position-portrait"
+                          style={{ "--cost": COST_COLORS[meta.cost] }}>
+            <ChampionIcon src={unit.icon} name={unit.name} size={52} />
+          </ChampionButton>
+          <div>
+            <div className="position-name">
+              <strong>{unit.name}</strong>
+              {unit.carry && <span><Crown size={13} aria-hidden="true" />Carry</span>}
+            </div>
+            <div className="position-role">
+              {meta.role || meta.role_group}
+              {!!meta.cost && <span><Coins size={13} aria-hidden="true" />{meta.cost} Gold</span>}
+            </div>
+          </div>
+        </div>
+
+        <div className="position-traits">
+          {(classes || traits.length > 0) && <span className="position-class">
+            {classes ? (classes.length > 1 ? "Classes" : "Class") : "Traits"}
+          </span>}
+          {traits.map((t) => <span className="position-tag" key={t}>
+            {traitMeta[t]?.icon && <img alt="" src={traitMeta[t].icon} onError={(e) => { e.currentTarget.hidden = true; }} />}
+            {t}
+          </span>)}
+          {classes?.length === 0 && <span>No Fixed Class</span>}
+        </div>
+
+        <dl className="position-coordinates">
+          <div><dt><Rows3 />Row</dt><dd>{row}</dd></div>
+          <div><dt><Columns3 />Column</dt><dd>{column}</dd></div>
+          <div><dt><Crosshair />Range</dt><dd>{unit.range} {unit.range === 1 ? "Hex" : "Hexes"}</dd></div>
+        </dl>
+        <div className="position-advice">
+          <h5><MapPin size={15} aria-hidden="true" />{row === 1 ? "Frontline" : row === 4 ? "Backline" : "Midline"}</h5>
+          <p>{placementTip(unit, row, column)}</p>
+        </div>
+      </div>
+      <button className="position-stats" type="button" aria-haspopup="dialog" onClick={button?.onClick}>
+        View Champion Stats <ArrowRight size={15} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+export default function Positioning({ view, championMeta = {}, traitMeta = {} }) {
   const [mirrored, setMirrored] = useState(false);
   const [selected, setSelected] = useState(null);
   const { slots, missing } = suggestFormation(view, championMeta);
@@ -100,51 +191,38 @@ export default function Positioning({ view, championMeta = {} }) {
     <section className="position-guide" aria-label="Recommended Positioning">
       <div className="position-header">
         <h4 className="section-title">Recommended Positioning</h4>
-        {active && <button type="button" onClick={() => setMirrored(!mirrored)} aria-pressed={mirrored}>
-          <FlipHorizontal2 size={15} aria-hidden="true" />Mirror Board
+        {view?.lineup?.level && <span className="position-level"><Layers3 size={14} aria-hidden="true" />Level {view.lineup.level}</span>}
+        {active && <button type="button" className="position-mirror" aria-label="Mirror Board"
+                           onClick={() => setMirrored(!mirrored)} aria-pressed={mirrored}>
+          <FlipHorizontal2 size={16} aria-hidden="true" /> <span>Mirror<span> Board</span></span>
         </button>}
       </div>
       {active ? <>
-        <p className="position-intro">This level {view.lineup.level} lineup appeared in ranked games. Starting hexes are suggested from attack range and durability.</p>
         <div className="position-layout">
           <div className="position-field">
-            <span className="position-side">Enemy Side</span>
-            {[0, 1, 2, 3].map((row) => (
-              <div className="position-row" key={row}>
-                {Array.from({ length: 7 }, (_, col) => {
-                  const unit = slots[row * 7 + columnAt(col)];
-                  if (!unit) return <span className="position-hex empty" key={col} aria-hidden="true" />;
-                  return <button className="position-hex" type="button" key={col}
-                      aria-pressed={unit === active} data-carry={unit.carry || undefined}
-                      aria-label={`${unit.name}${unit.carry ? ", Carry" : ""}, Row ${row + 1}, Column ${col + 1}`}
-                      onClick={() => setSelected(unit.index)}>
-                    <span className="position-token" aria-hidden="true">
-                      <ChampionIcon key={unit.id} unitId={unit.id} src={unit.icon} name={unit.name} size={32} />
-                      <span>{unit.name}</span>
-                    </span>
-                    {unit.carry && <Crown className="position-crown" size={13} aria-hidden="true" />}
-                  </button>;
-                })}
-              </div>
-            ))}
-            <span className="position-side">Your Backline</span>
-          </div>
-          <div className="position-detail" aria-live="polite" aria-atomic="true">
-            <div className="position-unit">
-              <ChampionButton key={active.id} unitId={active.id} name={active.name}>
-                <ChampionIcon src={active.icon} name={active.name} size={35} />
-              </ChampionButton>
-              <div><strong>{active.name}</strong><small>{active.carry ? "Primary Carry · " : ""}{active.range}-Hex Range</small></div>
+            <div className="position-side enemy"><Swords size={14} aria-hidden="true" />Enemy Side</div>
+            <div className="position-grid">
+              {[0, 1, 2, 3].map((row) => (
+                <div className="position-row" key={row}>
+                  {Array.from({ length: 7 }, (_, col) => {
+                    const unit = slots[row * 7 + columnAt(col)];
+                    if (!unit) return <span className="position-hex empty" key={col} aria-hidden="true" />;
+                    return <BoardHex key={`unit-${unit.index}`} unit={unit} cost={championMeta[unit.id]?.cost}
+                                     row={row + 1} column={col + 1} selected={unit === active} onSelect={setSelected} />;
+                  })}
+                </div>
+              ))}
             </div>
-            <p>Row {Math.floor(cell / 7) + 1}, Column {columnAt(cell % 7) + 1}</p>
-            <p>{cell < 7 ? "Start on the front line to engage enemies early."
-              : active.range === 1 ? "Start behind the frontline so this melee unit can join after the first contact."
-              : cell < 21 ? "Start behind the first row to give this unit cover while it moves into attack range."
-              : "Start deep to give this unit time to attack while the frontline holds."}</p>
-            <small>Select a unit, then tap its portrait here for stats and class. Mirror the board to switch sides.</small>
+            <div className="position-side"><Shield size={14} aria-hidden="true" />Your Backline</div>
           </div>
+          <PositionDetail unit={active} meta={championMeta[active.id]} traitMeta={traitMeta}
+                          row={Math.floor(cell / 7) + 1} column={columnAt(cell % 7) + 1} />
         </div>
-        {missing.length > 0 && <p className="position-intro">Awaiting range data for {missing.join(", ")}.</p>}
+        <p className="position-intro">
+          <Info size={13} aria-hidden="true" />
+          <span>Positions are based on range and durability.
+            {missing.length > 0 && ` Missing range data for ${missing.join(", ")}.`}</span>
+        </p>
       </> : <p className="position-intro">Positioning is available once this comp has a sampled lineup and champion attack ranges.</p>}
     </section>
   );
