@@ -2,6 +2,7 @@ import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo, useState } from "react";
 import { normalize } from "./compRanking.js";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
+import { ChampionButton } from "./ChampionPeek.jsx";
 import { assignTiers } from "./tiers.jsx";
 import { useReportFocus } from "./focus.jsx";
 import { StatGrid } from "./stats.jsx";
@@ -11,10 +12,9 @@ import {
 } from "./table.jsx";
 
 const costColor = (cost) => COST_COLORS[cost] || "var(--accent)";
-const ROLE_ORDER = ["Carry", "Fighter", "Tank", "Caster", "Reaper", "Specialist"];
 const ROLE_COLORS = {
-  Carry: "#FF7043", Fighter: "#FFCA3A", Tank: "#C98B5E",
-  Caster: "#B57BEE", Reaper: "#F472B6", Specialist: "#38BDF8",
+  Carry: "#FF926F", Fighter: "#FFCA3A", Tank: "#E6AB82", Marksman: "#FF926F",
+  Caster: "#C793FD", Reaper: "#F472B6", Specialist: "#38BDF8", Assassin: "#F472B6",
 };
 
 function CostBadge({ cost }) {
@@ -134,14 +134,21 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
         names: b.items.map((item, i) => b.names?.[i] || itemMeta[item]?.name || stats.item_names?.[item] || item),
         icons: b.items.map((item, i) => b.icons?.[i] || itemMeta[item]?.icon || stats.item_icons?.[item]),
       }));
+      const name = meta.name || stats.champion_names?.[id] || id;
+      const classes = meta.classes || [];
+      // Classes are also traits. Show each once and keep both searchable.
+      const traits = (meta.traits || []).filter((t) => !classes.includes(t));
       const row = {
         id,
-        name: meta.name || stats.champion_names?.[id] || id,
+        name,
         icon: meta.icon || stats.champion_icons?.[id],
         cost: meta.cost,
-        role: meta.role_group,
-        traits: meta.traits || [],
-        baseStats: meta.stats,
+        role: meta.role || meta.role_group,
+        roleGroup: meta.role_group,
+        traits,
+        classes,
+        search: normalize([name, meta.role, meta.role_group, ...traits, ...classes].join(" ")),
+        baseStats: !meta.stats_patch || meta.stats_patch === (stats.patch_label || stats.patch) ? meta.stats : null,
         ability: meta.ability,
         builds,
         topItems: popularItems(builds),
@@ -158,12 +165,11 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
 
   const filtered = useMemo(() => {
     let out = rows;
-    if (roleFilter !== "all") out = out.filter((r) => r.role === roleFilter);
+    if (roleFilter !== "all") out = out.filter((r) => r.roleGroup === roleFilter);
     if (costFilter !== "all") out = out.filter((r) => r.cost === costFilter);
     if (query.trim()) {
-      const q = normalize(query);
-      out = out.filter((r) =>
-        normalize(r.name).includes(q) || r.traits.some((t) => normalize(t).includes(q)));
+      const terms = normalize(query).split(/\s+/);
+      out = out.filter((r) => terms.every((term) => r.search.includes(term)));
     }
     return out;
   }, [rows, roleFilter, costFilter, query]);
@@ -187,38 +193,40 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
     return [...byCost.values()].sort((a, b) => a.cost - b.cost);
   }, [rows]);
   const costs = [...new Set(rows.map((r) => r.cost).filter(Boolean))].sort((a, b) => a - b);
-  const roles = ROLE_ORDER.filter((role) => rows.some((r) => r.role === role));
+  const roles = [...new Set(rows.map((r) => r.roleGroup).filter(Boolean))].sort();
 
   const baseline = stats.baseline_placement;
 
-  const hasTraits = rows.some((r) => r.traits.length);
+  const hasDetails = rows.some((r) => r.traits.length || r.classes.length || r.role);
   const columns = useMemo(() => [
     {
       key: "unit", label: "Champion", sortFn: (a, b) => a.name.localeCompare(b.name),
       cell: (c) => (
-        <div className="db-identity">
-          <span className="unit-portrait shrink-0"
-                style={{ border: `1.5px solid ${c.cost ? costColor(c.cost) : "var(--line)"}` }}>
+        <div className="db-identity db-champion">
+          <ChampionButton unitId={c.id} name={c.name} className="unit-portrait shrink-0"
+                          style={{ border: `1.5px solid ${c.cost ? costColor(c.cost) : "var(--line)"}` }}>
             <ChampionIcon src={c.icon} name={c.name} size={36} />
-          </span>
-          <div className="min-w-0">
-            <div className="db-name-line">
-              <span className="db-name">{c.name}</span>
-              <CostBadge cost={c.cost} />
-              {c.role && (
-                <span className="text-[9.5px] px-1.5 py-[1px] rounded shrink-0"
-                      style={{ color: ROLE_COLORS[c.role],
-                               background: `color-mix(in srgb, ${ROLE_COLORS[c.role]} 16%, transparent)` }}>
-                  {c.role}
+          </ChampionButton>
+          <div className="db-name-line">
+            <span className="db-name">{c.name}</span>
+            <CostBadge cost={c.cost} />
+            {c.role && (
+              <span className="db-role" style={{ "--role-color": ROLE_COLORS[c.roleGroup] || "var(--dim)" }}>
+                {c.role}
+              </span>
+            )}
+          </div>
+          {(c.traits.length > 0 || c.classes.length > 0) && (
+            <div className="db-unit-traits">
+              {c.traits.map((t) => <TraitChip key={t} name={t} meta={traitMeta[t]} />)}
+              {c.classes.length > 0 && (
+                <span className="db-unit-classes">
+                  <span>{c.classes.length === 1 ? "Class" : "Classes"}</span>
+                  {c.classes.map((t) => <TraitChip key={t} name={t} meta={traitMeta[t]} />)}
                 </span>
               )}
             </div>
-            {c.traits.length > 0 && (
-              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                {c.traits.map((t) => <TraitChip key={t} name={t} meta={traitMeta[t]} />)}
-              </div>
-            )}
-          </div>
+          )}
         </div>
       ),
     },
@@ -245,7 +253,7 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
   }
 
   return (
-    <div className="database-page">
+    <div className="database-page champions-page">
       {leaders.length > 0 && (
         <section className="cost-leaders" aria-labelledby="cost-leaders-title">
           <div className="section-heading"><h2 id="cost-leaders-title" className="section-title">Most Played by Cost</h2></div>
@@ -257,7 +265,7 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
                         setCostFilter("all"); setRoleFilter("all"); setQuery(c.name);
                         setExpanded(new Set([c.id])); reportFocus("unit", c.name);
                       }}>
-                <ChampionIcon className="portrait" src={c.icon} name={c.name} size={39} />
+                <ChampionIcon unitId={c.id} className="portrait" src={c.icon} name={c.name} size={39} />
                 <span className="min-w-0">
                   <small>{c.cost} Gold</small><strong>{c.name}</strong>
                   <span className="share">{pct(c.n / stats.sample_size)} of Boards</span>
@@ -268,11 +276,11 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
         </section>
       )}
       <RankingToolbar query={query} setQuery={setQuery}
-                      label={hasTraits ? "Search Units by Name or Trait" : "Search Champions"}
-                      placeholder={hasTraits ? "Search Name or Trait" : "Search Champions"}>
+                      label={hasDetails ? "Search Champions by Name, Trait, Class or Role" : "Search Champions"}
+                      placeholder={hasDetails ? "Name, Trait, Class or Role" : "Search Champions"}>
         {costs.length > 1 && <FilterChips label="Cost" value={costFilter} onChange={setCostFilter}
           options={[["all", "All"], ...costs.map((c) => [c, `${c}g`, costColor(c)])]} />}
-        {roles.length > 1 && <select aria-label="Filter by Known Role" className="roster-role"
+        {roles.length > 1 && <select aria-label="Filter by Role" className="roster-role"
                                     value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
           <option value="all">All Roles</option>
           {roles.map((role) => <option key={role}>{role}</option>)}
@@ -285,9 +293,10 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
       </RankingToolbar>
 
       <StatTable
-        summary={filtered.length !== rows.length ? `${filtered.length} of ${rows.length} Champions`
+        summary={<>{filtered.length !== rows.length ? `${filtered.length} of ${rows.length} Champions`
           : measuredCount < rows.length ? `${measuredCount} Ranked · ${rows.length} in Roster`
           : `${rows.length} Champions`}
+          <span className="db-portrait-hint">Hover or tap a portrait for stats.</span></>}
         columns={columns} rows={filtered} rowKey={(c) => c.id}
         sort={sort} onSortChange={setSort}
         expanded={expanded} onToggleRow={toggle}

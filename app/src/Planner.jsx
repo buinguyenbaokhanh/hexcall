@@ -128,7 +128,8 @@ function ItemDetail({ row, stats, onOpenComp, edit }) {
           <button key={holder.champion} aria-pressed={holder === selectedHolder} aria-describedby={"holder-" + holder.champion}
                   aria-label={"Filter Comps by " + nameOf(holder.champion)}
                   onClick={() => setFilter(holder === selectedHolder ? null : holder.champion)}>
-            <ChampionIcon src={stats.champion_icons?.[holder.champion]} name={nameOf(holder.champion)} size={29} />
+            <ChampionIcon unitId={holder.champion} src={stats.champion_icons?.[holder.champion]}
+                          name={nameOf(holder.champion)} size={29} />
             <div>
               <b>{nameOf(holder.champion)}</b>
               <span id={"holder-" + holder.champion}>
@@ -146,15 +147,17 @@ function ItemDetail({ row, stats, onOpenComp, edit }) {
         </div>
         <p>{!comps.length ? "No comps in this sample for the selected holder." :
           "Select a holder to narrow the list. Average placement covers all builds of each comp."}</p>
-        {comps.map((comp) => (
-          <button key={comp.sig} className="ip-comp" onClick={() => onOpenComp(comp)}>
-            <ChampionIcon src={stats.champion_icons?.[carryIdFromSig(comp.sig)]}
-                          name={nameOf(carryIdFromSig(comp.sig))} size={30} />
-            <span><b>{comp.name}</b><small>With {via.get(comp.sig).join(", ")}</small></span>
-            <Average value={comp.avg_placement} baseline={baseline} />
-            <ChevronRight size={15} aria-hidden />
-          </button>
-        ))}
+        {comps.map((comp) => {
+          const carry = carryIdFromSig(comp.sig);
+          return (
+            <button key={comp.sig} className="ip-comp" onClick={() => onOpenComp(comp)}>
+              <ChampionIcon unitId={carry} src={stats.champion_icons?.[carry]} name={nameOf(carry)} size={30} />
+              <span><b>{comp.name}</b><small>With {via.get(comp.sig).join(", ")}</small></span>
+              <Average value={comp.avg_placement} baseline={baseline} />
+              <ChevronRight size={15} aria-hidden />
+            </button>
+          );
+        })}
       </>}
     </section>
   );

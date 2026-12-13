@@ -595,7 +595,7 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
     if resolver:
         try:
             from static_data import build_champion_meta
-            champion_meta = build_champion_meta(resolver, tft_set)
+            champion_meta = build_champion_meta(resolver, tft_set, patch=patch)
         except Exception:
             log.exception("champion catalogue unavailable for this build")
     playable_ids = set(champion_meta)

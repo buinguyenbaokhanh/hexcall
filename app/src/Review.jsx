@@ -3,6 +3,7 @@ import {
   Search, AlertTriangle, AlertCircle, CheckCircle2, Loader2, Target, Sparkles,
 } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
+import { ChampionButton } from "./ChampionPeek.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { sampleLabel } from "./feed.js";
 import LocalReview from "./LocalReview.jsx";
@@ -50,15 +51,18 @@ function BoardUnit({ unit }) {
   const stars = Math.min(unit.star || 1, 4);
   const label = `${unit.name}${unit.cost ? ` · ${unit.cost}-cost` : ""} · ${stars}★`;
   return (
-    <span className="flex flex-col items-center gap-[3px] shrink-0" title={label}>
+    <span className="flex flex-col items-center gap-[3px] shrink-0">
+      <span className="sr-only">{label}</span>
       <span className="relative">
-        <span className="block rounded-md p-[1.5px]" style={{ border: `1.5px solid ${color}` }}>
-          <ChampionIcon src={unit.icon} name={unit.name} size={38} className="!rounded-md" />
+        <span className="flex rounded-md p-[1.5px]" style={{ border: `1.5px solid ${color}` }}>
+          <ChampionButton unitId={unit.id} name={unit.name}>
+            <ChampionIcon src={unit.icon} name={unit.name} size={38} className="!rounded-md" />
+          </ChampionButton>
         </span>
         {/* 1-star is the default state, so drawing a single star on every
             unpaired unit is noise -- only upgrades are called out. */}
         {stars > 1 && (
-          <span className="absolute -top-[7px] left-1/2 -translate-x-1/2 leading-none
+          <span className="pointer-events-none absolute -top-[7px] left-1/2 -translate-x-1/2 leading-none
                            px-[3px] py-[1px] rounded-[3px] whitespace-nowrap"
                 style={{ fontSize: 11, letterSpacing: "-0.5px",
                          color: STAR_COLOR[stars] || "var(--text)",

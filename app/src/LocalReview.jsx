@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Check, History, LockKeyhole, Pencil, Plus, Search, Trash2, Trophy, X } from "lucide-react";
 import { ChampionIcon, carryIdFromSig } from "./icons.jsx";
+import { ChampionButton } from "./ChampionPeek.jsx";
 import Dialog from "./Dialog.jsx";
 import "./local-review.css";
 
@@ -32,10 +33,16 @@ function summarize(games) {
   };
 }
 
-function CompName({ comp, note }) {
+function CompName({ comp, note, inButton = false }) {
+  const unitId = carryIdFromSig(comp.sig);
+  const name = comp.carry || comp.name.replace(/^\d+ /, "");
+  const portrait = <ChampionIcon key={comp.sig} unitId={inButton ? unitId : undefined}
+                                 src={comp.icon} name={name} size={32} className="!rounded-md" />;
   return (
     <div className="journal-name">
-      <ChampionIcon key={comp.sig} src={comp.icon} name={comp.carry || comp.name.replace(/^\d+ /, "")} size={32} className="!rounded-md" />
+      {inButton ? portrait : (
+        <ChampionButton unitId={unitId} name={name} className="!min-h-0 !w-auto">{portrait}</ChampionButton>
+      )}
       <div><strong>{comp.name}</strong>{note && <small>{note}</small>}</div>
     </div>
   );
@@ -94,7 +101,7 @@ function MatchForm({ comps, editing, onCancel, onSave }) {
           {choices.map((c) => (
             <button type="button" key={c.sig} onClick={() => choose(c.sig)}
                     aria-label={`Choose ${c.name}`}>
-              <CompName comp={c} />
+              <CompName comp={c} inButton />
               <small>{c.avg && `${c.avg} Avg.`}</small>
             </button>
           ))}

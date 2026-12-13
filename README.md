@@ -14,6 +14,8 @@
 4. Use **Item Planner** to find recipes and holders. **Build Advisor** explains which champions, traits and playstyles fit your chosen augments.
 5. Record a placement in **Match Review** and compare your results by comp. Journal entries and saved comps stay in this browser, grouped by set.
 
+Hover over any lineup portrait to see the champion’s **class, origin, role and stats**. Click or tap to keep the card open. With a keyboard, tab to a lineup, move with **←** and **→**, press **Enter** to open and **Esc** to close. Search **Champions** by name, class, origin or role.
+
 Use **Ctrl/⌘ + K** to search across pages and game data. Collapse the desktop sidebar for more room. On mobile, tap **More** to reach the full directory. **Meta Trends** lets you inspect daily values and sample sizes.
 
 ## What the numbers mean
@@ -31,6 +33,8 @@ HexCall groups boards by the strongest active trait and an estimated carry. It i
 The scheduled crawl starts from selected ranked ladders in North America, Europe West and Singapore. **All Ranks** includes the other players in those lobbies. **All Regions** combines the regions in the sample. The results describe those matches and may differ from a player's own rank or region.
 
 Build Advisor matches catalogue descriptions to board profiles, then uses average placement to break ties. The published match records lack augment choices, so HexCall cannot estimate augment win rates or their effect on placement. Suggested positioning is a starting layout.
+
+The [Set 19 reference](pipeline/reference/set19.json) fills gaps in the champion catalogue when all roster IDs match. One-star stats and attack ranges from this file appear only on the matching patch. Ranked results on each portrait use all sampled boards with that champion. The featured items and stars come from the selected lineup.
 
 Rankings use one set and patch at a time. The latest match date can precede the build date. Trends has its own date range. [Read how the pipeline handles set changes and sample thresholds](pipeline/README.md).
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Loader2, AlertTriangle, Star } from "lucide-react";
 import { ChampionIcon, ItemIcon, AugmentIcon } from "./icons.jsx";
+import { ChampionButton } from "./ChampionPeek.jsx";
 import Positioning from "./Positioning.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { HoverCard } from "./HoverCard.jsx";
@@ -186,9 +187,11 @@ export default function CompBuild({
           const isCarry = u.id === carry?.id;
           return (
             <div key={u.id} className="flex flex-col items-center gap-1" style={{ width: 54 }}>
-              <span className="rounded-full p-[2px]"
+              <span className="flex rounded-full p-[2px]"
                     style={{ border: `2px solid ${isCarry ? "var(--accent)" : "var(--line)"}` }}>
-                <ChampionIcon src={u.icon} name={short(u.name || u.id)} size={40} />
+                <ChampionButton unitId={u.id} name={short(u.name || u.id)}>
+                  <ChampionIcon src={u.icon} name={short(u.name || u.id)} size={40} />
+                </ChampionButton>
               </span>
               <span className="text-[10px] truncate w-full text-center"
                     style={{ color: isCarry ? "var(--accent)" : "var(--dim)" }}>
@@ -291,7 +294,9 @@ export default function CompBuild({
                 {core.map((u) => (
                   <span key={u.id} className="flex items-center gap-1.5 rounded-lg border px-2 py-1"
                         style={{ borderColor: "var(--line)" }}>
-                    <ChampionIcon src={u.icon} name={short(u.name || u.id)} size={22} />
+                    <ChampionButton unitId={u.id} name={short(u.name || u.id)}>
+                      <ChampionIcon src={u.icon} name={short(u.name || u.id)} size={22} />
+                    </ChampionButton>
                     <span className="text-[12px]">{short(u.name || u.id)}</span>
                     <span className="mono text-[10.5px]" style={{ color: "var(--dim)" }}>
                       {(u.play_rate * 100).toFixed(0)}%
@@ -328,7 +333,9 @@ export default function CompBuild({
                 <div key={u.id}>
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className="flex items-center gap-2 text-[13.5px] truncate min-w-0">
-                      <ChampionIcon src={u.icon} name={short(u.name || u.id)} size={28} />
+                      <ChampionButton unitId={u.id} name={short(u.name || u.id)}>
+                        <ChampionIcon src={u.icon} name={short(u.name || u.id)} size={28} />
+                      </ChampionButton>
                       <span className="truncate">{short(u.name || u.id)}</span>
                       {u.id === carry?.id && (
                         <span className="mono text-[10px] ml-0.5 px-1.5 py-[1px] rounded shrink-0 font-semibold"
@@ -418,7 +425,9 @@ export default function CompBuild({
             {view.units.filter((u) => u.builds?.length).slice(0, 3).map((u) => (
               <div key={u.id} className="mb-3.5">
                 <p className="flex items-center gap-2 text-[13px] mb-2">
-                  <ChampionIcon src={u.icon} name={short(u.name || u.id)} size={24} />
+                  <ChampionButton unitId={u.id} name={short(u.name || u.id)}>
+                    <ChampionIcon src={u.icon} name={short(u.name || u.id)} size={24} />
+                  </ChampionButton>
                   {short(u.name || u.id)}
                 </p>
                 <div className="space-y-1.5">

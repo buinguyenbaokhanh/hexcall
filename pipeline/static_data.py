@@ -12,7 +12,8 @@ fall back to prettifying the raw ID when a brand-new augment is missing.
 
 Community Dragon supplies richer legacy set data. Since Set 19, Riot's
 Unreal exports include the live roster, champion costs, square portraits
-and augment descriptions even when the legacy mirror lacks that set.
+and augment descriptions even when the legacy mirror lacks that set. A
+curated reference fills in missing champion details for a matching roster.
 """
 
 from __future__ import annotations
@@ -572,11 +573,8 @@ def build_item_meta(resolver: NameResolver) -> dict[str, dict]:
 
 # CDragon's per-champion `role` combines a damage type prefix (AD/AP/H, the
 # last for "hybrid") with a combat archetype (Carry/Fighter/Tank/Caster/
-# Reaper/Specialist). Data Dragon has neither -- tft-champion.json is name +
-# icon only -- so this is CDragon-only data, joined onto the roster by the
-# same "TFT17_..." apiName the match API uses. Bucket to the archetype and
-# drop the damage-type prefix: players filtering "show me the tanks" don't
-# care whether it's an AD or AP tank.
+# Reaper/Specialist). Group by archetype so a single filter can find
+# both AD and AP tanks.
 ROLE_GROUPS = {
     "Carry": "Carry", "Fighter": "Fighter", "Tank": "Tank",
     "Caster": "Caster", "Reaper": "Reaper", "Specialist": "Specialist",
@@ -775,7 +773,51 @@ def _ability_effects(variables: list[dict], star: int = 2) -> dict:
     return out
 
 
-def build_champion_meta(resolver: NameResolver, set_number: int | str | None = None) -> dict[str, dict]:
+CHAMPION_REFERENCE = Path(__file__).with_name("reference") / "set19.json"
+
+
+def _complete_champions(roster: dict[str, dict], set_number: int | str | None,
+                        patch: str | None) -> dict[str, dict]:
+    """Fill gaps by exact champion ID. Only balance values require a patch match."""
+    if not roster or str(set_number) != "19":
+        return roster
+    try:
+        reference = json.loads(CHAMPION_REFERENCE.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        log.warning("Champion reference unavailable: %s", exc)
+        return roster
+
+    if not isinstance(reference, dict) or str(reference.get("set")) != str(set_number):
+        return roster
+    rows = reference.get("champions")
+    if not isinstance(rows, dict) or rows.keys() != roster.keys():
+        return roster
+
+    for cid, entry in roster.items():
+        row = rows[cid]
+        if not isinstance(row, dict):
+            continue
+        for key in ("traits", "classes", "role", "role_group"):
+            if not entry.get(key) and row.get(key) is not None:
+                entry[key] = row[key]
+        if not patch or patch != reference.get("patch"):
+            continue
+        for key in ("starting_mana", "attack_range"):
+            if entry.get(key) is None and row.get(key) is not None:
+                entry[key] = row[key]
+                entry["stats_patch"] = patch
+        stats = row.get("stats")
+        if not isinstance(stats, dict):
+            continue
+        for key, value in stats.items():
+            if entry["stats"].get(key) is None and value is not None:
+                entry["stats"][key] = value
+                entry["stats_patch"] = patch
+    return roster
+
+
+def build_champion_meta(resolver: NameResolver, set_number: int | str | None = None,
+                        patch: str | None = None) -> dict[str, dict]:
     """The live set's playable roster -- name, portrait, cost, role, traits,
     base stats and ability text.
 
@@ -800,11 +842,12 @@ def build_champion_meta(resolver: NameResolver, set_number: int | str | None = N
     live = live_set(raw, set_number)
     if not live:
         champions = _unreal_catalogue(resolver, set_number).get("champions", {})
-        return {
+        out = {
             cid: {"name": c["name"], "icon": resolver.champion_portrait(cid),
                   "cost": c.get("cost"), "traits": [], "stats": {}}
             for cid, c in champions.items() if c.get("name")
         }
+        return _complete_champions(out, set_number, patch)
 
     out = {}
     for c in live.get("champions", []):
@@ -822,6 +865,7 @@ def build_champion_meta(resolver: NameResolver, set_number: int | str | None = N
             "role": role,
             "role_group": _role_group(role),
             "attack_range": stats.get("range"),
+            "starting_mana": stats.get("initialMana"),
             "traits": c.get("traits") or [],
             "stats": {
                 key: round(stats[src], 2)
@@ -839,7 +883,7 @@ def build_champion_meta(resolver: NameResolver, set_number: int | str | None = N
                     ability.get("desc") or "", _ability_effects(ability.get("variables"))),
             }
         out[champ_id] = entry
-    return out
+    return _complete_champions(out, live["number"], patch)
 
 
 if __name__ == "__main__":

@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Check, ChevronDown, Columns2, Crown,
-  Layers, Search, SlidersHorizontal, X, Repeat2, ChevronsUp, LayoutGrid, List, ArrowUpToLine, ArrowUpRight,
+  MousePointerClick, Layers, Search, SlidersHorizontal, X, Repeat2, ChevronsUp, LayoutGrid, List, ArrowUpToLine, ArrowUpRight,
 } from "lucide-react";
 import { usePageQuery } from "./Navigation.jsx";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
-import { HoverCard } from "./HoverCard.jsx";
+import { ChampionButton } from "./ChampionPeek.jsx";
 import { assignTiers, TIER_COLORS } from "./tiers.jsx";
 import { COST_COLORS } from "./table.jsx";
 import { metrics, normalize, playstyle, selectComps } from "./compRanking.js";
@@ -42,20 +42,11 @@ function useSaved(setNumber) {
   return { saved, toggle, temporary };
 }
 
-function Portrait({ unit, meta, items }) {
-  const { name, icon, carry, star } = unit;
+function Portrait({ unit, meta, items, index }) {
+  const { name, icon, carry } = unit;
   return (
-    <HoverCard className="comp-face" width={204} card={<>
-      <strong className="text-sm">{name}{carry && " · Carry"}</strong>
-      <span className="block mt-1 text-xs text-[var(--dim)]">
-        {[meta?.cost && `${meta.cost} Gold`, star && `${star} Star`, ...meta?.traits || []].filter(Boolean).join(" · ")}
-      </span>
-      {unit.items?.map((id, i) => (
-        <span key={i} className="flex gap-2 mt-2 items-center text-xs">
-          <ItemIcon src={unit.item_icons?.[i]} name="" size={18} />{items[id]?.name || id}
-        </span>
-      ))}
-    </>}>
+    <ChampionButton className="comp-face" unitId={unit.id} unit={unit} name={name}
+                    tabIndex={index === 0 ? 0 : -1}>
       <span className="comp-frame" style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
         <ChampionIcon src={meta?.icon || icon} name={name} size={40} />
       </span>
@@ -66,8 +57,19 @@ function Portrait({ unit, meta, items }) {
           <ItemIcon key={i} src={unit.item_icons?.[i]} name={items[id]?.name || id} size={14} />
         ))}
       </span>}
-    </HoverCard>
+    </ChampionButton>
   );
+}
+
+// One tab stop per lineup. Arrow keys inspect adjacent champions without
+// making keyboard users tab through every portrait in the rankings.
+function moveAlongLineup(event) {
+  if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+  const portraits = Array.from(event.currentTarget.querySelectorAll(".comp-face"));
+  const index = portraits.indexOf(event.target);
+  if (index === -1) return;
+  event.preventDefault();
+  portraits[(index + (event.key === "ArrowRight" ? 1 : -1) + portraits.length) % portraits.length].focus();
 }
 
 function Comparison({ rows, onClose, onOpen }) {
@@ -77,7 +79,8 @@ function Comparison({ rows, onClose, onOpen }) {
         <table className="compare-table">
           <thead><tr><th scope="col">Comp</th>
             {rows.map((r) => <th scope="col" key={r.sig}>
-              <ChampionIcon src={r.board?.find((u) => u.carry)?.icon} name={r.name} size={42} />
+              <ChampionIcon unitId={r.board?.find((u) => u.carry)?.id}
+                            src={r.board?.find((u) => u.carry)?.icon} name={r.name} size={42} />
               {r.name}
             </th>)}
           </tr></thead>
@@ -246,8 +249,14 @@ export default function Comps(props) {
         </button>
       </div>}
       {filtered.length > 0 ? <>
+        <div className="inspect-hint"><MousePointerClick size={14} aria-hidden />
+          <span className="with-pointer">Hover or tap a champion for class and stats</span>
+          <span className="with-touch">Tap a champion for class and stats</span>
+        </div>
         <div className="comp-columns comp-grid">
-          <span>Tier</span><span>Composition</span><span>Champions</span>
+          <span>Tier</span><span>Composition</span><span className="lineup-heading">Champions
+            <small><MousePointerClick size={13} aria-hidden /><span className="with-pointer">Hover for class and stats</span><span className="with-touch">Tap for class and stats</span></small>
+          </span>
           {metrics.map((m) => <button key={m.key} className={m.key} data-sorted={sort.key === m.key}
             aria-label={`Sort by ${m.label}${sort.key === m.key ? sort.asc ? ", ascending" : ", descending" : ""}`}
             onClick={() => sortBy(m)}>
@@ -278,8 +287,9 @@ export default function Comps(props) {
                       {c.style}<span className="board-label">{c.style && " · "}{c.n.toLocaleString()} Boards</span>
                     </span>
                   </div>
-                  <div className="comp-lineup">
-                    {c.board?.map((u) => <Portrait key={u.id} unit={u} meta={championMeta[u.id]} items={itemMeta} />)}
+                  <div className="comp-lineup" role="group" aria-label={`${c.name} champions. Use left and right arrows to inspect.`}
+                       onKeyDown={moveAlongLineup}>
+                    {c.board?.map((u, index) => <Portrait key={u.id} index={index} unit={u} meta={championMeta[u.id]} items={itemMeta} />)}
                   </div>
                   {metrics.map((m) => (
                     <span className={`comp-metric ${m.key}`} key={m.key} data-good={m.key === "avg_placement" && c.avg_placement < stats.baseline_placement}>
