@@ -50,7 +50,7 @@ export function FilterChips({ label, options, value, onChange, counts }) {
   return (
     <div className="filter-chips flex items-center gap-1.5 flex-wrap">
       {label && (
-        <span className="text-[10px] uppercase tracking-wider mr-0.5" style={{ color: "var(--muted)" }}>
+        <span className="text-[10px] tracking-wider mr-0.5" style={{ color: "var(--muted)" }}>
           {label}
         </span>
       )}
@@ -139,7 +139,7 @@ export function PlaceChange({ change }) {
 export function Frequency({ n, rate }) {
   if (n == null) return <span style={{ color: "var(--muted)" }}>—</span>;
   return (
-    <span className="db-frequency mono" title="Boards and play rate">
+    <span className="db-frequency mono" title="Boards and Play Rate">
       {num(n)}
       {rate != null && (
         <span>{pct(rate)}</span>
@@ -166,7 +166,7 @@ export function rankingColumns(rows, baseline) {
       cell: (r) => <TierBadge tier={r.tier} />,
     },
     {
-      key: "place", label: "Avg. place", align: "right", width: 108,
+      key: "place", label: "Avg. Place", align: "right", width: 108,
       sortFn: (a, b) => a.avg_placement - b.avg_placement,
       cell: (r) => r.measured === false
         ? <span className="section-meta">Unranked</span>
@@ -174,7 +174,7 @@ export function rankingColumns(rows, baseline) {
     },
   ];
   if (rows.some((r) => r.top4_rate != null)) columns.push(percent("top4_rate", "Top 4"));
-  if (rows.some((r) => r.win_rate != null)) columns.push(percent("win_rate", "Win rate"));
+  if (rows.some((r) => r.win_rate != null)) columns.push(percent("win_rate", "Win Rate"));
   columns.push({
     key: "freq", label: "Boards", align: "right", width: 104, defaultDir: "desc",
     sortFn: (a, b) => (a.n || 0) - (b.n || 0),
@@ -254,7 +254,7 @@ export function StatTable({
         {columns.some(secondary) && (
           <button className="more-columns" data-phone-only={!hasExtraColumns || undefined}
                   aria-pressed={moreColumns} onClick={() => setMoreColumns(!moreColumns)}>
-            {moreColumns ? "Show fewer columns" : "Show all columns"}
+            {moreColumns ? "Show Fewer Columns" : "Show All Columns"}
           </button>
         )}
       </div>
@@ -300,7 +300,7 @@ export function StatTable({
                     {i === 0 && renderDetail ? (
                       <div className="row-heading">
                         <button className="row-toggle" aria-expanded={!!isOpen}
-                                aria-label={`${isOpen ? "Close" : "Open"} details for ${label}`}
+                                aria-label={`${isOpen ? "Close" : "Open"} Details for ${label}`}
                                 onClick={(e) => { e.stopPropagation(); onToggleRow(key); }}>
                           {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                         </button>

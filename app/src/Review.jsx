@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
+import { sampleLabel } from "./feed.js";
 import LocalReview from "./LocalReview.jsx";
 import { SegmentedToggle, COST_COLORS, num } from "./table.jsx";
 
@@ -129,7 +130,7 @@ function LeakCard({ leak }) {
                   </span>
                   <span className="mono text-[11px] ml-auto shrink-0"
                         style={{ color: b.gap == null ? "var(--muted)" : "var(--danger)" }}>
-                    {b.gap == null ? "no measured sample" : `+${b.gap}`}
+                    {b.gap == null ? "No Measured Sample" : `+${b.gap}`}
                   </span>
                 </div>
               ))}
@@ -349,8 +350,8 @@ function ServerReview({ apiBase, sliceId, traitMeta }) {
                         measurement, and it does not change between slices.
                         Only tier-filtered slices measure anything here. */}
                     {s.field_avg_measured
-                      ? `${data.compared_against} avg ${s.field_avg.toFixed(2)}`
-                      : `average ${s.field_avg.toFixed(2)}`}
+                      ? `${sampleLabel(data.compared_against)} Avg ${s.field_avg.toFixed(2)}`
+                      : `Average ${s.field_avg.toFixed(2)}`}
                   </span>
                 )}
               </span>
@@ -398,11 +399,11 @@ function ServerReview({ apiBase, sliceId, traitMeta }) {
             </div>
 
             <div className="flex gap-5 mt-3 pt-3 border-t" style={{ borderColor: "var(--line)" }}>
-              {[["top 4", `${(s.top4_rate*100).toFixed(0)}%`, "50% is even"],
-                ["firsts", `${(s.win_rate*100).toFixed(0)}%`, "12.5% is even"],
-                ["games", s.games, data.patch ? `patch ${data.patch}` : ""]].map(([l,v,sub]) => (
+              {[["Top 4", `${(s.top4_rate*100).toFixed(0)}%`, "50% is even"],
+                ["Firsts", `${(s.win_rate*100).toFixed(0)}%`, "12.5% is even"],
+                ["Games", s.games, data.patch ? `Patch ${data.patch}` : ""]].map(([l,v,sub]) => (
                 <div key={l}>
-                  <p className="text-[9.5px] uppercase tracking-wider" style={{ color: "var(--dim)" }}>{l}</p>
+                  <p className="text-[9.5px] tracking-wider" style={{ color: "var(--dim)" }}>{l}</p>
                   <p className="mono text-[15px]">{v}</p>
                   <p className="text-[9.5px]" style={{ color: "var(--muted)" }}>{sub}</p>
                 </div>
@@ -425,8 +426,8 @@ function ServerReview({ apiBase, sliceId, traitMeta }) {
 
           <div className="mb-3">
             <SegmentedToggle value={view} onChange={setView}
-                             options={[["fixes", "Fix list"], ["tags", "Playstyle"],
-                                       ["games", `Recent games (${data.recent.length})`]]} />
+                             options={[["fixes", "Fix List"], ["tags", "Playstyle"],
+                                       ["games", `Recent Games (${data.recent.length})`]]} />
           </div>
 
           {view === "fixes" && (
@@ -436,7 +437,7 @@ function ServerReview({ apiBase, sliceId, traitMeta }) {
                      style={{ background: "var(--surface)", borderColor: "var(--accent)33" }}>
                   <p className="display text-[13px] mb-0.5 flex items-center gap-1.5">
                     <Target size={14} style={{ color: "var(--accent)" }} />
-                    Change these, in this order
+                    Change These, in This Order
                   </p>
                   <p className="text-[11px] mb-3" style={{ color: "var(--muted)" }}>
                     Ordered by what's costing you most. Three at a time — a list of eleven
@@ -453,7 +454,7 @@ function ServerReview({ apiBase, sliceId, traitMeta }) {
                             <span>{p.title} · {p.metric}</span>
                             {p.tailored && (
                               <span className="flex items-center gap-1" style={{ color: "var(--accent)" }}>
-                                <Sparkles size={9} /> tailored to your playstyle
+                                <Sparkles size={9} /> Tailored to Your Playstyle
                               </span>
                             )}
                           </p>
@@ -536,7 +537,7 @@ function ServerReview({ apiBase, sliceId, traitMeta }) {
 
                   <div className="w-[92px] shrink-0 mono text-[10.5px] leading-relaxed"
                        style={{ color: "var(--dim)" }}>
-                    <div>lv {g.level}</div>
+                    <div>Lv {g.level}</div>
                     <div>{g.gold}g left</div>
                     <div title="Gold-equivalent value of the board you finished with">
                       {num(g.board_value)} board
@@ -565,7 +566,7 @@ function ServerReview({ apiBase, sliceId, traitMeta }) {
           )}
 
           <p className="text-[10px] mt-5 leading-relaxed" style={{ color: "var(--muted)" }}>
-            Post-game analysis of your own match history, compared against {data.compared_against}.
+            Post-game analysis of your own match history, compared against {sampleLabel(data.compared_against)}.
             Riot's TFT policy encourages this; it does not permit looking up opponents during a
             game, which this deliberately can't do.
           </p>

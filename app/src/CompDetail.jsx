@@ -54,7 +54,7 @@ export default function CompDetail({ comp, stats, traitMeta, itemMeta, championM
       <div className="p-3.5">
         {loading && (
           <p className="flex items-center gap-2 text-[12px] py-4" style={{ color: "var(--dim)" }}>
-            <Loader2 size={13} className="animate-spin" /> Loading detail
+            <Loader2 size={13} className="animate-spin" /> Loading Detail
           </p>
         )}
 
@@ -82,10 +82,10 @@ export default function CompDetail({ comp, stats, traitMeta, itemMeta, championM
                         style={{ width: `${(l.pct / peak) * 100}%`,
                                  background: "linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), transparent)" }} />
                   <span className="relative mono text-[12.5px] font-bold w-10" style={{ color: "var(--accent)" }}>
-                    lv{l.level}
+                    Lv{l.level}
                   </span>
                   <span className="relative mono text-[11px] flex-1" style={{ color: "var(--dim)" }}>
-                    {(l.pct * 100).toFixed(1)}% of boards
+                    {(l.pct * 100).toFixed(1)}% of Boards
                   </span>
                   <span className="relative mono text-[13px] font-bold w-11 text-right">{l.avg}</span>
                 </div>
@@ -137,10 +137,10 @@ export default function CompDetail({ comp, stats, traitMeta, itemMeta, championM
         <div className="detail-actions">
         <button onClick={() => onOpenComp(comp)}
                 className="hc-control">
-          Full build guide
+          Full Build Guide
         </button>
         {comp.team_code && <TeamCodeButton code={comp.team_code} />}
-        <span>{comp.n.toLocaleString()} boards{comp.stderr ? " · Avg. place " + comp.avg_placement.toFixed(2) + " ± " + (comp.stderr * 1.96).toFixed(2) + " (95% CI)" : ""}</span>
+        <span>{comp.n.toLocaleString()} Boards{comp.stderr ? " · Avg. Place " + comp.avg_placement.toFixed(2) + " ± " + (comp.stderr * 1.96).toFixed(2) + " (95% CI)" : ""}</span>
         </div>
       </div>
     </div>

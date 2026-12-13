@@ -289,7 +289,7 @@ def tier_list(kind: str = "units", slice_id: str = "global-all", limit: int = 10
                 for c, s in d.get("champions", {}).items()]
     rows.sort(key=lambda r: r["avg_placement"] if r["avg_placement"] is not None else 9)
     _note(kind, {"units": "Unit", "items": "Item", "traits": "Trait",
-                 "comps": "Comp"}.get(kind, kind) + " tier list",
+                 "comps": "Comp"}.get(kind, kind) + " Tier List",
           {"units": "champions", "items": "items", "traits": "traits",
            "comps": "comps"}.get(kind, "champions"))
     return json.dumps({"kind": kind, "slice": d.get("slice_label"),

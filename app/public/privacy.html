@@ -34,16 +34,16 @@
      Last updated 13 December 2026</p>
 
 
-  <h2>Who runs this</h2>
+  <h2>Who Runs This</h2>
   <p>HexCall is operated by Khanh (buinguyenbaokhanh). Questions about this policy or your data can be sent
      to baokhanhlamdong@gmail.com.</p>
 
-  <h2>The short version</h2>
+  <h2>The Short Version</h2>
   <p>There are no accounts, no logins, no cookies, no advertising, and no analytics or
      tracking scripts. The site does not build a profile of you. Most of it is a set of
      pre-computed statistics files that your browser downloads and reads locally.</p>
 
-  <h2>What the site stores in your browser</h2>
+  <h2>What the Site Stores in Your Browser</h2>
   <p>Saved comp identifiers and the manual match journal stay in your browser’s local storage,
      separated by TFT set. Journal entries include the comp identifier and label, placement and
      time recorded. HexCall does not upload these entries. Other people using the same browser
@@ -53,20 +53,20 @@
      Reset or clear the draft to remove it. If chat is available, local storage remembers whether
      the chat panel was open. The site serves its own fonts.</p>
 
-  <h2>Aggregate statistics</h2>
+  <h2>Aggregate Statistics</h2>
   <p>The composition, champion, item and trait statistics are computed in advance from
      public match data supplied by the Riot Games API. Published statistics are
      aggregates — counts and average placements across thousands of matches. They contain no
      player names, no Riot IDs, and no per-player records.</p>
 
-  <h2>The match data behind those statistics</h2>
+  <h2>The Match Data Behind Those Statistics</h2>
   <p>To produce the aggregates, the crawler stores raw match records returned by the Riot
      Games API. Those records include PUUIDs — pseudonymous per-player identifiers issued by
      Riot. They are used only to filter matches by ranked tier (so that, for example, a
      "Challenger" statistic counts only Challenger players' boards) and are never published,
      displayed, or shared. This store lives on the machine running the crawler.</p>
 
-  <h2>Riot ID lookup on an API server</h2>
+  <h2>Riot ID Lookup on an API Server</h2>
   <p>GitHub Pages uses the manual journal. Deployments with a stats server can offer Riot ID lookup.</p>
   <ul>
     <li>You type a Riot ID. It is sent to the server, which passes it to the Riot Games API to
@@ -78,20 +78,20 @@
   </ul>
   <p>Only submit your own Riot ID. The feature exists to show a player their own history.</p>
 
-  <h2>Optional chat on an API server</h2>
+  <h2>Optional Chat on an API Server</h2>
   <p>When you send a question, the server receives your message, the conversation history,
      the selected sample and the current page or focused game entity. It can pass that context
      and relevant aggregate statistics to the configured model provider, such as Anthropic or a
      locally hosted Ollama instance. Avoid including personal information in messages.</p>
 
-  <h2>Server logs</h2>
+  <h2>Server Logs</h2>
   <p>If you use a deployment that runs the stats server, that server — like essentially any
      web server — may record request metadata including IP addresses. IP addresses are also
      used in memory to rate-limit the review endpoint so that one visitor cannot exhaust the
      shared Riot API budget. On a purely static deployment, logging is whatever your static
      host does.</p>
 
-  <h2>Third parties</h2>
+  <h2>Third Parties</h2>
   <ul>
     <li><strong>Riot Games API</strong> — the source of all match data, and where a review
         lookup is sent.</li>

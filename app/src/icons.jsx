@@ -102,7 +102,7 @@ export function ItemIcon({ src, name, size = 20, className = "", meta = null }) 
 
           {meta.recipe?.length > 0 ? (
             <span className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] uppercase tracking-wider mr-0.5" style={{ color: "var(--muted)" }}>combine</span>
+              <span className="text-[10px] font-semibold tracking-wide mr-0.5" style={{ color: "var(--muted)" }}>Combine</span>
               {meta.recipe.map((c, i) => (
                 <React.Fragment key={i}>
                   {i > 0 && <span style={{ color: "var(--muted)" }}>+</span>}
@@ -111,7 +111,7 @@ export function ItemIcon({ src, name, size = 20, className = "", meta = null }) 
               ))}
             </span>
           ) : meta.recipe && (
-            <span className="text-[10px] uppercase tracking-wider" style={{ color: "var(--muted)" }}>basic component</span>
+            <span className="text-[10px] font-semibold tracking-wide" style={{ color: "var(--muted)" }}>Basic Component</span>
           )}
         </>
       }>

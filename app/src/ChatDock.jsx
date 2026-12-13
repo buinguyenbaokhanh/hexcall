@@ -11,13 +11,13 @@ const STARTERS = [
 
 /** Which published data an answer was read from. */
 const TOOL_LABEL = {
-  list_slices: "data cuts",
-  get_unit: "unit stats",
-  get_item: "item stats",
-  get_trait: "trait stats",
-  tier_list: "tier list",
-  biggest_movers: "patch changes",
-  augment_data_availability: "augment coverage",
+  list_slices: "Data Cuts",
+  get_unit: "Unit Stats",
+  get_item: "Item Stats",
+  get_trait: "Trait Stats",
+  tier_list: "Tier List",
+  biggest_movers: "Patch Changes",
+  augment_data_availability: "Augment Coverage",
 };
 
 const OPEN_KEY = "hexcall.ask.open";
@@ -62,7 +62,7 @@ function Bubble({ turn, onOpen }) {
           <p className="text-[9.5px] mt-1.5 flex items-center gap-1 flex-wrap"
              style={{ color: "var(--muted)" }}>
             <Database size={9} />
-            read {[...new Set(turn.tools)].map((t) => TOOL_LABEL[t] || t).join(", ")}
+            Read {[...new Set(turn.tools)].map((t) => TOOL_LABEL[t] || t).join(", ")}
           </p>
         )}
       </div>
@@ -202,7 +202,7 @@ export default function ChatDock({ apiBase, staticMode, sliceId, datasetLabel, t
         ))}
         {busy && (
           <div className="flex items-center gap-2 text-[11.5px]" style={{ color: "var(--dim)" }}>
-            <Loader2 size={12} className="animate-spin" /> reading the published data…
+            <Loader2 size={12} className="animate-spin" /> Reading the published data…
           </div>
         )}
         {error && (
@@ -227,7 +227,7 @@ export default function ChatDock({ apiBase, staticMode, sliceId, datasetLabel, t
       <div className="flex gap-1.5 px-3 py-2.5 border-t shrink-0" style={{ borderColor: "var(--line)" }}>
         <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)}
                onKeyDown={(e) => e.key === "Enter" && ask()}
-               placeholder={focus ? `Ask about ${focus.name}…` : "Ask about a unit, item or comp…"}
+               placeholder={focus ? `Ask About ${focus.name}…` : "Ask About a Unit, Item or Comp…"}
                maxLength={500}
                className="flex-1 min-w-0 rounded px-2.5 py-1.5 text-[12px] border outline-none focus:border-[var(--accent)] transition-colors"
                style={{ background: "var(--bg)", borderColor: "var(--line)", color: "var(--text)" }} />

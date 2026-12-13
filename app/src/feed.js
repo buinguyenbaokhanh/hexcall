@@ -4,6 +4,9 @@ export const staticMode = import.meta.env.VITE_STATIC_MODE === "true";
 export const apiBase = import.meta.env.VITE_API_BASE
   || (staticMode ? `${import.meta.env.BASE_URL}data` : "/api");
 
+// Older snapshots use sentence case. Preserve region and rank acronyms.
+export const sampleLabel = (label = "") => label.replace(/\b[a-z]/g, (initial) => initial.toUpperCase());
+
 const feedUrl = (path) => `${apiBase}/${path}${staticMode ? ".json" : ""}`;
 
 async function get(url, signal) {

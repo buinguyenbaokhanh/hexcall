@@ -23,13 +23,13 @@ export function TeamCodeButton({ code, compact = false }) {
   const copied = status === "Copied";
   return <>
     <button className={compact ? "icon-btn" : "hc-control"} onClick={copy}
-            title="Copy team code for TFT Team Planner" aria-label={copied ? "Copied" : "Copy team code"}>
+            title="Copy Team Code for TFT Team Planner" aria-label={copied ? "Copied" : "Copy Team Code"}>
       {copied ? <Check size={16} color="var(--signal)" /> : <Copy size={15} />}
-      {!compact && <span>{copied ? "Copied" : "Team code"}</span>}
+      {!compact && <span>{copied ? "Copied" : "Team Code"}</span>}
     </button>
-    {status === "manual" && <Dialog title="Copy team code" onClose={() => setStatus("")}>
+    {status === "manual" && <Dialog title="Copy Team Code" onClose={() => setStatus("")}>
       <p className="text-sm mb-3">Select and copy this code, then paste it into the TFT Team Planner.</p>
-      <input className="hc-control w-full" value={code} readOnly onFocus={(e) => e.target.select()} aria-label="Team code" />
+      <input className="hc-control w-full" value={code} readOnly onFocus={(e) => e.target.select()} aria-label="Team Code" />
     </Dialog>}
   </>;
 }

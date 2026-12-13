@@ -96,11 +96,11 @@ function ItemDetail({ row, stats, onOpenComp, edit }) {
     ...stats.comps[sig], sig, name: stats.comp_names?.[sig] || sig,
   })).sort((a, b) => a.avg_placement - b.avg_placement).slice(0, 6);
   const ready = !row.missing.length;
-  const action = ready ? "Use components" :
-    row.missing.length === 2 ? "Add both components" : "Complete with " + row.missing[0].name;
+  const action = ready ? "Use Components" :
+    row.missing.length === 2 ? "Add Both Components" : "Complete with " + row.missing[0].name;
 
   return (
-    <section className="ip-detail" aria-label={row.name + " details"}>
+    <section className="ip-detail" aria-label={row.name + " Details"}>
       <div className="ip-detail-name">
         <ItemIcon src={row.icon} name={row.name} size={44} />
         <div>
@@ -111,7 +111,7 @@ function ItemDetail({ row, stats, onOpenComp, edit }) {
       {row.description && <p>{row.description}</p>}
       {row.stat ? (
         <div className="ip-metrics">
-          <div>Avg. place<Average value={row.stat.avg_placement} baseline={baseline} /></div>
+          <div>Avg. Place<Average value={row.stat.avg_placement} baseline={baseline} /></div>
           <div>Top 4<strong>{(row.stat.top4_rate * 100).toFixed(1)}%</strong></div>
           <div>Boards<strong>{row.stat.n.toLocaleString()}</strong></div>
         </div>
@@ -120,13 +120,13 @@ function ItemDetail({ row, stats, onOpenComp, edit }) {
         {ready ? <Minus size={15} /> : <Plus size={15} />}{action}
       </button>
       <div className="ip-subheading">
-        <h4>Item holders</h4>
-        {holders.length > 0 && <span>Boards · Avg. place</span>}
+        <h4>Item Holders</h4>
+        {holders.length > 0 && <span>Boards · Avg. Place</span>}
       </div>
       {holders.length ? <div className="ip-holders">
         {holders.map((holder) => (
           <button key={holder.champion} aria-pressed={holder === selectedHolder} aria-describedby={"holder-" + holder.champion}
-                  aria-label={"Filter comps by " + nameOf(holder.champion)}
+                  aria-label={"Filter Comps by " + nameOf(holder.champion)}
                   onClick={() => setFilter(holder === selectedHolder ? null : holder.champion)}>
             <ChampionIcon src={stats.champion_icons?.[holder.champion]} name={nameOf(holder.champion)} size={29} />
             <div>
@@ -141,8 +141,8 @@ function ItemDetail({ row, stats, onOpenComp, edit }) {
       </div> : <p>No holder data for this item in the selected sample.</p>}
       {holders.length > 0 && <>
         <div className="ip-subheading">
-          <h4>{selectedHolder ? "Comps with " + nameOf(selectedHolder.champion) : "Compatible comps"}</h4>
-          {selectedHolder ? <button onClick={() => setFilter(null)}>All holders</button> : <span>Avg. place</span>}
+          <h4>{selectedHolder ? "Comps with " + nameOf(selectedHolder.champion) : "Compatible Comps"}</h4>
+          {selectedHolder ? <button onClick={() => setFilter(null)}>All Holders</button> : <span>Avg. Place</span>}
         </div>
         <p>{!comps.length ? "No comps in this sample for the selected holder." :
           "Select a holder to narrow the list. Average placement covers all builds of each comp."}</p>
@@ -243,7 +243,7 @@ function PlannerBoard({ components, recipes, stats, onOpenComp, storageKey }) {
     <div className="item-planner" ref={planner}>
       <section className="ip-panel ip-inventory">
         <div className="ip-header">
-          <h2>Your components <span>{held}</span></h2>
+          <h2>Your Components <span>{held}</span></h2>
           <button ref={undo} disabled={!previous} onClick={() => { changeInventory(previous); setPrevious(null); }}>
             <Undo2 size={14} />Undo
           </button>
@@ -278,8 +278,8 @@ function PlannerBoard({ components, recipes, stats, onOpenComp, storageKey }) {
 
       <div className="ip-layout" data-compact={compact || undefined}>
         <section className="ip-panel ip-recipes">
-          <div className="ip-tabs" role="group" aria-label="Filter recipes">
-            {Object.entries({ all: "All recipes", ready: "Ready", close: "One away" }).map(([id, label]) => (
+          <div className="ip-tabs" role="group" aria-label="Filter Recipes">
+            {Object.entries({ all: "All Recipes", ready: "Ready", close: "One Away" }).map(([id, label]) => (
               <button key={id} aria-pressed={currentTab === id}
                       onClick={() => { setTab(id); setSelected(null); setQuery(""); }}>
                 {label} <span>{rows[id].length}</span>
@@ -288,12 +288,12 @@ function PlannerBoard({ components, recipes, stats, onOpenComp, storageKey }) {
           </div>
           <label className="ip-search">
             <Search size={16} aria-hidden />
-            <input type="search" aria-label="Search recipes" placeholder="Item or component"
+            <input type="search" aria-label="Search Recipes" placeholder="Item or Component"
                    value={query} onChange={(e) => { setQuery(e.target.value); setSelected(null); }} />
           </label>
           <div className="ip-subheading">
-            <h3>{currentTab === "all" ? "Most played" : currentTab === "ready" ? "Ready to build" : "One component away"}</h3>
-            <span>Avg. place</span>
+            <h3>{currentTab === "all" ? "Most Played" : currentTab === "ready" ? "Ready to Build" : "One Component Away"}</h3>
+            <span>Avg. Place</span>
           </div>
           <div className="ip-rows scroll-thin" key={currentTab + query}>
             {matches.map((row) => {
@@ -305,7 +305,7 @@ function PlannerBoard({ components, recipes, stats, onOpenComp, storageKey }) {
                   <span>
                     <b>{row.name}</b>
                     <small>{currentTab === "close" ? "Needs " + row.missing[0].name :
-                      row.stat ? row.stat.n.toLocaleString() + " boards" : "No sample"}</small>
+                      row.stat ? row.stat.n.toLocaleString() + " Boards" : "No Sample"}</small>
                   </span>
                   <RecipePair recipe={row.recipe} />
                   <Average value={row.stat?.avg_placement} baseline={stats.baseline_placement} />
@@ -318,14 +318,14 @@ function PlannerBoard({ components, recipes, stats, onOpenComp, storageKey }) {
               <p>{term ? "No matching recipes." : currentTab === "ready"
                 ? "Add two matching components to complete a recipe."
                 : held ? "No recipes are one component away." : "Select a component to see what pairs with it."}</p>
-              <button onClick={() => { setTab("all"); setQuery(""); }}>Browse all recipes</button>
+              <button onClick={() => { setTab("all"); setQuery(""); }}>Browse All Recipes</button>
             </div>}
           </div>
           {gains.length > 0 && <div className="ip-gains">
-            <h3>Carousel priorities</h3>
+            <h3>Carousel Priorities</h3>
             <p>Each option shows how many new recipes it unlocks and the one with the best average placement.</p>
             {gains.map((g) => (
-              <button key={g.id} onClick={() => edit([g], 1, g.unlocks[0].id)} aria-label={"Try adding " + g.name}>
+              <button key={g.id} onClick={() => edit([g], 1, g.unlocks[0].id)} aria-label={"Try Adding " + g.name}>
                 <ItemIcon src={g.icon} name={g.name} size={25} />
                 <b>{g.short} <small>({g.unlocks.length})</small></b>
                 <ArrowRight size={14} aria-hidden />
@@ -347,7 +347,7 @@ export default function Planner({ stats, itemMeta, onOpenComp, catalogLoading, o
   const storageKey = "hexcall:planner:" + (stats.tft_set || stats.patch);
   if (!index.recipes.length) return (
     <div className="item-planner ip-panel ip-empty" role="status">
-      {catalogLoading ? <p><Loader2 className="inline animate-spin" size={16} /> Loading recipes…</p> : <>
+      {catalogLoading ? <p><Loader2 className="inline animate-spin" size={16} /> Loading Recipes…</p> : <>
         <p>Recipes are unavailable for this sample.</p>
         {onRetry && <button onClick={() => onRetry()}>Retry</button>}
       </>}

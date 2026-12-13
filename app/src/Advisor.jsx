@@ -68,16 +68,16 @@ function AugmentPicker({ entries, chosen, slot, onPick, search }) {
   }
 
   return (
-    <section className="advisor-picker advisor-panel" aria-label="Augment picker" data-compact={!expanded || undefined}>
+    <section className="advisor-picker advisor-panel" aria-label="Augment Picker" data-compact={!expanded || undefined}>
       <div className="advisor-line">
-        <h2>{chosen[slot] ? "Replace" : "Choose"} {STAGES[slot]} augment</h2>
+        <h2>{chosen[slot] ? "Replace" : "Choose"} {STAGES[slot]} Augment</h2>
         <small role="status">{matches.length} {matches.length === 1 ? "result" : "results"}</small>
         {chosen.some(Boolean) && <button className="advisor-browse advisor-text" aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}>{expanded ? "Hide list" : "Browse"} <ChevronDown size={14} /></button>}
+          onClick={() => setExpanded(!expanded)}>{expanded ? "Hide List" : "Browse"} <ChevronDown size={14} /></button>}
       </div>
       <div className="advisor-search">
         <Search size={16} aria-hidden="true" />
-        <input ref={search} aria-label="Search augments" placeholder="Search augments, units or effects"
+        <input ref={search} aria-label="Search Augments" placeholder="Search Augments, Units or Effects"
                value={query} onFocus={() => setExpanded(true)} onChange={(e) => filter(e.target.value, rarity)}
                onKeyDown={(e) => {
                  if (e.key === "Enter" && term && !e.nativeEvent.isComposing) {
@@ -86,9 +86,9 @@ function AugmentPicker({ entries, chosen, slot, onPick, search }) {
                  }
                  if (e.key === "Escape") filter("", rarity);
                }} />
-        {query && <button aria-label="Clear search" onClick={() => { filter("", rarity); search.current.focus(); }}><X size={16} /></button>}
+        {query && <button aria-label="Clear Search" onClick={() => { filter("", rarity); search.current.focus(); }}><X size={16} /></button>}
       </div>
-      {rarities.length > 0 && <div className="advisor-filter" role="group" aria-label="Filter by rarity">
+      {rarities.length > 0 && <div className="advisor-filter" role="group" aria-label="Filter by Rarity">
         {["All", ...rarities].map((r) => (
           <button key={r} aria-pressed={rarity === r} style={{ "--rarity": RARITY[r] }}
                   onClick={() => filter(query, r)}>{r}</button>
@@ -103,7 +103,7 @@ function AugmentPicker({ entries, chosen, slot, onPick, search }) {
             <div className="advisor-entry" key={a.id} style={{ "--rarity": RARITY[a.rarity] }}>
               <div className="advisor-line">
                 <button className="advisor-add" onClick={() => pick(a)} disabled={blocked}
-                        aria-label={blocked ? `${a.name} selected at ${STAGES[index]}` : `Choose ${a.name} for ${STAGES[slot]}`}
+                        aria-label={blocked ? `${a.name} Selected at ${STAGES[index]}` : `Choose ${a.name} for ${STAGES[slot]}`}
                         aria-describedby={`augment-${a.id}`}>
                   <AugmentIcon src={a.icon} name={a.name} size={32} />
                   <span>
@@ -119,17 +119,17 @@ function AugmentPicker({ entries, chosen, slot, onPick, search }) {
                 )}
               </div>
               {open && <p className="advisor-effect">
-                {a.effects.size > 1 && <strong>{a.effects.size} effect variants{"\n"}</strong>}
+                {a.effects.size > 1 && <strong>{a.effects.size} Effect Variants{"\n"}</strong>}
                 {a.description}
               </p>}
             </div>
           );
         })}
-        {matches.length > limit && <button className="advisor-text" onClick={() => setLimit(limit + 30)}>Show more augments</button>}
+        {matches.length > limit && <button className="advisor-text" onClick={() => setLimit(limit + 30)}>Show More Augments</button>}
         {!matches.length && <div className="advisor-empty">
           <p>No matching augments.</p>
-          {rarity !== "All" && <button className="advisor-text" onClick={() => filter(query, "All")}>Search all rarities</button>}
-          <button className="advisor-text" onClick={() => filter("", "All")}>Clear filters</button>
+          {rarity !== "All" && <button className="advisor-text" onClick={() => filter(query, "All")}>Search All Rarities</button>}
+          <button className="advisor-text" onClick={() => filter("", "All")}>Clear Filters</button>
         </div>}
       </div>
     </section>
@@ -149,7 +149,7 @@ function BuildPlan({ comp, itemMeta, stats }) {
   }
   return (
     <div className="advisor-items">
-      <h4>Item build for {holder.name}</h4>
+      <h4>Item Build for {holder.name}</h4>
       <div>
         {holder.items.map((id, i) => {
           const name = itemMeta?.[id]?.name || stats.item_names?.[id] || id;
@@ -170,12 +170,12 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, trait }) {
   return (
     <article className="advisor-board advisor-panel" data-featured={featured || undefined}>
       <div className="advisor-line">
-        <button className="advisor-open" onClick={() => onOpen(comp)} aria-label={`View build for ${comp.name}`}>
+        <button className="advisor-open" onClick={() => onOpen(comp)} aria-label={`View Build for ${comp.name}`}>
           <ChampionIcon src={carry?.icon || stats.champion_icons?.[carryIdFromSig(comp.sig)]}
                         name={carry?.name || comp.name} size={42} />
           <span>
             <strong>{comp.name} <ArrowUpRight size={14} /></strong>
-            <small>{comp.style && `${comp.style} · `}{(comp.top4_rate * 100).toFixed(1)}% top 4 · {comp.n.toLocaleString()} boards</small>
+            <small>{comp.style && `${comp.style} · `}{(comp.top4_rate * 100).toFixed(1)}% Top 4 · {comp.n.toLocaleString()} Boards</small>
             {Number.isFinite(traitRate) && <small>{trait} appears on {(traitRate * 100).toFixed(1)}% of these boards</small>}
           </span>
         </button>
@@ -183,7 +183,7 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, trait }) {
           <strong style={{ color: comp.avg_placement < stats.baseline_placement ? "var(--signal)" : "var(--text)" }}>
             {comp.avg_placement.toFixed(2)}
           </strong>
-          <small>Avg. place</small>
+          <small>Avg. Place</small>
         </div>
       </div>
       <div className="advisor-actions">
@@ -195,7 +195,7 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, trait }) {
       </div>
       {featured && <>
         <div className="advisor-explain">
-          {p?.finish_level && <p>Typical finish · Level {p.finish_level}
+          {p?.finish_level && <p>Typical Finish · Level {p.finish_level}
             {p.reroll && p.three_stars?.length > 0 && ` · Reroll ${p.three_stars.join(", ")}`}</p>}
           {comp.fitPer?.map(({ aug, reasons }) => (
             <p key={aug.id} data-unmatched={!reasons.length || undefined}>
@@ -219,7 +219,7 @@ function NextAugments({ comp, entries, chosen, slot, onPick, ctx }) {
   if (!rows.length) return null;
   return (
     <div className="advisor-next">
-      <h3>Try another augment at {STAGES[slot]}</h3>
+      <h3>Try Another Augment at {STAGES[slot]}</h3>
       <div>
         {rows.map(({ aug, reasons }) => (
           <button key={aug.id} onClick={() => onPick(aug.id, slot)}>
@@ -251,10 +251,10 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, onPic
   const cardProps = { stats, itemMeta, onOpen: onOpenComp };
 
   return (
-    <section className="advisor-results" aria-label="Comp suggestions">
+    <section className="advisor-results" aria-label="Comp Suggestions">
       <div className="advisor-line">
-        <h2 aria-live="polite">{best ? "Closest match" : "Top comps by placement"}</h2>
-        <a className="advisor-text" href="#/comps">All comps <ArrowUpRight size={14} /></a>
+        <h2 aria-live="polite">{best ? "Closest Match" : "Top Comps by Placement"}</h2>
+        <a className="advisor-text" href="#/comps">All Comps <ArrowUpRight size={14} /></a>
       </div>
       {comps.length > 0 && <p className="advisor-note" role="status">
         {!picks.length ? "Choose an augment to find matching comps and see their item builds."
@@ -274,7 +274,7 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, onPic
         </p>}
         {nextSlot !== -1 && <NextAugments comp={best} entries={entries} chosen={chosen} ctx={ctx}
                                           slot={nextSlot} onPick={onPick} />}
-        {matches.length > 1 && <h3>Other matches</h3>}
+        {matches.length > 1 && <h3>Other Matches</h3>}
         {matches.slice(1, 5).map((c) => <CompCard key={c.sig} comp={c} {...cardProps} />)}
       </> : ranked.slice(0, 3).map((c) => <CompCard key={c.sig} comp={c} {...cardProps} />)}
       <div className="advisor-note"><Info size={15} /><p>Fit is inferred from augment effects and board patterns.
@@ -318,9 +318,9 @@ function BoardExplorer({ stats, itemMeta, onOpenComp, catalogLoading, onRetry })
     <div className="advisor">
       <div className="advisor-columns">
         <div>
-          <section className="advisor-preferences advisor-panel" aria-label="Build preferences">
+          <section className="advisor-preferences advisor-panel" aria-label="Build Preferences">
             <div className="advisor-line">
-              <h2>Build preferences</h2>
+              <h2>Build Preferences</h2>
               <button className="advisor-text" disabled={!style && !carry && !trait} onClick={reset}>
                 <RotateCcw size={14} /> Reset
               </button>
@@ -338,14 +338,14 @@ function BoardExplorer({ stats, itemMeta, onOpenComp, catalogLoading, onRetry })
               <label>Carry
                 <select className="hc-control" aria-label="Carry" value={carry}
                         onChange={(e) => { setCarry(e.target.value); setLimit(BATCH); }}>
-                  <option value="">Any carry</option>
+                  <option value="">Any Carry</option>
                   {carries.map((name) => <option key={name}>{name}</option>)}
                 </select>
               </label>
               <label>Trait
                 <select className="hc-control" aria-label="Trait" value={trait}
                         onChange={(e) => { setTrait(e.target.value); setLimit(BATCH); }}>
-                  <option value="">Any trait</option>
+                  <option value="">Any Trait</option>
                   {traits.map((name) => <option key={name}>{name}</option>)}
                 </select>
               </label>
@@ -353,17 +353,17 @@ function BoardExplorer({ stats, itemMeta, onOpenComp, catalogLoading, onRetry })
             <div className="advisor-availability">
               <Info size={15} aria-hidden />
               <p role="status">{catalogLoading ? "Loading augments…" : "Augment matching is unavailable for this sample."}</p>
-              {onRetry && <button className="advisor-text" disabled={catalogLoading} onClick={onRetry}>Try again</button>}
+              {onRetry && <button className="advisor-text" disabled={catalogLoading} onClick={onRetry}>Try Again</button>}
             </div>
           </section>
         </div>
-        <section className="advisor-results" aria-label="Comp suggestions">
+        <section className="advisor-results" aria-label="Comp Suggestions">
           <div className="advisor-line">
-            <h2>Suggested builds</h2>
-            <a className="advisor-text" href="#/comps">All comps <ArrowUpRight size={14} /></a>
+            <h2>Suggested Builds</h2>
+            <a className="advisor-text" href="#/comps">All Comps <ArrowUpRight size={14} /></a>
           </div>
           <p className="advisor-note" role="status">
-            {matches.length ? `${matches.length} ${matches.length === 1 ? "comp" : "comps"} · Ranked by average placement`
+            {matches.length ? `${matches.length} ${matches.length === 1 ? "Comp" : "Comps"} · Ranked by Average Placement`
               : comps.length ? "No matching comps. Reset your preferences to see all builds."
               : "No comps in this sample. Try another sample above."}
           </p>
@@ -372,7 +372,7 @@ function BoardExplorer({ stats, itemMeta, onOpenComp, catalogLoading, onRetry })
                       featured={i === 0} trait={trait} />
           ))}
           {matches.length > limit && <button className="advisor-more hc-control" onClick={() => setLimit(limit + BATCH)}>
-            Show more <ChevronDown size={15} />
+            Show More <ChevronDown size={15} />
           </button>}
         </section>
       </div>
@@ -418,7 +418,7 @@ function Draft({ entries, storageKey, ...props }) {
   return (
     <div className="advisor">
       <div className="advisor-line">
-        <h2>Your augments <small aria-live="polite">{filled} / 3</small></h2>
+        <h2>Your Augments <small aria-live="polite">{filled} / 3</small></h2>
         <button className="advisor-text" disabled={!filled} onClick={() => update(EMPTY, 0)}>
           <RotateCcw size={14} /> Reset
         </button>
@@ -432,7 +432,7 @@ function Draft({ entries, storageKey, ...props }) {
                       aria-label={`Stage ${stage}, ${aug?.name || "empty"}`}
                       onClick={() => { setSlot(i); search.current?.focus(); }}>
                 {aug ? <AugmentIcon name={aug.name} src={aug.icon} size={36} /> : <span className="advisor-plus"><Plus size={19} /></span>}
-                <span><small>Stage {stage}</small><strong>{aug?.name || "Add augment"}</strong></span>
+                <span><small>Stage {stage}</small><strong>{aug?.name || "Add Augment"}</strong></span>
               </button>
               {aug && <button aria-label={`Remove ${aug.name}`} className="advisor-remove"
                        onClick={() => pick(null, i)}><X size={16} /></button>}

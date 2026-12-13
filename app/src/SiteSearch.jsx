@@ -92,8 +92,8 @@ export default function SiteSearch({ onClose, stats, championMeta, augmentMeta, 
         <div className="search-entry">
           <Search size={19} aria-hidden="true" />
           <input ref={input} type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                 placeholder="Search pages, units, comps…" aria-label="Search pages and game data" />
-          <button aria-label="Close search" onClick={onClose}><X size={18} /></button>
+                 placeholder="Search Pages, Units, Comps…" aria-label="Search Pages and Game Data" />
+          <button aria-label="Close Search" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="jump-results scroll-thin" ref={list}>
           <p className="jump-caption">{term ? "Results" : "All Pages"}</p>

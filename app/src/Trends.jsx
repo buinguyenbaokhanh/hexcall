@@ -9,7 +9,7 @@ const COLORS = [
   "#46d1ed", "#ed83bf", "#a2e674", "#ff9c61", "#8a97ff",
 ];
 const KINDS = { units: "Units", items: "Items", traits: "Traits", comps: "Comps" };
-const METRICS = { place: "Avg. place", win: "Win rate", top4: "Top 4", rate: "Play rate" };
+const METRICS = { place: "Avg. Place", win: "Win Rate", top4: "Top 4", rate: "Play Rate" };
 const DAY = 86400000;
 const date = (d, full = false) => new Date(d).toLocaleDateString("en-US", {
   timeZone: "UTC", month: "short", day: "numeric", year: full ? "numeric" : undefined,
@@ -162,7 +162,7 @@ export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta 
       <header>
         <h2 className="section-title">{date(days[0], true)} – {date(last, true)}</h2>
         {stale && <strong>Historical</strong>}
-        <span>{num(days.reduce((total, d) => total + data.day_samples[d], 0))} boards · {days.length} match days</span>
+        <span>{num(days.reduce((total, d) => total + data.day_samples[d], 0))} Boards · {days.length} Match Days</span>
       </header>
       <div className="trend-filters">
         <div>
@@ -170,10 +170,10 @@ export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta 
             <button key={id} aria-pressed={kind === id} onClick={() => { setKind(id); setSelected(null); }}>{label}</button>
           ))}
         </div>
-        <select aria-label="Trend metric" value={metric} onChange={(e) => { setMetric(e.target.value); setSelected(null); }}>
+        <select aria-label="Trend Metric" value={metric} onChange={(e) => { setMetric(e.target.value); setSelected(null); }}>
           {Object.entries(METRICS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
-        <select aria-label="Series shown" value={topN} onChange={(e) => { setTopN(Number(e.target.value)); setSelected(null); }}>
+        <select aria-label="Series Shown" value={topN} onChange={(e) => { setTopN(Number(e.target.value)); setSelected(null); }}>
           {[5, 10, 25, 0].map((n) => <option key={n} value={n}>{n ? `Top ${n}` : "All"}</option>)}
         </select>
       </div>
@@ -182,16 +182,16 @@ export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta 
           <p>{METRICS[metric]} · {caption[metric]}</p>
           <LineChart {...{ rows, days, metric, index, inspect, format }} focus={selected} patches={data.day_patches || {}} />
           <div className="trend-day">
-            <button className="icon-btn" aria-label="Previous match day" disabled={!index}
+            <button className="icon-btn" aria-label="Previous Match Day" disabled={!index}
                     onClick={() => inspect(index - 1)}><ChevronLeft size={18} /></button>
             <label><CalendarDays size={15} />
-              <select aria-label="Inspect match day" value={days[index]} onChange={(e) => setDay(e.target.value)}>
+              <select aria-label="Inspect Match Day" value={days[index]} onChange={(e) => setDay(e.target.value)}>
                 {days.map((d) => <option key={d} value={d}>{date(d, true)}</option>)}
               </select>
             </label>
-            <button className="icon-btn" aria-label="Next match day" disabled={index === days.length - 1}
+            <button className="icon-btn" aria-label="Next Match Day" disabled={index === days.length - 1}
                     onClick={() => inspect(index + 1)}><ChevronRight size={18} /></button>
-            <span aria-live="polite">{num(data.day_samples[days[index]])} boards · {patch ? `Patch ${patch}` : "Patch unavailable"}</span>
+            <span aria-live="polite">{num(data.day_samples[days[index]])} Boards · {patch ? `Patch ${patch}` : "Patch Unavailable"}</span>
           </div>
         </div>
         <p>Ranked by {METRICS[metric].toLowerCase()} on {date(last)}. {index !== days.length - 1 && `Showing values for ${date(days[index])}. `}
@@ -205,7 +205,7 @@ export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta 
                 {kind === "units" && <ChampionIcon src={stats.champion_icons?.[r.id]} name={r.name} size={26} />}
                 {kind === "items" && <ItemIcon src={stats.item_icons?.[r.id]} name={r.name} size={26} />}
                 <span>{r.name}</span>
-                <strong>{point ? format(point[metric]) : "—"}<small>{point ? `${num(point.n)} boards` : "No sample"}</small></strong>
+                <strong>{point ? format(point[metric]) : "—"}<small>{point ? `${num(point.n)} Boards` : "No Sample"}</small></strong>
               </button>
             );
           })}

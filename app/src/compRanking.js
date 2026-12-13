@@ -11,10 +11,10 @@ export function playstyle(comp) {
 
 const percent = (v, digits = 1) => `${(100 * v).toFixed(digits)}%`;
 export const metrics = [
-  { key: "avg_placement", label: "Avg. place", format: (v) => v.toFixed(2), asc: true },
+  { key: "avg_placement", label: "Avg. Place", format: (v) => v.toFixed(2), asc: true },
   { key: "top4_rate", label: "Top 4", format: percent },
-  { key: "win_rate", label: "Win rate", format: percent },
-  { key: "play_rate", label: "Play rate", format: (v) => percent(v, 2) },
+  { key: "win_rate", label: "Win Rate", format: percent },
+  { key: "play_rate", label: "Play Rate", format: (v) => percent(v, 2) },
   { key: "n", label: "Boards", format: (v) => v.toLocaleString("en-US") },
 ];
 export const normalize = (value) => value.toLowerCase().replace(/['’]/g, "").trim();
