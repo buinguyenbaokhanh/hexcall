@@ -31,6 +31,10 @@ on:
     # little at this rate limit and adds a data commit each time.
     - cron: "23 2 * * *"
   workflow_dispatch:
+  # One-time refresh while migrating the match store to Set 19.
+  push:
+    branches: [main]
+    paths: [".github/workflows/crawl.yml"]
 
 env:
   # Start a fresh cache for the Prismatic Tour rollout. This is only a cache
@@ -81,7 +85,10 @@ jobs:
             pipeline/tft.db-journal
             pipeline/scheduler_state.json
           key: tft-db-set${{ env.CACHE_GENERATION }}-${{ github.run_id }}
-          restore-keys: tft-db-set${{ env.CACHE_GENERATION }}-
+          # The last successful pre-migration crawl also collected Set 19.
+          restore-keys: |
+            tft-db-set${{ env.CACHE_GENERATION }}-
+            tft-db-set18-49001300654
 
       # Roughly 600 ladder players across the three regions the site
       # publishes. Matches already in the store cost nothing, so after the
