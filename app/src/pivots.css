@@ -112,3 +112,16 @@
   .pv-match-stat strong { font-size: 14px; }
   .pv-action { padding-inline: 6px; }
 }
+
+.pv-transfers { padding-bottom: 10px; }
+.pv-transfer {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 9px;
+  align-items: center; padding-block: 4px; font-size: 12px; overflow-wrap: anywhere;
+}
+.pv-transfer > span, .pv-transfer button { display: flex; gap: 7px; align-items: center; }
+.pv-transfer .item-hover, .pv-transfer svg { flex: none; }
+.pv-transfer button, .pv-transfer > small { justify-self: end; text-align: right; }
+.pv-transfer button { min-height: 38px; color: var(--dim); }
+.pv-transfer button:hover, .pv-transfer button b, .pv-transfer svg { color: var(--accent); }
+.pv-transfer small { font-size: 11.5px; color: var(--warn); }
+.pv-transfer button small { display: block; color: var(--muted); }

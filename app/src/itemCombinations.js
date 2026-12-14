@@ -1,4 +1,4 @@
-import { carryOf, holderScore, lineup, slotsNeeded } from "./boardAdvice.js";
+import { carryOf, holderScore, lineupHolders, slotsNeeded } from "./boardAdvice.js";
 import { craftCombination } from "./inventory.js";
 
 // Bound the work per lineup when someone taps in a very large inventory.
@@ -10,13 +10,11 @@ const byPlan = (a, b) => b.equipped.length - a.equipped.length
   || b.crafts.length - a.crafts.length || b.score - a.score
   || (a.comp.avg_placement ?? 9) - (b.comp.avg_placement ?? 9) || byId(a.key, b.key);
 
-function assignments(comp, itemMeta, target) {
-  const core = lineup(comp);
+export function holderOptionsFor(comp, itemMeta, target = false) {
   const builds = new Map((comp.board || []).filter(u => !u.popularItems).map(u => [u.id, u.items || []]));
   return row => {
     const item = comp.item_uses?.[row.id];
-    if (!(item?.n > 0)) return [];
-    return (item.holders || []).filter(h => h.n > 0 && core.includes(h.id)).map(holder => {
+    return lineupHolders(comp, row.id).map(holder => {
       const seen = builds.get(holder.id)?.filter(id => id === row.id).length || 0;
       return {
         id: row.id, recipe: row.recipe, row, holder, seen, slots: slotsNeeded(row.id, itemMeta[row.id] || row),
@@ -29,7 +27,7 @@ function assignments(comp, itemMeta, target) {
 // Each edge represents one reported item/holder pairing. Search in a fixed
 // order so swapped ingredients and permutations never get extra votes.
 function plansFor(comp, ready, have, built, itemMeta, target) {
-  const options = assignments(comp, itemMeta, target);
+  const options = holderOptionsFor(comp, itemMeta, target);
   const choices = ready.flatMap(options).sort(byValue);
   if (!choices.length) return [];
   const owned = Object.keys(built).sort(byId).map(id => options({ ...itemMeta[id], id }))

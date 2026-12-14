@@ -3,7 +3,7 @@ import { ArrowRight, Check, ChevronDown, ChevronRight, Hammer, Layers } from "lu
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import "./item-combination.css";
 
-export function ItemCombination({ plan, plans, applied, choose, craft, done, components, stats, championMeta, itemMeta, onOpenComp }) {
+export function ItemCombination({ plan, plans, planFlex, applied, choose, craft, done, components, stats, championMeta, itemMeta, onOpenComp }) {
   const { comp, crafts, equipped, left, unused } = plan;
   const nameOf = id => stats.champion_names?.[id] || championMeta[id]?.name || id;
   const short = Object.fromEntries(components.map(c => [c.id, c.short]));
@@ -19,10 +19,11 @@ export function ItemCombination({ plan, plans, applied, choose, craft, done, com
     </div>
     {!applied && plans.length > 1 && <div className="ic-options" role="group" aria-label="Compare Combinations">
       {plans.map((p, i) => <button type="button" key={p.key} aria-pressed={p === plan} onClick={() => choose(p.key)}
-          aria-label={p.comp.name + " with " + p.crafts.map(r => r.name).join(", ")}>
-        <span>{differentCarries && carryName(p) ? carryName(p) : i === 0 ? "Best Fit" : "Option " + (i + 1)}</span>
-        <span>{p.crafts.slice(0, 3).map((r, j) => <ItemIcon plain key={j} src={r.icon} name={r.name} size={22} />)}
+          aria-label={p.comp.name + " with " + p.crafts.map(r => r.name).join(", ") + ", " + planFlex[i].full + " full pivots"}>
+        <span className="if-label">{differentCarries && carryName(p) ? carryName(p) : i === 0 ? "Best Fit" : "Option " + (i + 1)}</span>
+        <span className="if-icons">{p.crafts.slice(0, 3).map((r, j) => <ItemIcon plain key={j} src={r.icon} name={r.name} size={22} />)}
           {p.crafts.length > 3 && <small>+{p.crafts.length - 3}</small>}</span>
+        <small className="if-total">{planFlex[i].full} {planFlex[i].full === 1 ? "Pivot" : "Pivots"}</small>
       </button>)}
     </div>}
     <button className="ic-comp" type="button" onClick={() => onOpenComp(comp)} aria-label={"View Build for " + comp.name}>

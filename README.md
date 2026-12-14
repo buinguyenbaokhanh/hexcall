@@ -44,6 +44,14 @@ The scheduled crawl starts from selected ranked ladders in North America, Europe
 
 Hover an item, trait or augment to check pairings. On a phone, expand its catalogue row. **Frequently Paired** lists up to three partners per category by shared board count in the selected sample, with at least 25 boards per pair. Each final board counts once, across all active trait levels and all item holders. The win rate is the percentage of those shared boards that finished first. **Suggested Augments** and **Suggested Pairings** use effect descriptions, recipes and matching lineups when augment picks are missing. They have no measured win rate.
 
+### Item flexibility and pivots
+
+In **Build Advisor**, choose **Most Flexible** to sort recipes by the number of comps with a reported holder in the sampled lineup. A comp counts once for each item, and a champion counts once across all comps. **Compare For** keeps supported recipes for the chosen lineup first.
+
+**View Pivots** starts from the suggested holders and checks each copy against the other rosters. A full pivot fits every proposed and built item. A champion you keep also keeps their items, even when the destination has no record of that pairing. **Fewest Changes** sorts by additions plus drops. **New Carry** filters out the current carry. For uncrafted combinations, the planner also checks how many full pivots remain if you wait on one recipe. A higher count means more options, without promising a better finish.
+
+In a comp guide, **Matchups & Pivots → Reuse Items** checks the recorded carry build. It skips generated builds and shows any gaps in the holder data. Only the available sample is considered. Each destination must have a different roster, even if two comps use different names. The transfer search has a per-comp work limit for large inventories.
+
 The item planner ranks sets by how many finished items can stay equipped, then how many new crafts fit the same lineup. It checks component counts, item slots and reported holders. Recorded builds, holder frequency, board context and augments help break ties. It compares up to three distinct sets and limits the search per lineup to keep large inventories responsive. These are suggestions based on individual item records. The full combination may come from several different matches.
 
 Build Advisor matches catalogue descriptions to board profiles, then uses average placement to break ties. The published match records lack augment choices, so HexCall cannot estimate augment win rates or their effect on placement. Quick Start marks the observed roster as **Ranked Example**. Early boards, swaps, hexes and stage timings are suggestions. Select a level to view lineups. The chart link shows the most common finishing level and opens **Final Levels** for the full breakdown.

@@ -30,13 +30,17 @@ function canCraft(parts, counts) {
   return counts.has(a.id) && counts.get(b.id) >= (a.id === b.id ? 2 : 1);
 }
 
+export function lineupHolders(comp, itemId) {
+  const item = comp.item_uses?.[itemId];
+  if (!(item?.n > 0)) return [];
+  const core = lineup(comp);
+  return (item.holders || []).filter(h => h.id && h.n > 0 && core.includes(h.id));
+}
+
 // Use the same evidence in recipe comparisons and in the suggested lineup.
 // A named carry takes precedence only when it actually held that item.
 export function lineupHolder(comp, itemId, preferCarry = false) {
-  const item = comp.item_uses?.[itemId];
-  if (!(item?.n > 0)) return undefined;
-  const core = lineup(comp);
-  const holders = (item.holders || []).filter(h => h.n > 0 && core.includes(h.id));
+  const holders = lineupHolders(comp, itemId);
   if (preferCarry) {
     const carry = carryOf(comp);
     const preferred = holders.find(h => h.id === carry);

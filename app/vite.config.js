@@ -11,6 +11,10 @@ export default defineConfig(({ mode }) => {
   const snapshot = mode === "snapshot";
   return {
     base: process.env.VITE_BASE || "/",
+    // Cache React separately so Advisor updates only reload application code.
+    build: {
+      rollupOptions: { output: { manualChunks: { react: ["react", "react-dom"] } } },
+    },
     plugins: [
       react(),
       snapshot && {
