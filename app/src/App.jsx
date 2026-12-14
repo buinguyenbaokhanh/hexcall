@@ -9,6 +9,7 @@ import SiteSearch from "./SiteSearch.jsx";
 import Navigation, { clearCompLink, currentPage, pageFor, sharedComp } from "./Navigation.jsx";
 import Review from "./Review.jsx";
 import CompBuild from "./CompBuild.jsx";
+import { CompName } from "./CompLabels.jsx";
 import Advisor from "./Advisor.jsx";
 import Planner from "./Planner.jsx";
 import AugmentsTab from "./Augments.jsx";
@@ -305,7 +306,7 @@ export default function App() {
 
       {!staticMode && stats && <ChatDock {...source} datasetLabel={`Set ${setNumber} · Patch ${patch}`} tabLabel={page.navLabel || page.title} />}
       {searchOpen && <SiteSearch onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
-      {comp && <Dialog title={openComp.name} onClose={() => changeComp(null)} wide
+      {comp && <Dialog title={<CompName comp={comp} name={openComp.name} />} onClose={() => changeComp(null)} wide
                        actions={<CompCopyActions linkOnly={guideCode === null} comp={{ ...comp, lineup_code:guideCode ?? comp.lineup_code, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact />}>
         <CompBuild onCode={setGuideCode} key={openComp.sig} initialLevel={openComp.initialLevel} initialPlan={openComp.initialPlan} initialPane={openComp.initialPane} initialItem={openComp.initialItem} {...source} {...catalogs} comp={{ ...comp, sig: openComp.sig, name: openComp.name }}
                    stats={stats} onOpenComp={changeComp} version={version} slug={stats.comp_slugs?.[openComp.sig]}

@@ -19,6 +19,38 @@ test("the sample selector and comp filters use title case", async ({ page }) => 
   await expect(page.getByLabel("Minimum Boards").locator("option:checked")).toHaveText("All Samples");
 });
 
+test("comp labels keep full carry names and foreground playstyle over sample size", async ({ page }) => {
+  await page.route("**/data/global-all.json*", async (route) => {
+    const stats = await (await route.fetch()).json();
+    const [a, b] = Object.keys(stats.comps);
+    const comp = {
+      ...stats.comps[a], main_trait: { name: "Beach Pop" }, n: 1204,
+      board: [{ id: "fixture_tf", name: "Twisted Fate", carry: true }], lineup_ids: ["fixture_tf"],
+    };
+    stats.comps = {
+      [a]: { ...comp, profile: { finish_level: 9 } },
+      [b]: { ...comp, profile: { finish_level: 9, reroll: true } },
+    };
+    stats.comp_names = { [a]: "Beach Pop Twisted Fate (2)", [b]: "Custom Title" };
+    await route.fulfill({ json: stats });
+  });
+  await page.reload();
+  const title = button(page, "Beach Pop Twisted Fate (2)");
+  await expect(title.locator(".comp-trait")).toHaveText("Beach Pop");
+  await expect(title.locator(".comp-carry")).toHaveText("Twisted Fate");
+  const traitColor = await title.locator(".comp-trait").evaluate(el => getComputedStyle(el).color);
+  await expect(title.locator(".comp-carry")).not.toHaveCSS("color", traitColor);
+  await expect(button(page, "Custom Title")).toBeVisible();
+  for (const mode of ["List View", "Card View with Champion Names"]) {
+    await button(page, mode).click();
+    for (const style of ["Level 9", "Reroll"]) {
+      const badge = page.locator(".comp-playstyle", { hasText: style });
+      const sizes = await badge.evaluate(el => [el, el.nextElementSibling].map(n => parseFloat(getComputedStyle(n).fontSize)));
+      expect(sizes[0]).toBeGreaterThan(sizes[1]);
+    }
+  }
+});
+
 test("the two ranking layouts share filters, sorting and bookmarks", async ({ page }) => {
   await button(page, "Tier S").click();
   await button(page, "Card View with Champion Names").click();
