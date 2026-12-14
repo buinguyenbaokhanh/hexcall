@@ -5,6 +5,7 @@ import {
 import { AugmentIcon, ChampionIcon, ItemIcon, carryIdFromSig } from "./icons.jsx";
 import { EntryHover, Pairings } from "./Pairings.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
+import { CompName, Playstyle } from "./CompLabels.jsx";
 import { lineupUnits, matchesSearch, metricColor, normalize, playstyle, searchTerm } from "./compRanking.js";
 import { GamePanel, GameAdvice, useGame } from "./AdvisorBoard.jsx";
 import { emptyGame, hasGame, rankForGame } from "./boardAdvice.js";
@@ -179,8 +180,8 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game,
           <ChampionIcon unitId={carryId} src={championMeta[carryId]?.icon || carry?.icon || stats.champion_icons?.[carryId]}
                         name={carry?.name || stats.champion_names?.[carryId] || comp.name} size={42} />
           <span>
-            <strong>{comp.name} <ArrowUpRight size={14} /></strong>
-            <small>{comp.style && `${comp.style} · `}<b style={{ color: metricColor("top4_rate", comp.top4_rate) }}>{(comp.top4_rate * 100).toFixed(1)}%</b> Top 4 · {comp.n.toLocaleString()} Boards</small>
+            <strong><CompName comp={comp} /> <ArrowUpRight size={14} /></strong>
+            <small><Playstyle label={comp.style} /> <b style={{ color: metricColor("top4_rate", comp.top4_rate) }}>{(comp.top4_rate * 100).toFixed(1)}%</b> Top 4 · {comp.n.toLocaleString()} Boards</small>
             {Number.isFinite(traitRate) && <small>{trait} appears on {(traitRate * 100).toFixed(1)}% of these boards</small>}
           </span>
         </button>

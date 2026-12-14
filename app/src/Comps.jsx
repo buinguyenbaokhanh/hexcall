@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, Eye, EyeOff, Bookmark, Check, ChevronDown, Columns2, Crown, BarChartHorizontal,
-  MousePointerClick, Layers, Search, SlidersHorizontal, X, Repeat2, ChevronsUp, LayoutGrid, List, ArrowUpToLine, ArrowUpRight,
+  MousePointerClick, Layers, Search, SlidersHorizontal, X, LayoutGrid, List, ArrowUpToLine, ArrowUpRight,
 } from "lucide-react";
 import { usePageQuery } from "./Navigation.jsx";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
@@ -12,6 +12,7 @@ import { lineupUnits, metricColor, metrics, normalize, playstyle, searchTerm, se
 import { PivotComparison } from "./Pivots.jsx";
 import Dialog from "./Dialog.jsx";
 import CompDetail from "./CompDetail.jsx";
+import { CompName, Playstyle } from "./CompLabels.jsx";
 import { CompCopyActions } from "./TeamCodeButton.jsx";
 import "./comps.css";
 
@@ -86,7 +87,7 @@ function Comparison({ rows, onClose, onOpen, championMeta, itemMeta }) {
             {rows.map((r) => <th scope="col" key={r.sig}>
               <ChampionIcon unitId={r.board?.find((u) => u.carry)?.id}
                             src={r.board?.find((u) => u.carry)?.icon} name={r.name} size={42} />
-              {r.name}
+              <CompName comp={r} />
             </th>)}
           </tr></thead>
           <tbody>
@@ -136,7 +137,7 @@ function TierOverview({ rows, championMeta, sort, saved, toggle, chosen, selecti
               {unit && <Portrait compact unit={unit} meta={championMeta[unit.id]} index={0} />}
               <button className="tile-guide" onClick={activate} disabled={blocked}
                       aria-pressed={selecting ? marked : undefined} aria-haspopup={selecting ? undefined : "dialog"}>
-                <strong>{c.name}</strong>
+                <strong><CompName comp={c} /></strong>
                 <span style={{ color: metricColor(metric.key, c[metric.key]) }}>{metric.format(c[metric.key])} <small>{metric.label}</small></span>
               </button>
               {!selecting && hidden.has(c.sig) && <button className="tile-restore" onClick={() => onHide(c.sig)}
@@ -346,10 +347,10 @@ export default function Comps(props) {
                   <span className="comp-tier">{c.tier}</span>
                   <div className="comp-title">
                     <button onClick={activate} disabled={blocked} aria-expanded={selected || cards ? undefined : open} aria-haspopup={cards && !selected ? "dialog" : undefined}
-                            aria-pressed={marked}>{c.name}</button>
-                    <span className="comp-subtitle" data-style={c.style} title="Based on final levels and three-star shares">
-                      {c.style && (c.style === "Reroll" ? <Repeat2 size={13} /> : <ChevronsUp size={13} />)}
-                      {c.style}<span className="board-label">{c.style && " · "}{c.n.toLocaleString()} Boards</span>
+                            aria-pressed={marked}><CompName comp={c} /></button>
+                    <span className="comp-subtitle">
+                      <Playstyle label={c.style} />
+                      <span className="board-label">{c.n.toLocaleString()} Boards</span>
                     </span>
                   </div>
                   <div className="comp-lineup" role="group" aria-label={`${c.name} champions. Use left and right arrows to inspect.`}
