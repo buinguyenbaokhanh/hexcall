@@ -37,6 +37,8 @@ If a crawl yields too few matches, publication keeps the previous build. Repeat 
 
 The API can look up a player's own recent games with a valid Riot key. Optional chat needs `.venv/bin/python -m pip install -r pipeline/requirements-chat.txt` and a configured provider. For Ollama, set `HEXCALL_LLM=ollama` and `HEXCALL_OLLAMA_MODEL` to an installed model that supports tools. For Claude, set `ANTHROPIC_API_KEY` and `HEXCALL_CLAUDE_MODEL` for your account. Sending a question shares its context with the configured provider.
 
+In API mode, **AI Brief** sends the current topic and up to 16 short build facts to `POST /api/explain`. It uses the same provider settings and rate limit as chat. An Ollama summary only needs JSON output and the main Python dependencies. The provider returns fact IDs, and the browser displays the original facts. The instant explanation stays available if the provider is offline, times out or returns invalid IDs. Keep all provider credentials on the server.
+
 ## Run checks
 
 From `app/`, after `npm ci`, stop any existing server on port 5173 and run the following.

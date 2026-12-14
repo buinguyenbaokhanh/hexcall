@@ -7,9 +7,9 @@ export const hasGame = (game) => Object.values(game).some(v => v.length > 0);
 export const lineup = (c) => c.lineup_ids?.length ? c.lineup_ids : (c.board || []).map(u => u.id);
 export const carryOf = (c) => c.profile?.carry || c.board?.find(u => u.carry)?.id;
 const finish = (c) => c.profile?.finish_level || c.lineup_level;
-const pressured = (game) => game.hp !== "" && Number(game.hp) <= 35;
+export const pressured = (game) => game.hp !== "" && Number(game.hp) <= 35;
 const late = (game) => Number(game.stage.split("-")[0]) >= 4;
-const shortOnGold = (game) => game.gold !== "" && Number(game.gold) < 20;
+export const shortOnGold = (game) => game.gold !== "" && Number(game.gold) < 20;
 
 function inventoryFor(items, itemMeta) {
   const counts = new Map();
@@ -131,10 +131,11 @@ export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
     const room = pressured(game) ? 0 : late(game) || shortOnGold(game) ? 1 : 2;
     const gap = game.level && target ? Math.max(0, target - Number(game.level) - room) : 0;
     const stretch = gap * (pressured(game) ? 3 : 1) + (target === 10 && Number(game.level) < 10 ? 3 : 0);
-    const score = (comp.fit || 0) + units + items - contested - stretch;
+    const factors = { augments: comp.fit || 0, units, items, contested: -contested, levels: -stretch };
+    const score = Object.values(factors).reduce((sum, n) => sum + n, 0);
     const coversFocus = !!focusId && gear[0]?.id === focusId;
     const heldCount = gear.filter(g => g.held).length;
-    return { ...comp, match: { keep, blocked, gear, alternatives, unmatched, score, gap, coversFocus, heldCount } };
+    return { ...comp, match: { keep, blocked, gear, alternatives, unmatched, score, factors, gap, coversFocus, heldCount } };
   }).sort((a, b) => Number(b.match.coversFocus) - Number(a.match.coversFocus)
     || b.match.gear.length - a.match.gear.length || b.match.heldCount - a.match.heldCount
     || b.match.score - a.match.score || a.avg_placement - b.avg_placement
@@ -160,7 +161,7 @@ export function nextMove(comp, game, championMeta) {
   const roll = comp.profile?.reroll;
   if (pressured(game)) {
     return shortOnGold(game)
-      ? "Protect HP with your strongest upgraded units. Finish an item before spending your last gold on XP."
+      ? "Protect HP with your strongest upgraded units. Spend your last gold on immediate upgrades before buying XP."
       : "Stabilise before buying XP. Roll for upgrades you can field immediately, then reassess after combat.";
   }
   if (shortOnGold(game)) return "Save toward your next interest threshold. Only buy upgrades that improve your active board.";

@@ -31,7 +31,7 @@
 <main>
   <h1>Privacy Policy</h1>
   <p class="meta">Applies to the HexCall website and its stats API.
-     Last updated 13 December 2026</p>
+     Last updated 15 December 2026</p>
 
 
   <h2>Who Runs This</h2>
@@ -78,8 +78,16 @@
   </ul>
   <p>Only submit your own Riot ID. The feature exists to show a player their own history.</p>
 
+  <h2>Build Explanations</h2>
+  <p>The instant explanation uses the ranked data and your selections in the browser.
+     On GitHub Pages, AI Brief uses an installed browser model when available. HexCall
+     does not send your build to a server for that summary.</p>
+  <p>On an API deployment, selecting AI Brief sends the topic and a short list of build facts
+     to the server and its configured model provider. These can include your chosen items,
+     champions, augments, level, HP and gold. The request excludes your chat history and Riot ID.</p>
+
   <h2>Optional Chat on an API Server</h2>
-  <p>When you send a question, the server receives your message, the conversation history,
+  <p>When you send a question, the server receives your message, up to eight recent messages,
      the selected sample and the current page or focused game entity. It can pass that context
      and relevant aggregate statistics to the configured model provider, such as Anthropic or a
      locally hosted Ollama instance. Avoid including personal information in messages.</p>

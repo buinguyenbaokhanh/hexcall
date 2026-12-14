@@ -108,6 +108,7 @@ function Guide({ onClose, stats, label, region }) {
         <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. The overlapping squares copy the sampled lineup. Use Copy Board Code to import the champions you are currently viewing. The codes include champions only. The chain icon copies a link to the guide with the same ranked sample. Use Show Hidden to restore a comp you hid.</p>
         <p>Build Advisor combines the Item Planner and comp matches. Choose components to compare recipes, or search for a finished item. Select a recipe to see its holders and what would be left over. Use Components moves it to Built Items. Undo restores your previous inventory, recipe, search and comp selection.</p>
         <p>Ready recipes with a reported holder come first. All Comps sorts these by average placement. Choose a comp to prioritise its carry, then other holders in that lineup, by number of copies. Select an item in a match to see the holder data. Comp placements cover all sampled boards and don’t measure an augment’s effect.</p>
+        <p>Why This Pick explains the selected build. Check Risks for contested units or item gaps, then Pivot for a transfer example. Where available, AI Brief selects a short summary from the same build facts. {staticMode ? "It runs on your device with an installed browser model." : "It sends those facts to the configured model when you ask."}</p>
         <h3>Item Flexibility</h3>
         <p>Most Flexible ranks recipes by how many comps have a reported holder in their sampled lineup. Add four or more components to compare combinations. Each pivot count shows how many other comps with a different roster can fit the full set.</p>
         <p>View Pivots shows which items stay on champions you keep and which can move to a new holder. Choose Fewest Changes to minimise additions and drops, or New Carry to move away from a contested carry. In a guide, Reuse Items checks the carry’s recorded build.</p>
@@ -335,7 +336,7 @@ export default function App() {
         </div>
       </div>
 
-      {!staticMode && stats && <ChatDock {...source} datasetLabel={`Set ${setNumber} · Patch ${patch}`} tabLabel={page.navLabel || page.title} />}
+      {!staticMode && stats && <ChatDock key={sliceId + ":" + version} {...source} datasetLabel={`Set ${setNumber} · Patch ${patch}`} tabLabel={page.navLabel || page.title} />}
       {searchOpen && <SiteSearch onOpenComp={changeComp} onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
       {comp && <Dialog title={<CompName comp={comp} name={openComp.name} />} onClose={() => changeComp(null)} wide
                        actions={<CompCopyActions linkOnly={guideCode === null} comp={{ ...comp, lineup_code:guideCode ?? comp.lineup_code, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact />}>

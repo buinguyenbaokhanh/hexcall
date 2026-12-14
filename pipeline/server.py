@@ -14,6 +14,7 @@ Endpoints
   GET /api/augment-meta        augment pool: rarity + description
   GET /api/comp/<slice>/<slug> per-comp build detail
   GET /api/health              liveness + staleness check
+  POST /api/explain            order selected Advisor facts using the configured model
 
 Caching
 -------
@@ -307,32 +308,45 @@ def review():
 # than per crawl, so it is rate limited on the same bucket.
 
 CHAT_MAX_CHARS = 500
+CHAT_UNAVAILABLE = "Chat is unavailable right now. You can still explore the ranked data."
 
 
 @app.post("/api/chat")
 def chat():
     try:
-        from chat import answer, NoKey
-    except ModuleNotFoundError as exc:
-        if exc.name != "anthropic":
-            raise
-        return jsonify({"error": "Chat is unavailable. Install the optional chat dependencies on the API server."}), 503
-
-    body = request.get_json(silent=True) or {}
-    question = (body.get("question") or "").strip()
-    history = body.get("history") or []
-    slice_id = body.get("slice") or "global-all"
-    viewing = body.get("viewing") or {}
+        body = request.get_json(silent=True)
+    except RecursionError:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("question"), str) or not body["question"].strip():
+        return jsonify(error="Enter a question."), 400
+    question = body["question"].strip()
+    history = body.get("history", [])
+    slice_id = body.get("slice", "global-all")
+    viewing = body.get("viewing", {})
     provider = body.get("provider")  # optional per-question override, for A/B
 
-    if not question:
-        return jsonify({"error": "ask something"}), 400
     if len(question) > CHAT_MAX_CHARS:
-        return jsonify({"error": f"question too long (max {CHAT_MAX_CHARS} characters)"}), 400
-    if not slice_id.replace("-", "").isalnum():
-        return jsonify({"error": "bad slice id"}), 400
-    if not isinstance(history, list):
-        return jsonify({"error": "history must be a list"}), 400
+        return jsonify(error=f"Use {CHAT_MAX_CHARS} characters or fewer."), 400
+    if not isinstance(slice_id, str) or len(slice_id) > 64 or not slice_id.replace("-", "").isalnum():
+        return jsonify(error="Choose a valid data sample."), 400
+    if not isinstance(history, list) or any(
+        not isinstance(turn, dict) or turn.get("role") not in ("user", "assistant")
+        or not isinstance(turn.get("content"), str) or len(turn["content"]) > 16384
+        for turn in history
+    ):
+        return jsonify(error="Invalid chat history."), 400
+    if not isinstance(viewing, dict) or any(
+        value is not None and (not isinstance(value, str) or len(value) > 256)
+        for value in (viewing.get("tab"), viewing.get("focus"))
+    ):
+        return jsonify(error="Invalid page context."), 400
+    if provider is not None and (not isinstance(provider, str) or provider.lower() not in ("claude", "ollama")):
+        return jsonify(error="Unknown chat provider."), 400
+
+    try:
+        from chat import answer, NoKey
+    except ImportError:
+        return jsonify(error=CHAT_UNAVAILABLE), 503
 
     retry_after = _rate_limited(_client_id())
     if retry_after:
@@ -345,17 +359,43 @@ def chat():
 
     try:
         result = answer(question, history=history, slice_id=slice_id,
-                        viewing=viewing if isinstance(viewing, dict) else {},
-                        provider=provider)
-    except NoKey as e:
-        return jsonify({"error": str(e), "needs_key": True}), 503
-    except Exception as e:  # noqa: BLE001
-        app.logger.exception("chat failed")
-        return jsonify({"error": f"chat failed: {e}"}), 502
+                        viewing=viewing, provider=provider)
+    except NoKey:
+        return jsonify(error=CHAT_UNAVAILABLE, needs_key=True), 503
+    except Exception:  # Provider errors can contain credentials or private URLs.
+        return jsonify(error="Could not get a chat response. Please try again later."), 502
 
     # Deliberately uncached: the same question against a newer build should get
     # a newer answer, and answers are cheap relative to a crawl.
     return jsonify(result)
+
+
+@app.post("/api/explain")
+def explain():
+    from explain import Unavailable, select_ids, valid_request
+
+    # Bound the body before decoding it. Allow for escaped Unicode in the facts.
+    limit = 48 * 1024
+    raw = request.stream.read(limit + 1)
+    if len(raw) > limit:
+        return jsonify(error="Explanation request too large."), 413
+    try:
+        body = json.loads(raw) if request.is_json else None
+    except (ValueError, RecursionError):
+        body = None
+    if not valid_request(body):
+        return jsonify(error="Invalid explanation request."), 400
+
+    retry = _rate_limited(_client_id())
+    if retry:
+        return jsonify(error="Try again later.", retry_after_seconds=retry), 429, {"Retry-After": str(retry)}
+    try:
+        ids = select_ids(body["topic"], body["facts"])
+    except (Unavailable, ImportError):
+        return jsonify(error="AI summaries are unavailable."), 503
+    except Exception:  # Provider errors can include private URLs or credentials.
+        return jsonify(error="Could not generate a summary."), 502
+    return jsonify(ids=ids), 200, {"Cache-Control": "no-store"}
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ import { recipeGroups } from "./itemChoices.js";
 import "./planner.css";
 import { optimiseCombinations } from "./itemCombinations.js";
 import { ItemCombination } from "./ItemCombination.jsx";
-import { analyseLoadout, itemReach } from "./itemFlex.js";
+import { analyseLoadout, craftToDelay, itemReach } from "./itemFlex.js";
 import ItemFlexibility from "./ItemFlexibility.jsx";
 
 function Average({ value }) {
@@ -212,7 +212,7 @@ function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuil
 
 const cleanView = { selected: null, tab: null, query: "" };
 
-function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, controls, renderResults, hasContext, comps, rank, contextComps }) {
+function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenComp, controls, renderResults, hasContext, comps, rank, contextComps }) {
   const { components, recipes, have, built, canUndo, commit, undo, view, setView } = inventory;
   const { selected, tab, query, compare } = view;
   const targets = useMemo(() => comps.map(comp => {
@@ -332,6 +332,12 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
       return analyseLoadout({ source, comps: contextComps, built, craftId, itemMeta });
     }
   }, [plan, planFlex, plans, source, contextComps, built, craftId, itemMeta]);
+  const delay = useMemo(() => plan && !applied && craftToDelay({
+    analysis, crafts: plan.crafts, comps: contextComps, itemMeta,
+  }), [plan, applied, analysis, contextComps, itemMeta]);
+  // The recipe being inspected can be unrelated to the ranked inventory.
+  const excluded = showDetails && !focusId && !combine && active.missing.length ? active : null;
+
   function jumpToResult() {
     result.current?.focus({ preventScroll: true });
     result.current?.scrollIntoView({ block: "start" });
@@ -547,7 +553,7 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
           </details>}
         </section>
         <div ref={result} className="ip-result" tabIndex={-1}>
-          {plan && <ItemCombination {...{ plan, plans, planFlex, applied, components, stats, championMeta, itemMeta, onOpenComp }}
+          {plan && <ItemCombination {...{ plan, plans, planFlex, applied, components, game, analysis, delay, stats, championMeta, itemMeta, onOpenComp }}
             choose={planKey => setView({ planKey })} craft={craftPlan} done={() => setView(cleanView)} />}
           {explicit && !!plans.length && <button className="ip-action ic-back" type="button"
             onClick={() => {
@@ -558,9 +564,9 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
             No supported combination found {target ? "in " + target.name : "on one lineup"}. Try a single recipe or add another component.
           </p>}
           {details}
-          {analysis && <ItemFlexibility comps={contextComps} crafts={!applied && plan?.crafts}
+          {analysis && <ItemFlexibility delay={delay}
             {...{ analysis, stats, championMeta, itemMeta, onOpenComp }} />}
-          {showPicks && renderResults({ focusId, target, ranked, combine })}
+          {showPicks && renderResults({ focusId, target, ranked, combine, analysis, excluded })}
           {!plan && !showPicks && !details && !singlePart && <p className="ip-panel ip-empty">Choose a recipe to see its holders and compatible comps.</p>}
         </div>
       </div>
