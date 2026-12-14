@@ -1,64 +1,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRight, ChevronDown, ChevronRight, Hammer, Loader2, Minus, Plus,
+  ArrowRight, Boxes, ChevronDown, ChevronRight, Hammer, Loader2, Minus, Plus,
   Search, Undo2, X,
 } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { matchesSearch, metricColor } from "./compRanking.js";
+import { adjustCounts, missingFrom } from "./inventory.js";
 import "./planner.css";
-
-// Keep the recognizable short labels on small screens. Recipes and artwork
-// still come from the published set, including double-component recipes.
-const SHORT_NAMES = {
-  BFSword: "Sword", RecurveBow: "Bow", NeedlesslyLargeRod: "Rod",
-  TearOfTheGoddess: "Tear", ChainVest: "Vest", NegatronCloak: "Cloak",
-  GiantsBelt: "Belt", SparringGloves: "Gloves", Spatula: "Spatula", FryingPan: "Pan",
-};
-
-function componentIndex(itemMeta, setNumber, items) {
-  const components = new Map();
-  const recipes = [];
-  // The reference catalogue spans sets. Follow the namespace in the sample,
-  // retaining current recipes even when a small region lacks item statistics.
-  const ids = Object.keys(items || {});
-  const useDA = ids.length ? ids.some((id) => id.startsWith("DA_")) : setNumber >= 18;
-  for (const [id, meta] of Object.entries(itemMeta || {})) {
-    if (meta.recipe?.length !== 2 || !meta.recipe.every((c) => c?.id && c.id !== id)) continue;
-    if (!items?.[id]) {
-      const set = id.match(/^(?:DA_|TFT)(\d+)_/)?.[1];
-      if (set && Number(set) !== Number(setNumber)) continue;
-      if (useDA ? !id.startsWith("DA_") : !/^TFT\d*_Item_(?!Corrupted)/.test(id)) continue;
-    }
-    recipes.push({ ...meta, id, name: meta.name || id });
-    for (const c of meta.recipe) {
-      const key = c.id.split("_").pop();
-      components.set(c.id, {
-        ...c, meta: itemMeta[c.id], short: SHORT_NAMES[key] || c.name,
-        order: Object.keys(SHORT_NAMES).indexOf(key),
-      });
-    }
-  }
-  return { components: [...components.values()].sort((a, b) => a.order - b.order), recipes };
-}
-
-function missingFrom(have, recipe) {
-  const pool = { ...have };
-  return recipe.filter(({ id }) => {
-    if (!pool[id]) return true;
-    pool[id] -= 1;
-    return false;
-  });
-}
-
-function readDraft(key, components) {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(key));
-    return Object.fromEntries(components.flatMap(({ id }) =>
-      Number.isSafeInteger(saved?.[id]) && saved[id] > 0 ? [[id, saved[id]]] : []));
-  } catch {
-    return {};
-  }
-}
 
 function saveDraft(key, data) {
   try {
@@ -71,6 +19,7 @@ function lastView(key, recipes) {
   try {
     const view = JSON.parse(sessionStorage.getItem(key));
     return {
+      compare: typeof view?.compare === "string" ? view.compare : "",
       tab: ["all", "ready", "close"].includes(view?.tab) ? view.tab : null,
       selected: recipes.some(r => r.id === view?.selected) ? view.selected : null,
       query: typeof view?.query === "string" ? view.query : "",
@@ -78,15 +27,6 @@ function lastView(key, recipes) {
   } catch {
     return { tab: null, selected: null, query: "" };
   }
-}
-
-function adjustCounts(counts, parts, delta) {
-  const next = { ...counts };
-  for (const { id } of parts) {
-    next[id] = (next[id] || 0) + delta;
-    if (next[id] <= 0) delete next[id];
-  }
-  return next;
 }
 
 function Average({ value }) {
@@ -216,92 +156,130 @@ function ObservedComps({ row, stats, championMeta, onOpenComp }) {
   </>;
 }
 
-function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft }) {
+function leftovers(row, have, components) {
+  const remaining = adjustCounts(have, row.recipe, -1);
+  return components.filter(c => remaining[c.id]).map(c =>
+    c.short + (remaining[c.id] > 1 ? " × " + remaining[c.id] : "")).join(", ");
+}
+
+function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuilt, inventory, readyRows, target, withMatches }) {
   const ready = !row.missing.length;
   const action = ready ? "Use Components" :
     row.missing.length === 2 ? "Add Both Components" : "Complete with " + row.missing[0].name;
-
+  const { have, components, built } = inventory;
+  const left = ready && leftovers(row, have, components);
+  const remaining = ready && adjustCounts(have, row.recipe, -1);
+  const trade = ready && readyRows.find(other => other.id !== row.id && missingFrom(remaining, other.recipe).length);
+  const statsContent = <>
+    {row.description && <p>{row.description}</p>}
+    {row.stat ? (
+      <div className="ip-metrics">
+        <div>Avg. Place<Average value={row.stat.avg_placement} /></div>
+        <div>Top 4<strong style={{ color: metricColor("top4_rate", row.stat.top4_rate) }}>{(row.stat.top4_rate * 100).toFixed(1)}%</strong></div>
+        <div>Boards<strong>{row.stat.n.toLocaleString()}</strong></div>
+      </div>
+    ) : <p>There aren’t enough boards to show placement for this recipe.</p>}
+    <ObservedComps row={row} stats={stats} championMeta={championMeta} onOpenComp={onOpenComp} />
+  </>;
   return (
-    <section className="ip-detail" aria-label={row.name + " Details"}>
+    <section className="ip-detail ip-panel" aria-label={row.name + " Details"}>
       <div className="ip-detail-name">
         <ItemIcon src={row.icon} name={row.name} size={44} meta={row} />
         <div>
           <h3>{row.name}</h3>
-          <p>{row.recipe.map((c) => c.name).join(" + ")}</p>
+          <p>{row.recipe.map(c => c.name).join(" + ")}</p>
+        </div>
+        <div className="ip-item-actions">
+          <button className="ip-action" onClick={() => ready ? craft(row) : edit(row.missing, 1, row.id)}>
+            {ready ? <Hammer size={15} /> : <Plus size={15} />}{action}
+          </button>
+          <button className="ip-owned" aria-label={"Add Built " + row.name}
+                  title="Add a finished item without using components" onClick={() => addBuilt(row)}>
+            <Plus size={14} />Already Built
+          </button>
         </div>
       </div>
-      {row.description && <p>{row.description}</p>}
-      {row.stat ? (
-        <div className="ip-metrics">
-          <div>Avg. Place<Average value={row.stat.avg_placement} /></div>
-          <div>Top 4<strong style={{ color: metricColor("top4_rate", row.stat.top4_rate) }}>{(row.stat.top4_rate * 100).toFixed(1)}%</strong></div>
-          <div>Boards<strong>{row.stat.n.toLocaleString()}</strong></div>
-        </div>
-      ) : <p>There aren’t enough boards to show placement for this recipe.</p>}
-      <button className="ip-action" onClick={() => ready ? craft(row) : edit(row.missing, 1, row.id)}>
-        {ready ? <Hammer size={15} /> : <Plus size={15} />}{action}
-      </button>
-      <ObservedComps row={row} stats={stats} championMeta={championMeta} onOpenComp={onOpenComp} />
+      {ready ? <p className="ip-outcome"><b>{left ? "Leaves " + left : "Uses all components"}</b>
+        {trade && <> · {trade.name} would need another {missingFrom(remaining, trade.recipe)[0].name}.</>}</p>
+        : built[row.id] ? <p className="ip-outcome"><b>Built × {built[row.id]}</b> · Add components to plan another copy.</p>
+        : row.missing.length === 1 && <p className="ip-outcome"><b>One Away</b> · Add {row.missing[0].name} to try this recipe.</p>}
+      {target && <p className="ip-target-note">{row.holder ? <>
+        {target.carry} held <b>{row.holder.n.toLocaleString()} of {row.use.n.toLocaleString()}</b> reported {row.name} copies in {target.name}.
+      </> : "No copies reported on " + target.carry + " in this comp."}</p>}
+      {withMatches ? <details className="ip-evidence">
+        <summary>Item Stats &amp; Holders <ChevronDown size={14} /></summary>{statsContent}
+      </details> : statsContent}
     </section>
   );
 }
 
-function PlannerBoard({ components, recipes, stats, championMeta, onOpenComp, storageKey }) {
-  const [have, setHave] = useState(() => readDraft(storageKey, components));
-  const [built, setBuilt] = useState(() => readDraft(storageKey + ":built", recipes));
-  const [previous, setPrevious] = useState(null);
+const cleanView = { selected: null, tab: null, query: "" };
+
+function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, controls, renderResults, hasContext, comps, rank }) {
+  const { components, recipes, storageKey, have, built, canUndo, commit, undo } = inventory;
   const [view, setView] = useState(() => lastView(storageKey + ":view", recipes));
   const { selected, tab, query } = view;
-  const [compact, setCompact] = useState(false);
-  const planner = useRef(null);
+  const [compare, setCompare] = useState(view.compare || "");
+  const targets = useMemo(() => comps.map(c => {
+    const id = c.profile?.carry || c.board?.find(u => u.carry)?.id;
+    return { sig: c.sig, name: c.name, id, carry: championMeta[id]?.name || stats.champion_names?.[id], uses: c.item_uses };
+  }).filter(t => t.carry).sort((a,b) => a.name.localeCompare(b.name)), [comps, championMeta, stats]);
+  const target = targets.find(t => t.sig === compare);
   const list = useRef(null);
   const reveal = useRef(false);
   const selectedRow = useRef(null);
-  useEffect(() => saveDraft(storageKey, have), [storageKey, have]);
-  useEffect(() => saveDraft(storageKey + ":built", built), [storageKey, built]);
-  useEffect(() => saveDraft(storageKey + ":view", selected || tab || query ? view : {}),
-    [storageKey, view]);
-  useLayoutEffect(() => {
-    // Measure before first paint so the desktop detail pane never overflows a phone.
-    const element = planner.current;
-    const resize = (width) => setCompact(width < 780);
-    resize(element.getBoundingClientRect().width);
-    const observer = new ResizeObserver(([entry]) => resize(entry.contentRect.width));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+  const result = useRef(null);
+  useEffect(() => saveDraft(storageKey + ":view", selected || tab || query || compare ? { ...view, compare } : {}),
+    [storageKey, view, compare]);
   // A recipe action can collapse a long mobile list. Keep the result
   // in view without remounting its holder filter when the tab changes.
   useEffect(() => {
     if (!reveal.current) return;
     reveal.current = false;
-    const target = selectedRow.current;
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: "nearest" });
+    const button = selectedRow.current;
+    if (button && list.current) list.current.scrollTop += button.getBoundingClientRect().top - list.current.getBoundingClientRect().top;
+    result.current?.scrollIntoView({ block: "nearest" });
   }, [have, view]);
 
   const held = Object.values(have).reduce((a, b) => a + b, 0);
-  const crafted = recipes.filter(r => built[r.id]);
+  const crafted = Object.keys(built).map(id => recipes.find(r => r.id === id) ||
+    { id, name: itemMeta[id]?.name || stats.item_names?.[id] || id, icon: itemMeta[id]?.icon || stats.item_icons?.[id] });
   const rows = useMemo(() => {
-    const all = recipes.map((r) => ({ ...r, missing: missingFrom(have, r.recipe), stat: stats.items?.[r.id] }));
+    const all = recipes.map(r => {
+      const use = target?.uses?.[r.id];
+      const holder = use?.holders?.find(h => h.id === target.id);
+      return { ...r, missing: missingFrom(have, r.recipe), stat: stats.items?.[r.id], use, holder };
+    });
     const byPlacement = (x, y) => (x.stat?.avg_placement ?? 99) - (y.stat?.avg_placement ?? 99);
+    const byCarry = (x, y) => (y.holder?.n || 0) - (x.holder?.n || 0);
+    all.sort((x, y) => Number(!!built[y.id]) - Number(!!built[x.id])
+      || byCarry(x,y) || (y.stat?.n || 0) - (x.stat?.n || 0));
     return {
-      all: all.sort((x, y) => Number(!!built[y.id]) - Number(!!built[x.id])
-        || (y.stat?.n || 0) - (x.stat?.n || 0)),
-      ready: all.filter((r) => !r.missing.length).sort(byPlacement),
-      close: all.filter((r) => r.missing.length === 1).sort(byPlacement),
+      all,
+      ready: all.filter(r => !r.missing.length).sort((x,y) => byCarry(x,y) || byPlacement(x,y)),
+      close: all.filter(r => r.missing.length === 1).sort((x,y) => byCarry(x,y) || byPlacement(x,y)),
     };
-  }, [recipes, have, built, stats]);
+  }, [recipes, have, built, stats, target]);
   const currentTab = tab || (rows.ready.length ? "ready" : held ? "close" : "all");
-  useLayoutEffect(() => { list.current.scrollTop = 0; }, [currentTab, query]);
+  useLayoutEffect(() => { list.current.scrollTop = 0; }, [currentTab, query, target]);
   const term = query.trim();
   const matches = rows[currentTab].filter(r => !term || [r, ...r.recipe].some(i =>
     matchesSearch(i.name || i.id, term)));
-  const single = matches.length === 1 && selected !== "";
-  const active = matches.find(r => r.id === selected) || (!compact || single ? matches[0] : null);
-
-  // The first recipe for a missing component has the best average placement
-  // because the one-away list is sorted. Count each distinct recipe once.
+  const explicit = matches.find(r => r.id === selected);
+  const active = explicit || matches[0];
+  const focusId = active && (!active.missing.length || built[active.id]) ? active.id : null;
+  const showPicks = !!(focusId || crafted.length || hasContext);
+  const showDetails = !!(active && (!showPicks || focusId || explicit || term || held || target));
+  const singlePart = held === 1 && !showPicks;
+  const ranked = useMemo(() => showPicks ? rank(focusId, target) : [], [showPicks, rank, focusId, target]);
+  const firstMatch = focusId && ranked[0]?.match?.gear[0];
+  const holderId = firstMatch?.holder.id;
+  const holderName = stats.champion_names?.[holderId] || championMeta[holderId]?.name || holderId;
+  function jumpToResult() {
+    result.current?.focus({ preventScroll: true });
+    result.current?.scrollIntoView({ block: "start" });
+  }
+  // One component can open several alternatives. Count each recipe once.
   const gains = components.map((component) => ({
     ...component, unlocks: rows.close.filter((r) => r.missing[0].id === component.id),
   })).filter((g) => g.unlocks.length)
@@ -309,17 +287,13 @@ function PlannerBoard({ components, recipes, stats, championMeta, onOpenComp, st
       (a.unlocks[0].stat?.avg_placement ?? 99) - (b.unlocks[0].stat?.avg_placement ?? 99))
     .slice(0, 4);
 
-  function changeInventory(next, items, nextView = { selected: null, tab: null, query: "" }) {
-    setPrevious({ have, built, view });
-    setHave(next);
-    setBuilt(items);
+  function changeInventory(next, items, nextView = cleanView) {
+    commit(next, items);
     setView(nextView);
   }
   function undoEdit() {
-    setHave(previous.have);
-    setBuilt(previous.built);
-    setView(previous.view);
-    setPrevious(null);
+    undo();
+    setView(cleanView);
   }
   function edit(parts, delta, selection) {
     reveal.current = !!selection;
@@ -335,22 +309,26 @@ function PlannerBoard({ components, recipes, stats, championMeta, onOpenComp, st
     changeInventory(adjustCounts(have, row.recipe, -1), adjustCounts(built, [row], 1),
       { selected: row.id, tab: "all", query });
   }
+  function addBuilt(row) {
+    reveal.current = true;
+    changeInventory(have, adjustCounts(built, [row], 1), { selected: row.id, tab: "all", query });
+  }
   function showBuilt(id) {
     reveal.current = true;
     setView({ selected: id, tab: "all", query: "" });
   }
 
-  const details = active && <ItemDetail key={active.id} row={active} stats={stats} edit={edit}
-                                         craft={craft} championMeta={championMeta} onOpenComp={onOpenComp} />;
+  const details = showDetails && <ItemDetail key={active.id} row={active} readyRows={rows.ready}
+    withMatches={showPicks} {...{ stats, inventory, target, edit, craft, addBuilt, championMeta, onOpenComp }} />;
   return (
-    <div className="item-planner" ref={planner}>
+    <div className="item-planner">
       <section className="ip-panel ip-inventory">
         <div className="ip-header">
           <h2>Your Components <span>{held}</span></h2>
-          <button disabled={!previous} onClick={undoEdit}>
+          <button disabled={!canUndo} onClick={undoEdit}>
             <Undo2 size={14} />Undo
           </button>
-          <button disabled={!held && !crafted.length && !query && !tab && !selected} onClick={() => changeInventory({}, {})}>
+          <button disabled={!held && !crafted.length && !query && !tab && !selected && !compare} onClick={() => { changeInventory({}, {}); setCompare(""); }}>
             <X size={15} />Clear
           </button>
         </div>
@@ -365,34 +343,64 @@ function PlannerBoard({ components, recipes, stats, championMeta, onOpenComp, st
             </button>
           ))}
         </div>
-        {held ? (
-          <div className="ip-remove">
-            {components.filter((c) => have[c.id]).map((c) => (
-              <button key={c.id} onClick={() => edit([c], -1)} aria-label={"Remove " + c.name}>
-                <Minus size={14} />{compact ? c.short : c.name} × {have[c.id]}
-              </button>
-            ))}
+        <div className="ip-summary">
+          <div className="ip-tray">
+            {held ? (
+              <div className="ip-remove">
+                {components.filter((c) => have[c.id]).map((c) => (
+                  <button key={c.id} onClick={() => edit([c], -1)} aria-label={"Remove " + c.name}>
+                    <Minus size={14} />{c.short} × {have[c.id]}
+                  </button>
+                ))}
+              </div>
+            ) : !crafted.length && <p>Pick components to compare recipes and matching comps. Tap twice for a pair.</p>}
+            {!!crafted.length && <div className="ip-built" role="group" aria-label="Built Items">
+              <h3>Built Items</h3>
+              {crafted.map(item => <div key={item.id}>
+                <button type="button" disabled={!item.recipe} onClick={() => showBuilt(item.id)} aria-label={"View Built " + item.name}>
+                  <ItemIcon src={item.icon} name={item.name} size={23} meta={item} />
+                  {item.name} × {built[item.id]}
+                </button>
+                <button type="button" onClick={() => changeInventory(have, adjustCounts(built, [item], -1), view)}
+                        aria-label={"Remove Built " + item.name}><X size={14} /></button>
+              </div>)}
+            </div>}
           </div>
-        ) : !crafted.length && <p>Select components to see what you can build. Select the same one twice for a pair.</p>}
-        {!!crafted.length && <div className="ip-built" role="group" aria-label="Built Items">
-          <h3>Built Items</h3>
-          {crafted.map(item => <div key={item.id}>
-            <button type="button" onClick={() => showBuilt(item.id)} aria-label={"View Built " + item.name}>
-              <ItemIcon src={item.icon} name={item.name} size={23} meta={item} />
-              {item.name} × {built[item.id]}
-            </button>
-            <button type="button" onClick={() => changeInventory(have, adjustCounts(built, [item], -1), view)}
-                    aria-label={"Remove Built " + item.name}><X size={14} /></button>
-          </div>)}
-        </div>}
+          {singlePart && <p className="ip-tip">Add a second component to see matching comps.</p>}
+          {firstMatch && <button className="ip-jump" type="button" onClick={jumpToResult}
+              aria-label={"View " + active.name + " on " + holderName + " in " + ranked[0].name}>
+            <ItemIcon src={active.icon} name={active.name} size={25} />
+            <span>{active.name}</span>
+            <ArrowRight size={14} aria-hidden />
+            <ChampionIcon unitId={holderId} src={championMeta[holderId]?.icon || stats.champion_icons?.[holderId]}
+                          name={holderName} size={25} />
+            <span>{holderName}</span>
+            <ChevronDown size={16} aria-hidden />
+          </button>}
+        </div>
         <span className="sr-only" role="status">
           {held} components, {rows.ready.length} ready to build, {rows.close.length} one away.
           {crafted.map(item => item.name + " × " + built[item.id]).join(", ")}
         </span>
       </section>
 
-      <div className="ip-layout" data-compact={compact || undefined}>
+      {controls}
+      <div className="ip-layout">
         <section className="ip-panel ip-recipes">
+          <div className="ip-sort">
+            <h2><Boxes size={17} /> Recipes</h2>
+            <label>Compare For
+              <span className="ip-select">
+                <select aria-label="Compare For" value={target?.sig || ""} onChange={e => {
+                  setCompare(e.target.value); setView(v => ({...v, selected: null}));
+                }}>
+                  <option value="">All Comps</option>
+                  {targets.map(t => <option key={t.sig} value={t.sig}>{t.name}</option>)}
+                </select>
+                <ChevronDown size={14} />
+              </span>
+            </label>
+          </div>
           <div className="ip-tabs" role="group" aria-label="Filter Recipes">
             {Object.entries({ all: "All Recipes", ready: "Ready", close: "One Away" }).map(([id, label]) => (
               <button key={id} aria-pressed={currentTab === id}
@@ -404,30 +412,33 @@ function PlannerBoard({ components, recipes, stats, championMeta, onOpenComp, st
           <label className="ip-search">
             <Search size={16} aria-hidden />
             <input type="search" aria-label="Search Recipes" placeholder="Item or Component"
-                   value={query} onChange={(e) => setView({ tab, query: e.target.value, selected: null })} />
+                   value={query} onChange={(e) => setView({ tab: e.target.value ? "all" : null, query: e.target.value, selected: null })} />
           </label>
           <div className="ip-subheading">
-            <h3>{currentTab === "all" ? (crafted.length ? "Built Items First" : "Most Played") : currentTab === "ready" ? "Ready to Build" : "One Component Away"}</h3>
-            <span>Avg. Place</span>
+            <h3>{currentTab === "all" ? (crafted.length ? "Built Items First" : target ? "All Recipes" : "Most Played") : currentTab === "ready" ? "Ready to Build" : "One Component Away"}</h3>
+            <span>{target ? "Copies on " + target.carry : "Avg. Place"}</span>
           </div>
           <div className="ip-rows scroll-thin" ref={list}>
             {matches.map((row) => {
-              const open = active?.id === row.id;
-              return <React.Fragment key={row.id}>
-                <button ref={open ? selectedRow : null} className="ip-row" aria-label={row.name} aria-expanded={open}
-                        onClick={() => setView({ ...view, selected: open && compact ? "" : row.id })}>
+              const open = showDetails && active?.id === row.id;
+              return <button key={row.id} ref={open ? selectedRow : null} className="ip-row" aria-label={row.name} aria-expanded={open}
+                        onClick={() => {
+                          setView({ ...view, selected: row.id });
+                          if (result.current.getBoundingClientRect().top > list.current.getBoundingClientRect().top)
+                            requestAnimationFrame(() => result.current?.scrollIntoView({ block: "start" }));
+                        }}>
                   <ItemIcon src={row.icon} name={row.name} size={33} meta={row} />
                   <span>
                     <b>{row.name}{built[row.id] && <em> × {built[row.id]}</em>}</b>
                     <small>{currentTab === "close" ? "Needs " + row.missing[0].name :
+                      currentTab === "ready" ? (leftovers(row,have,components) ? "Leaves " + leftovers(row,have,components) : "Uses all components") :
                       row.stat ? row.stat.n.toLocaleString() + " Boards" : "No Sample"}</small>
                   </span>
                   <RecipePair recipe={row.recipe} />
-                  <Average value={row.stat?.avg_placement} />
-                  {compact && open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                </button>
-                {compact && open && details}
-              </React.Fragment>;
+                  {target ? <strong className="ip-count">{row.holder?.n.toLocaleString() || "—"}</strong> :
+                    <Average value={row.stat?.avg_placement} />}
+                  <ChevronRight size={16} />
+                </button>;
             })}
             {!matches.length && <div className="ip-empty">
               <p>{term ? "No matching recipes." : currentTab === "ready"
@@ -436,9 +447,9 @@ function PlannerBoard({ components, recipes, stats, championMeta, onOpenComp, st
               <button onClick={() => setView({ tab: "all", selected: null, query: "" })}>Browse All Recipes</button>
             </div>}
           </div>
-          {gains.length > 0 && <div className="ip-gains">
-            <h3>Carousel Priorities</h3>
-            <p>Each option shows how many new recipes it unlocks and the one with the best average placement.</p>
+          {gains.length > 0 && <details className="ip-gains">
+            <summary>Carousel Priorities <ChevronDown size={15} /></summary>
+            <p>Each component shows how many recipes it unlocks and the first one in your current ranking.</p>
             {gains.map((g) => (
               <button key={g.id} onClick={() => edit([g], 1, g.unlocks[0].id)} aria-label={"Try Adding " + g.name}>
                 <ItemIcon src={g.icon} name={g.name} size={25} />
@@ -449,24 +460,28 @@ function PlannerBoard({ components, recipes, stats, championMeta, onOpenComp, st
                 <Plus size={16} aria-hidden />
               </button>
             ))}
-          </div>}
+          </details>}
         </section>
-        {!compact && details && <div className="ip-panel">{details}</div>}
+        <div ref={result} className="ip-result" tabIndex={-1}>
+          {details}
+          {showPicks && renderResults({ focusId, target, ranked })}
+          {!showPicks && !details && !singlePart && <p className="ip-panel ip-empty">Choose a recipe to see its holders and compatible comps.</p>}
+        </div>
       </div>
     </div>
   );
 }
 
-export default function Planner({ stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry }) {
-  const index = useMemo(() => componentIndex(itemMeta, stats.tft_set, stats.items), [itemMeta, stats.tft_set, stats.items]);
-  const storageKey = "hexcall:planner:" + (stats.tft_set || stats.patch);
-  if (!index.recipes.length) return (
+export default function Planner({ inventory, itemsLoading, retryItems, controls, renderResults, hasContext, ...props }) {
+  if (!inventory.recipes.length) return <>
     <div className="item-planner ip-panel ip-empty" role="status">
-      {catalogLoading ? <p><Loader2 className="inline animate-spin" size={16} /> Loading Recipes…</p> : <>
+      {itemsLoading ? <p><Loader2 className="inline animate-spin" size={16} /> Loading Recipes…</p> : <>
         <p>Recipes are unavailable for this sample.</p>
-        {onRetry && <button onClick={() => onRetry()}>Retry</button>}
+        {retryItems && <button onClick={() => retryItems()}>Retry</button>}
       </>}
     </div>
-  );
-  return <PlannerBoard key={storageKey} storageKey={storageKey} {...index} stats={stats} championMeta={championMeta} onOpenComp={onOpenComp} />;
+    {controls}
+    {(hasContext || inventory.items.length > 0) && renderResults({ ranked: props.rank(null) })}
+  </>;
+  return <PlannerBoard {...props} {...{ inventory, controls, renderResults, hasContext }} />;
 }

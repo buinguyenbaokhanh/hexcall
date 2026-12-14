@@ -102,10 +102,12 @@ test("keyboard search deep-links to a ranked comp and filters can be cleared", a
 test("the advisor keeps a draft across reloads and resets it", async ({ page }) => {
   await page.route(augmentUrl, (route) => route.fulfill({ json: augments }));
   await page.goto("/#/advisor");
+  await button(page, "Your Augments").click();
   await button(page, "Choose Test Income for 2-1").click();
   const stages = page.getByRole("heading", { name: /Your Augments/ });
   await expect(stages).toContainText("1 / 3");
   await page.reload();
+  await button(page, "Your Augments").click();
   await expect(stages).toContainText("1 / 3");
   await expect(button(page, "Stage 2-1, Test Income")).toBeVisible();
   await expect(page.getByRole("button", { name: /^View Build for / }).first()).toBeVisible();
@@ -165,6 +167,7 @@ test("unrated augments keep their effect variants in the catalogue and advisor",
   await expect(detail).not.toContainText("Gain 12 gold.");
 
   await page.goto("/#/advisor");
+  await button(page, "Your Augments").click();
   await button(page, "Effect of Test Income").click();
   await expect(button(page, "Choose TEST Income for 2-1")).toBeVisible();
   await expect(rarity).toHaveCount(0);
@@ -177,7 +180,7 @@ test("unrated augments keep their effect variants in the catalogue and advisor",
 test("the planner can retry missing recipes, consume their parts and undo", async ({ page }) => {
   await page.route("**/data/item-meta.json*", (route) => route.fulfill({ json: {} }), { times: 1 });
   await page.goto("/#/planner");
-  await expect(page.getByRole("status")).toContainText("Recipes are unavailable");
+  await expect(page.getByRole("status").filter({ hasText: "Recipes are unavailable" })).toBeVisible();
   await button(page, "Retry").click();
   await page.locator(".ip-row").first().click();
   await button(page, "Add Both Components").click();
@@ -209,10 +212,10 @@ test("the local journal recalculates results and confirms deletion", async ({ pa
   await expect(metrics).toHaveText(["0", "—", "—", "0"]);
 });
 
-test("all nine pages fit a narrow phone without horizontal page scrolling", async ({ page }) => {
+test("all pages and the legacy planner link fit a narrow phone without horizontal page scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const pages = {
-    comps: ".comp-entry", advisor: ".advisor-stage, .advisor-preferences", planner: ".ip-row",
+    comps: ".comp-entry", advisor: ".ip-grid", planner: ".ip-row",
     champions: ".roster-toolbar", items: 'input[placeholder="Search Items"]',
     traits: 'input[placeholder="Search Traits"]', augments: ".aug-library",
     trends: ".trends, .feed-message", review: ".journal-form",

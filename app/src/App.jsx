@@ -11,7 +11,6 @@ import Review from "./Review.jsx";
 import CompBuild from "./CompBuild.jsx";
 import { CompName } from "./CompLabels.jsx";
 import Advisor from "./Advisor.jsx";
-import Planner from "./Planner.jsx";
 import AugmentsTab from "./Augments.jsx";
 import ChampionsTab from "./Champions.jsx";
 import CompsTab from "./Comps.jsx";
@@ -105,7 +104,8 @@ function Guide({ onClose, stats, label, region }) {
         <p>Base stats describe a one-star champion before items. Ranked results cover all boards containing that champion in the selected sample. Gold stars in Quick Start mark champions that reached three stars more than half the time in this comp. Items in This Comp shows a recorded combination for that comp. Ranked Build shows an example from the wider sample.</p>
         <h3>Building a Team</h3>
         <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. The overlapping squares copy the sampled lineup. Use Copy Board Code to import the champions you are currently viewing. The codes include champions only. The chain icon copies a link to the guide with the same ranked sample. Use Show Hidden to restore a comp you hid.</p>
-        <p>Build Advisor uses your stage, resources, champions, items and augment descriptions to suggest boards. When descriptions are missing, browse by carry, trait or style. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
+        <p>Build Advisor combines the Item Planner and comp matches. Choose components to compare recipes, or search for a finished item. Select a recipe to see its holders and what would be left over. Use Components moves it to Built Items. Undo reverses the last inventory edit.</p>
+        <p>Compare For switches from overall placement to the number of item copies on a specific carry. Comp matches consider your selected recipe and built items, plus any board and augment details you add. Use the planner to practise builds and review choices. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
         <h3>Data Coverage</h3>
         {stats && <p>{label} · {stats.sample_size.toLocaleString()} boards.
           {region && ` Coverage includes ${region.long}.`}
@@ -306,9 +306,8 @@ export default function App() {
             {stats && <React.Fragment key={setNumber}>
               {tab === "comps" && <CompsTab stats={stats} {...catalogs} {...source} version={version} onOpenComp={changeComp} />}
               {tab === "advisor" && <Advisor stats={stats} {...catalogs} onOpenComp={changeComp}
-                                             catalogLoading={augments.loading} onRetry={augments.retry} />}
-              {tab === "planner" && <Planner stats={stats} {...catalogs} onOpenComp={changeComp}
-                                             catalogLoading={items.loading} onRetry={items.retry} />}
+                                             catalogLoading={augments.loading} onRetry={augments.retry}
+                                             itemsLoading={items.loading} retryItems={items.retry} />}
               {tab === "augments" && <AugmentsTab {...catalogs} catalogLoading={augments.loading} onRetry={augments.retry} />}
               {tab === "champions" && <ChampionsTab stats={stats} {...catalogs} />}
               {tab === "items" && <ItemsTab stats={stats} {...catalogs} />}

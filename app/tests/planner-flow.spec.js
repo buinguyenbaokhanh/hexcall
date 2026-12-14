@@ -31,6 +31,7 @@ test("planner carries the selected item into a matching guide and back", async (
   await search(page).fill("bb");
   await expect(page.locator(".ip-row")).toHaveCount(1);
   await button(page, "Add Both Components").click();
+  await page.getByText("Item Stats & Holders", { exact: true }).click();
   await page.getByLabel("Filter by Item Holder").selectOption(holder.id);
   const first = page.locator(".ip-comp").first();
   await expect(first).toContainText(top.name);

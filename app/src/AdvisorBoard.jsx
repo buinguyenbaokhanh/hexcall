@@ -9,17 +9,21 @@ function read(key) {
   catch { return {}; }
 }
 
-export function useGame(storageKey) {
+export function useGame(storageKey, { items, replaceItems }) {
   const key = storageKey + ":game";
-  const [game, set] = useState(() => {
+  const [board, set] = useState(() => {
     const previous = read(key);
-    if (Object.keys(emptyGame).every(k => Array.isArray(emptyGame[k])
+    if (Object.keys(emptyGame).filter(k => k !== "items").every(k => Array.isArray(emptyGame[k])
       ? Array.isArray(previous[k]) && previous[k].every(id => typeof id === "string")
-      : typeof previous[k] === "string")) return Object.fromEntries(Object.keys(emptyGame).map(k => [k, previous[k]]));
+      : typeof previous[k] === "string")) return Object.fromEntries(Object.keys(emptyGame).filter(k => k !== "items").map(k => [k, previous[k]]));
     return emptyGame;
   });
-  const change = update => {
-    const next = { ...game, ...update };
+  const game = useMemo(() => ({ ...board, items }), [board, items]);
+  const change = ({ items: nextItems, ...update }) => {
+    if (nextItems) replaceItems(nextItems);
+    if (!Object.keys(update).length) return;
+    const next = { ...board, ...update };
+    delete next.items;
     set(next);
     try {
       if (hasGame(next)) sessionStorage.setItem(key, JSON.stringify(next));
@@ -37,7 +41,7 @@ function PickField({ label, name, entries, game, change }) {
   const selected = game[name];
   const isItem = name === "items";
   const term = searchTerm(query);
-  const options = entries.filter(e => (!selected.includes(e.id) || e.component)
+  const options = entries.filter(e => (isItem || !selected.includes(e.id))
     && matchesSearch(e.name, query))
     .sort((a, b) => Number(normalize(b.name).startsWith(term)) - Number(normalize(a.name).startsWith(term)))
     .slice(0, 8);
@@ -139,11 +143,6 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
     }
     return [...byID.values()].sort((a, b) => Number(!!b.component) - Number(!!a.component) || a.name.localeCompare(b.name));
   }, [stats, itemMeta]);
-  const imports = useMemo(() => {
-    const key = "hexcall:planner:" + (stats.tft_set || stats.patch);
-    return [key, key + ":built"].flatMap(k => Object.entries(read(k)).flatMap(([id, count]) =>
-      items.some(e => e.id === id) && Number.isInteger(count) && count > 0 ? Array(Math.min(30, count)).fill(id) : []));
-  }, [stats, items]);
   const summary = [
     game.stage && "Stage " + game.stage, game.level && "Level " + game.level,
     game.hp && game.hp + " HP", game.gold && game.gold + " Gold",
@@ -155,10 +154,10 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
       <button className="ad-summary" aria-label="Your Board" aria-expanded={open} onClick={() => show(!open)}>
         <LayoutGrid size={17} />
         <strong>Your Board</strong>
-        <small>{summary.join(" · ") || "Add champions, items and economy for tailored picks"}</small>
+        <small>{summary.join(" · ") || "Optional champions, items and economy"}</small>
         <ChevronDown size={16} />
       </button>
-      {hasGame(game) && <button className="advisor-text" onClick={() => change(emptyGame)}>Clear Board</button>}
+      {open && hasGame(game) && <button className="advisor-text" onClick={() => change(emptyGame)}>Clear Board &amp; Items</button>}
     </div>
     {open && <>
       <div className="ad-fields">
@@ -168,12 +167,10 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
         <PickField name="items" label="Items" entries={items} game={game} change={change} />
       </div>
       <div className="ad-controls">
-        <small>All fields optional. Add a component twice for a pair.</small>
-        {imports.length > 0 && <button className="advisor-text" onClick={() => change({ items: imports })}>
-          {game.items.length ? "Replace Items from Planner" : "Use Planner Items"}</button>}
+        <small>All fields optional. Changes here also update your inventory.</small>
         <button className="hc-control" type="button" onClick={() => {
           show(false);
-          requestAnimationFrame(() => document.querySelector(".advisor-results")?.scrollIntoView({ block: "start" }));
+          requestAnimationFrame(() => document.querySelector(".ip-result .advisor-results, .advisor-results, .ip-result")?.scrollIntoView({ block: "start" }));
         }}>View Picks</button>
       </div>
     </>}
@@ -183,6 +180,7 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
 export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured, pivotFrom }) {
   const { keep, blocked, gear } = comp.match;
   const display = id => stats.champion_names?.[id] || id;
+  const hasBoard = game.owned.length || game.contested.length || game.level || game.stage || game.gold || game.hp;
   const shared = pivotFrom && lineup(comp).filter(id => lineup(pivotFrom).includes(id));
   const changes = pivotFrom && lineup(comp).filter(id => !lineup(pivotFrom).includes(id));
   if (!featured) return <div className="ad-reason">
@@ -193,17 +191,18 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
     {!!gear.length && <p>{gear[0].held ? "Equip" : "Craft"} {stats.item_names?.[gear[0].id]} for {display(gear[0].holder.id)}</p>}
   </div>;
   return <section className="ad-move">
-    <h4>Suggested Move</h4>
-    <p>{nextMove(comp, game, championMeta)}</p>
+    <h4>{hasBoard ? "Suggested Move" : "Item Fit"}</h4>
+    {!!hasBoard && <p>{nextMove(comp, game, championMeta)}</p>}
     {!!game.owned.length && <p>{keep.length ? <><strong>Keep</strong> {keep.map(display).join(", ")}</> : "No owned champions in this example."}</p>}
     {!!blocked.length && <p className="ad-caution">Contested · {blocked.map(display).join(", ")}</p>}
-    {gear.slice(0, 3).map(({ id, holder, held, n }) => {
+    {gear.map(({ id, holder, held, n, copies }) => {
       const item = itemMeta[id];
       const name = item?.name || stats.item_names?.[id] || id;
       return <p className="ad-equipped" key={id}>
         <ItemIcon src={item?.icon || stats.item_icons?.[id]} name={name} meta={item} size={22} />
-        <span>{held ? "Equip" : "Craft"} {name} for <b>{display(holder.id)}</b></span>
-        <small>{holder.n} of {n} copies</small>
+        <span>{held ? "Equip" : "Craft"} {name} for <b>{display(holder.id)}</b>{copies > 1 && " · " + copies + " owned"}</span>
+        <small>{holder.n.toLocaleString()} of {n.toLocaleString()} copies
+          {Number.isFinite(holder.avg) && <> · {holder.avg.toFixed(2)} Avg. on {display(holder.id)}</>}</small>
       </p>;
     })}
     {!!game.items.length && !gear.length && <p>No reported holder for your items or current recipes on this lineup.</p>}
