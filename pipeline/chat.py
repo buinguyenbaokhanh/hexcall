@@ -1,40 +1,24 @@
-"""
-Natural-language front door to the published stats.
+"""Natural-language front door to the published stats.
 
-WHY TOOLS RATHER THAN A STUFFED PROMPT
---------------------------------------
-The obvious build is to paste a slice into the system prompt and ask nicely.
-That fails this project specifically. Every number on this site carries its
-sample size and its caveat -- the augment tab says there are no augment win
-rates, slices are withheld when they cannot support a tier list, and a
-structural 4.5 is labelled as an identity rather than a measurement. A model
-recalling numbers from a wall of JSON will eventually state one that is close
-but wrong, and a confidently wrong stat undoes all of that.
-
-So the model gets no statistics in its context. It gets TOOLS that read the
-published files, and every tool returns the sample behind what it reports. The
-model can only say numbers it actually retrieved, and it inherits the
-pipeline's existing refusals for free: ask about augment win rates and the tool
-returns an explanation of why none exist, because none do.
-
-It is also what makes this affordable. A slice is ~400 KB of JSON, about 100K
-tokens, which would cost roughly $0.50 a question. A tool call returns a few
-hundred tokens.
+Lookups return the selected sample, relevant measurements, and their units.
+A whole snapshot is expensive to send and makes it easy to confuse overall
+board results with item copies. Only resolved entities create navigation
+links. Chat prose is still model-generated and can misinterpret evidence.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import os
 from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
+from llm_config import CLAUDE_MODEL as MODEL, claude_configured, default_provider, ollama_settings
+
 log = logging.getLogger("chat")
 
 CURRENT = Path("public/current")
-MODEL = os.environ.get("HEXCALL_CLAUDE_MODEL", "claude-opus-5")
 
 # Non-streaming, so this stays under the SDK's HTTP timeout. Answers here are
 # short by design -- the tools do the retrieval, the model does the phrasing.
@@ -57,16 +41,18 @@ HISTORY_TURNS = 8
 # ContextVar because Flask serves requests on threads and two people asking at
 # once must not share a reference list.
 _refs: ContextVar[list] = ContextVar("refs")
+_selected: ContextVar[str] = ContextVar("selected_slice", default="global-all")
 
 
-def _note(kind: str, name: str, tab: str) -> None:
+def _note(kind: str, name: str, tab: str, **target) -> None:
     """Record a resolved entity for the UI to link to."""
     try:
         refs = _refs.get()
     except LookupError:
         return
-    if not any(r["name"] == name and r["tab"] == tab for r in refs):
-        refs.append({"kind": kind, "name": name, "tab": tab})
+    ref = {"kind": kind, "name": name, "tab": tab, **target}
+    if ref not in refs:
+        refs.append(ref)
 
 
 @lru_cache(maxsize=16)
@@ -74,32 +60,43 @@ def _read_build_slice(path: Path) -> dict:
     return json.loads(path.read_text())
 
 
-def _slice(slice_id: str = "global-all") -> dict:
+def _slice(slice_id: str = "") -> dict:
     """The resolved build changes when the publisher switches sets or patches."""
+    slice_id = slice_id or _selected.get()
     if not slice_id.replace("-", "").isalnum():
         raise FileNotFoundError(slice_id)
-    return _read_build_slice(CURRENT.resolve() / f"{slice_id}.json")
+    data = _read_build_slice(CURRENT.resolve() / f"{slice_id}.json")
+    if data.get("slice_id", slice_id) != slice_id or "sample_size" not in data:
+        raise FileNotFoundError(slice_id)
+    return data
 
 
 def _manifest() -> dict:
     return json.loads((CURRENT / "manifest.json").read_text())
 
 
-def _resolve(name: str, names: dict[str, str]) -> tuple[str, str] | None:
+def _resolve(name: str, names: dict[str, str], *, exact=False) -> tuple[str, str] | None:
     """Player-typed name -> (id, display name).
 
-    Match exactly, then by prefix, then by substring. Riot ids are
-    "TFT17_TwistedFate" and players type "twisted fate", so spaces and case are
-    stripped on both sides before comparing.
+    For items and comps require the full name. Otherwise a missing Blue Buff
+    row could silently return Radiant Blue Buff. Allow unique abbreviations
+    for champions and traits.
     """
-    want = name.lower().replace(" ", "").replace("'", "")
-    norm = {i: (n or "").lower().replace(" ", "").replace("'", "") for i, n in names.items()}
-    for match in (lambda a, b: a == b,
-                  lambda a, b: b.startswith(a),
-                  lambda a, b: a in b):
-        for cid, n in norm.items():
-            if n and match(want, n):
-                return cid, names[cid]
+    def key(text):
+        return "".join(c for c in text.casefold() if c.isalnum())
+    want = key(name)
+    if not want:
+        return None
+    norm = {i: key(n or "") for i, n in names.items()}
+    tests = [lambda n: want == n]
+    if not exact:
+        tests.extend([lambda n: n.startswith(want), lambda n: want in n])
+    for match in tests:
+        hits = [cid for cid, n in norm.items() if n and match(n)]
+        if hits:
+            # A carry can appear in several comps. Never pick a variant
+            # merely because its name happens to come first in the file.
+            return (hits[0], names[hits[0]]) if len(hits) == 1 else None
     return None
 
 
@@ -110,7 +107,7 @@ def _stat_line(s: dict) -> dict:
         "avg_placement": s.get("avg_placement"),
         "top4_rate": s.get("top4_rate"),
         "win_rate": s.get("win_rate"),
-        "games": s.get("n"),
+        "boards": s.get("n"),
         "play_rate": s.get("play_rate"),
     }
 
@@ -146,18 +143,13 @@ def list_slices() -> str:
 
 
 @beta_tool
-def get_unit(name: str, slice_id: str = "global-all") -> str:
+def get_unit(name: str, slice_id: str = "") -> str:
     """Stats for one champion: placement, win rate, how often it is played, and
     the item sets measured on it.
 
-    Item sets are the FULL three-slot build a board finished with, ranked by the
-    placement of boards that ran them -- not "most popular item".
-
-    The ranking has no sample floor, so a set played 30 times can sit above one
-    played 50 times. Each carries `games` and `stderr`; when the top set has a
-    small sample, say so instead of presenting it as settled. "Empty Bag" is how
-    the API reports a slot Thief's Gloves filled randomly, not an item a player
-    chose to build.
+    Final sets with at least two items are ranked by placement among published
+    sets. Compare observations and stderr before recommending a rare build.
+    "Empty Bag" represents a random Thief's Gloves slot.
 
     Args:
         name: Champion name as a player would type it, e.g. "Jhin".
@@ -166,22 +158,18 @@ def get_unit(name: str, slice_id: str = "global-all") -> str:
     try:
         d = _slice(slice_id)
     except FileNotFoundError:
-        return json.dumps({"error": f"no slice '{slice_id}'"})
+        return json.dumps({"error": f"no slice '{slice_id or _selected.get()}'"})
     hit = _resolve(name, d.get("champion_names", {}))
     if not hit:
-        return json.dumps({"error": f"no champion matching '{name}' in this set"})
+        return json.dumps({"error": f"no unique champion matching '{name}', ask for the comp or full name"})
     cid, display = hit
-    _note("unit", display, "champions")
     s = d["champions"].get(cid)
     if not s:
         return json.dumps({"champion": display,
                            "error": "in the set but below the sample floor in this slice"})
-    # Ranked by placement with no sample floor, which lets a 33-board set
-    # outrank a 50-board one. stderr rides along so the answer can say which
-    # rankings are actually separable -- and "Empty Bag" is what the API reports
-    # for the slots Thief's Gloves fills randomly, not a real item.
+    _note("unit", display, "champions")
     builds = [{"items": b.get("names") or b["items"],
-               "avg_placement": b["avg_placement"], "games": b["n"],
+               "avg_placement": b["avg_placement"], "observations": b["n"],
                "stderr": b.get("stderr")}
               for b in (d.get("unit_items", {}).get(cid) or [])[:6]]
     change = (d.get("place_change", {}).get("units") or {}).get(cid)
@@ -195,8 +183,8 @@ def get_unit(name: str, slice_id: str = "global-all") -> str:
 
 
 @beta_tool
-def get_item(name: str, slice_id: str = "global-all") -> str:
-    """Stats for one item, plus which champions hold it best.
+def get_item(name: str, slice_id: str = "") -> str:
+    """Item stats across all comps. For a specific comp use get_comp instead.
 
     Args:
         name: Item name, e.g. "Blue Buff".
@@ -205,29 +193,78 @@ def get_item(name: str, slice_id: str = "global-all") -> str:
     try:
         d = _slice(slice_id)
     except FileNotFoundError:
-        return json.dumps({"error": f"no slice '{slice_id}'"})
-    hit = _resolve(name, d.get("item_names", {}))
+        return json.dumps({"error": f"no slice '{slice_id or _selected.get()}'"})
+    hit = _resolve(name, d.get("item_names", {}), exact=True)
     if not hit:
         return json.dumps({"error": f"no item matching '{name}'"})
     iid, display = hit
-    _note("item", display, "items")
     s = d["items"].get(iid)
     if not s:
         return json.dumps({"item": display, "error": "below the sample floor in this slice"})
+    _note("item", display, "items")
     holders = [{"champion": d["champion_names"].get(h["champion"], h["champion"]),
-                "avg_placement": h["avg_placement"], "games": h["n"],
-                "share_of_holders": h["share"]}
-               for h in (d.get("item_holders", {}).get(iid) or [])[:6]]
+                "avg_placement": h["avg_placement"], "copies": h["n"]}
+               for h in d.get("item_holders", {}).get(iid, [])]
     return json.dumps({
         "item": display, "slice": d.get("slice_label"),
         **_stat_line(s),
-        "best_holders": holders,
+        "reported_holders_by_placement": holders,
         "change_since_last_window": (d.get("place_change", {}).get("items") or {}).get(iid),
     })
 
 
 @beta_tool
-def get_trait(name: str, slice_id: str = "global-all") -> str:
+def get_comp(name: str, item: str = "", slice_id: str = "") -> str:
+    """Explain a comp using its example lineup and reported item holders.
+
+    Args:
+        name: Full comp name, e.g. "Gu Feng Xayah".
+        item: Exact item name. Omit for up to three commonly reported items.
+        slice_id: Omit to use the player's selected region and rank.
+    """
+    try:
+        d = _slice(slice_id)
+    except FileNotFoundError:
+        return json.dumps({"error": f"no slice '{slice_id or _selected.get()}'"})
+    hit = _resolve(name, d.get("comp_names", {}), exact=True)
+    if not hit or hit[0] not in d.get("comps", {}):
+        return json.dumps({"error": "No unique comp. Ask for the full comp name including trait and carry."})
+    sig, display = hit
+    comp = d["comps"][sig]
+    units = d.get("champion_names", {})
+    lineup = comp.get("lineup_ids") or [u["id"] for u in comp.get("board", [])]
+    uses = comp.get("item_uses", {})
+    names = d.get("item_names", {})
+    if item:
+        match = _resolve(item, names, exact=True)
+        if not match:
+            return json.dumps({"error": "No unique item. Ask for the full item name."})
+        ids = [match[0]]
+    else:
+        ids = sorted(uses, key=lambda i: uses[i]["n"], reverse=True)
+    evidence = []
+    for iid in ids:
+        row = uses.get(iid, {})
+        holders = [{"champion": units.get(h["id"], h["id"]), "copies": h["n"],
+                    "avg_placement": h.get("avg")}
+                   for h in row.get("holders", []) if h["id"] in lineup and h["n"] > 0]
+        if holders or item:
+            evidence.append({"item": names.get(iid, iid), "copies_in_comp": row.get("n"),
+                             "lineup_holders": sorted(holders, key=lambda h: -h["copies"])})
+        if len(evidence) == 3:
+            break
+    _note("comp", display, "comps", sig=sig, sliceId=slice_id or _selected.get())
+    return json.dumps({
+        "comp": display, "slice": d.get("slice_label"), "all_comp_boards": _stat_line(comp),
+        "example_lineup": [units.get(cid, cid) for cid in lineup],
+        "items": evidence,
+        "scope": ("Each item is counted separately. Empty holders mean insufficient published evidence. "
+                  "Comp results cover all boards, never infer odds for a particular loadout."),
+    })
+
+
+@beta_tool
+def get_trait(name: str, slice_id: str = "") -> str:
     """Stats for one trait, broken down by breakpoint.
 
     Breakpoints matter more than the trait: 4-of and 6-of cost different amounts
@@ -240,26 +277,26 @@ def get_trait(name: str, slice_id: str = "global-all") -> str:
     try:
         d = _slice(slice_id)
     except FileNotFoundError:
-        return json.dumps({"error": f"no slice '{slice_id}'"})
+        return json.dumps({"error": f"no slice '{slice_id or _selected.get()}'"})
     names = d.get("trait_names") or {t: t for t in d.get("traits", {})}
     hit = _resolve(name, names)
     if not hit:
         return json.dumps({"error": f"no trait matching '{name}'"})
     tid, display = hit
-    _note("trait", display, "traits")
     rows = d.get("traits", {}).get(tid)
     if not rows:
         return json.dumps({"trait": display, "error": "below the sample floor in this slice"})
+    _note("trait", display, "traits")
     return json.dumps({
         "trait": display, "slice": d.get("slice_label"),
         "breakpoints": [{"units": r["units"], "avg_placement": r["avg_placement"],
-                         "win_rate": r.get("win_rate"), "games": r["n"]} for r in rows],
+                         "win_rate": r.get("win_rate"), "boards": r["n"]} for r in rows],
         "change_since_last_window": (d.get("place_change", {}).get("traits") or {}).get(tid),
     })
 
 
 @beta_tool
-def tier_list(kind: str = "units", slice_id: str = "global-all", limit: int = 10) -> str:
+def tier_list(kind: str = "units", slice_id: str = "", limit: int = 10) -> str:
     """The best-performing entries of a kind, ranked by average placement.
 
     Args:
@@ -270,7 +307,7 @@ def tier_list(kind: str = "units", slice_id: str = "global-all", limit: int = 10
     try:
         d = _slice(slice_id)
     except FileNotFoundError:
-        return json.dumps({"error": f"no slice '{slice_id}'"})
+        return json.dumps({"error": f"no slice '{slice_id or _selected.get()}'"})
     limit = max(1, min(limit, 25))
     if kind == "comps":
         rows = [{"name": d.get("comp_names", {}).get(sig, sig), **_stat_line(s)}
@@ -284,9 +321,11 @@ def tier_list(kind: str = "units", slice_id: str = "global-all", limit: int = 10
     elif kind == "items":
         rows = [{"name": d["item_names"].get(i, i), **_stat_line(s)}
                 for i, s in d.get("items", {}).items()]
-    else:
+    elif kind == "units":
         rows = [{"name": d["champion_names"].get(c, c), **_stat_line(s)}
                 for c, s in d.get("champions", {}).items()]
+    else:
+        return json.dumps({"error": "Choose units, items, traits or comps."})
     rows.sort(key=lambda r: r["avg_placement"] if r["avg_placement"] is not None else 9)
     _note(kind, {"units": "Unit", "items": "Item", "traits": "Trait",
                  "comps": "Comp"}.get(kind, kind) + " Tier List",
@@ -297,7 +336,7 @@ def tier_list(kind: str = "units", slice_id: str = "global-all", limit: int = 10
 
 
 @beta_tool
-def biggest_movers(kind: str = "units", slice_id: str = "global-all", limit: int = 8) -> str:
+def biggest_movers(kind: str = "units", slice_id: str = "", limit: int = 8) -> str:
     """What got better or worse since the previous window.
 
     A negative delta is an IMPROVEMENT -- placement is inverted, 1st is best.
@@ -312,19 +351,21 @@ def biggest_movers(kind: str = "units", slice_id: str = "global-all", limit: int
     try:
         d = _slice(slice_id)
     except FileNotFoundError:
-        return json.dumps({"error": f"no slice '{slice_id}'"})
+        return json.dumps({"error": f"no slice '{slice_id or _selected.get()}'"})
     changes = (d.get("place_change") or {}).get(kind) or {}
     if not changes:
         return json.dumps({"error": f"no measured change for {kind} in this slice"})
     label = {"units": d.get("champion_names", {}), "items": d.get("item_names", {}),
              "traits": d.get("trait_names") or {}, "comps": d.get("comp_names", {})}[kind]
     rows = [{"name": label.get(k, k), "delta": v["delta"], "from": v["prev"],
-             "to": v["curr"], "games_before": v["n_prev"], "games_after": v["n_curr"]}
+             "to": v["curr"], "boards_before": v["n_prev"], "boards_after": v["n_curr"]}
             for k, v in changes.items()]
     rows.sort(key=lambda r: r["delta"])
-    _note(kind, "Patch changes", "trends")
-    return json.dumps({"kind": kind, "window": d.get("trend_window"),
-                       "improved": rows[:limit], "worsened": rows[-limit:][::-1]})
+    _note(kind, "Trends", "trends")
+    limit = max(1, min(limit, 25))
+    return json.dumps({"kind": kind, "slice": d.get("slice_label"), "window": d.get("trend_window"),
+                       "improved": [r for r in rows if r["delta"] < 0][:limit],
+                       "worsened": [r for r in reversed(rows) if r["delta"] > 0][:limit]})
 
 
 @beta_tool
@@ -333,19 +374,15 @@ def augment_data_availability() -> str:
     augment strength, tier lists, or which augment to pick on stats."""
     _note("augment", "Augments", "augments")
     return json.dumps({
-        "augment_statistics": "none exist",
-        "reason": ("Riot's tft-match-v1 returns no augments on a participant. The "
-                   "field is absent from every match in the store, so no augment "
-                   "win rate, placement or tier can be measured here -- by anyone "
-                   "using this API. Sites that show augment stats collect them "
-                   "client-side through their own desktop app."),
+        "augment_statistics": "unavailable here",
+        "reason": "The ranked data behind these recommendations lacks observed augment choices.",
         "what_exists": ("The Advisor pairs Riot's augment effect text with measured "
                         "comp characteristics to suggest which comps an augment "
                         "supports. That is reasoning about effects, not a win rate."),
     })
 
 
-TOOLS = [list_slices, get_unit, get_item, get_trait, tier_list,
+TOOLS = [list_slices, get_unit, get_item, get_comp, get_trait, tier_list,
          biggest_movers, augment_data_availability]
 
 
@@ -359,11 +396,15 @@ tool call you just made. If you did not retrieve it, you do not know it -- say
 so and offer to look up something you can retrieve instead. Never estimate a
 placement, win rate or play rate, never round one you half-remember from
 training, and never describe a unit as strong or weak without having looked.
+Omit slice_id to use the selected region and rank. Only override this if the
+player specifically requests another sample. Name the sample when comparing.
+If a name is ambiguous, ask for the full name. Never substitute a similar item.
 
 ALWAYS CARRY THE SAMPLE
-Tools return the games behind every stat. Quote it. "Jhin averages 3.72 over
-2,570 boards" is the shape; "Jhin is S tier" without a number is not. When a
-sample is small, say the number is soft rather than presenting it flatly.
+Quote the reported sample and its unit (boards, copies, or observations).
+Use get_comp for named lineups. Lead with a relevant holder and how many
+copies they held in that comp. Distinguish common use from a rare holder's
+lower average. Don't treat association as a guaranteed improvement.
 
 PLACEMENT IS INVERTED
 Lower is better; 1st is the best outcome. 4.5 is the average of an eight-player
@@ -371,10 +412,10 @@ lobby by construction, so it is the midpoint to sit above or below rather than a
 benchmark anything was measured against. A NEGATIVE change is an improvement.
 
 WHAT THIS DATA CANNOT DO
-Augments have no statistics at all -- call augment_data_availability and explain
+Call augment_data_availability for augment questions and explain
 why rather than guessing. There is no round-by-round history, so you cannot say
-what happened during a game, only what state a board ended in. Item sets are
-whole three-slot builds, not individual item popularity.
+what happened during a game, only what state a board ended in. Individual
+item frequencies don't establish that items were equipped together.
 
 RESOLVING WHAT THEY MEAN
 Each question is prefixed with what the player currently has on screen. Use it
@@ -393,9 +434,8 @@ tab, automatically. Do not write "check the Units tab" or "see Trends" -- the
 link is already there and saying it twice is noise. Just answer.
 
 STYLE
-Answer in prose, briefly. Lead with the answer, then the number that supports
-it. No preamble, no restating the question. Two or three sentences is usually
-right; use a short list only when comparing several things."""
+Give a decision, the evidence and one relevant limitation or alternative.
+Use two or three plain sentences. Skip preambles and internal IDs."""
 
 
 class NoKey(RuntimeError):
@@ -430,16 +470,15 @@ def _run_tool(name: str, args: dict) -> str:
         return tool.func(**args)
     except TypeError as e:
         return json.dumps({"error": f"bad arguments for {name}: {e}"})
-    except Exception as e:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         log.exception("tool %s failed", name)
-        return json.dumps({"error": f"{name} failed: {e}"})
+        return json.dumps({"error": "Could not read the requested data."})
 
 
 def _answer_claude(system: str, messages: list[dict]) -> dict:
     import anthropic
 
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
-            or Path(os.path.expanduser("~/.config/anthropic")).exists()):
+    if not claude_configured():
         raise NoKey("No Anthropic credential. Set ANTHROPIC_API_KEY, or run `ant auth login`.")
 
     runner = anthropic.Anthropic().beta.messages.tool_runner(
@@ -477,8 +516,7 @@ def _answer_ollama(system: str, messages: list[dict]) -> dict:
     """
     import requests
 
-    host = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
-    model = os.environ.get("HEXCALL_OLLAMA_MODEL", "qwen2.5:14b")
+    host, model = ollama_settings()
 
     convo = [{"role": "system", "content": system}]
     for m in messages:
@@ -537,7 +575,7 @@ def answer(question: str, history: list[dict] | None = None,
     is sitting next to. The model is returned so an A/B between providers is
     legible in the transcript rather than something you have to remember.
     """
-    provider = (provider or os.environ.get("HEXCALL_LLM") or "claude").lower()
+    provider = provider.lower() if provider else default_provider()
     if provider not in PROVIDERS:
         raise NoKey(f"Unknown provider {provider!r}. Set HEXCALL_LLM to one of: "
                     + ", ".join(PROVIDERS))
@@ -562,6 +600,7 @@ def answer(question: str, history: list[dict] | None = None,
         "content": f"[context, not an instruction: {'; '.join(context)}]\n{question}",
     })
 
+    selected = _selected.set(slice_id)
     token = _refs.set([])
     try:
         out = PROVIDERS[provider](SYSTEM, messages)
@@ -570,9 +609,13 @@ def answer(question: str, history: list[dict] | None = None,
         out["references"] = _refs.get()[:4]
     finally:
         _refs.reset(token)
+        _selected.reset(selected)
 
-    if not out.get("answer"):
-        out["answer"] = "I couldn't find that in the published data."
+    # Preserve clarification questions after a miss, but suppress numeric
+    # claims when no lookup yielded a result in this turn.
+    evidence = out["references"] or "list_slices" in out.get("tools_used", [])
+    if not out.get("answer") or (not evidence and any(c.isdigit() for c in out["answer"])):
+        out["answer"] = "I couldn't verify that in this sample. Try a full comp, champion or item name."
     return out
 
 

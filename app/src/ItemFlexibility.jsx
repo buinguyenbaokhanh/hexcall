@@ -1,7 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { ArrowRight, ArrowUpRight, ChevronDown, GitFork } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
-import { craftToDelay } from "./itemFlex.js";
 import { carryOf } from "./boardAdvice.js";
 import { metricColor } from "./compRanking.js";
 import "./item-flex.css";
@@ -66,15 +65,13 @@ function Destination({ route, total, ...props }) {
   </>;
 }
 
-export default function ItemFlexibility({ analysis, crafts, comps, ...props }) {
+export default function ItemFlexibility({ analysis, delay, ...props }) {
   const [open, setOpen] = useState(false);
   const [near, setNear] = useState(false);
   const [different, setDifferent] = useState(false);
   const [selected, setSelected] = useState("");
   const { source, routes, items, full } = analysis;
   const total = items.length;
-  const delay = useMemo(() => open && !different && craftToDelay({ analysis, crafts, comps, itemMeta: props.itemMeta }),
-    [open, different, analysis, crafts, comps, props.itemMeta]);
   const otherCarry = routes.filter(r => carryOf(r.comp) && carryOf(r.comp) !== carryOf(source));
   const canChange = !!(carryOf(source) && otherCarry.length);
   const options = different && canChange ? otherCarry : routes;
@@ -97,7 +94,7 @@ export default function ItemFlexibility({ analysis, crafts, comps, ...props }) {
     </button>
     {open && <div className="if-body">
       <p>From <b>{source.name}</b> · Champions you keep hold on to their items. Unassigned items can go to any supported holder.</p>
-      {delay && <div className="if-delay">
+      {delay && !different && <div className="if-delay">
         <ItemIcon name={delay.craft.name} meta={delay.craft} src={delay.craft.icon} size={30} />
         <p>Waiting on <b>{delay.craft.name}</b> keeps <strong>{delay.gain} more {delay.gain === 1 ? "pivot" : "pivots"}</strong> open.
           {" "}The other {total === 2 ? "item fits" : "items fit"} {plural(delay.count, "comp")}.</p>

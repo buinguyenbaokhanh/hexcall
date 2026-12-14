@@ -44,6 +44,12 @@ The scheduled crawl starts from selected ranked ladders in North America, Europe
 
 Hover an item, trait or augment to check pairings. On a phone, expand its catalogue row. **Frequently Paired** lists up to three partners per category by shared board count in the selected sample, with at least 25 boards per pair. Each final board counts once, across all active trait levels and all item holders. The win rate is the percentage of those shared boards that finished first. **Suggested Augments** and **Suggested Pairings** use effect descriptions, recipes and matching lineups when augment picks are missing. They have no measured win rate.
 
+### Understanding a build
+
+**Why This Pick** explains the displayed lineup using the selected ranked sample. It can compare the next comp, identify which champion held an item or show the other items from a recorded build. **Risks** flags contested champions, unassigned items and level or economy constraints. **Pivot** shows an example transfer and which craft you could wait on while deciding. A reported holder means a champion used the item in the sample. It does not establish a win rate for the suggested combination.
+
+The instant answers work without AI. **AI Brief** asks a model to select and order up to three facts from the current build. HexCall renders the original facts and drops invalid or stale answers. On GitHub Pages the button requires an already available on-device browser model. The app never initiates a model download. See [local setup](START-HERE.md) for optional server summaries and chat.
+
 ### Item flexibility and pivots
 
 In **Build Advisor**, choose **Most Flexible** to sort recipes by the number of comps with a reported holder in the sampled lineup. A comp counts once for each item, and a champion counts once across all comps. **Compare For** keeps supported recipes for the chosen lineup first.

@@ -13,6 +13,7 @@ import { rankComps, pivotAdvice, augmentTypes, fitScore } from "./fit.jsx";
 import { TeamCodeButton } from "./TeamCodeButton.jsx";
 import "./advisor.css";
 import Planner from "./Planner.jsx";
+import BuildExplanation from "./BuildExplanation.jsx";
 
 const RARITY = { Silver: "#bbccde", Gold: "#ffcf76", Prismatic: "#96eddf" };
 const STAGES = ["2-1", "3-2", "4-2"];
@@ -169,7 +170,7 @@ function BuildPlan({ comp, itemMeta, stats }) {
   );
 }
 
-function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game, pivotFrom, trait }) {
+function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game, pivotFrom, trait, explanation }) {
   const carry = comp.board?.find((u) => u.carry);
   const carryId = carry?.id || carryIdFromSig(comp.sig);
   const p = comp.profile;
@@ -203,6 +204,7 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game,
         </div>}
         <TeamCodeButton code={comp.lineup_code || comp.team_code} />
       </div>
+      {explanation}
       {comp.match && <GameAdvice {...{ comp, game, stats, championMeta, itemMeta, featured, pivotFrom, onOpen }} />}
       {featured && <>
         <div className="advisor-explain">
@@ -255,7 +257,7 @@ function sampleComps(stats, championMeta, itemMeta) {
   }));
 }
 
-function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game, comps, ranked, focusId, target, combine }) {
+function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game, comps, ranked, focusId, target, combine, analysis, excluded }) {
   const picks = chosen.filter(Boolean);
   const custom = hasGame(game);
   const itemName = itemMeta[focusId]?.name || stats.item_names?.[focusId];
@@ -289,7 +291,9 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
       </p>}
       {!comps.length && <p className="advisor-empty">No comps in this sample. Try a different sample above.</p>}
       {best ? <>
-        <CompCard key={best.sig} comp={best} {...cardProps} featured />
+        <CompCard key={best.sig} comp={best} {...cardProps} featured
+          explanation={<BuildExplanation comp={best} runnerUp={(custom ? ranked : matches)[1]}
+            {...{ stats, itemMeta, championMeta, game, analysis, excluded }} />} />
         {advice && <p className="advisor-note">
           {advice.kind === "reinforce" ? "Your opening comp is still the closest match." :
             <><button className="advisor-text" onClick={() => onOpenComp(advice.anchor)}>{advice.anchor.name}</button>

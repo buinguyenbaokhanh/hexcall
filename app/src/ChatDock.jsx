@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Send, Loader2, AlertTriangle, Database, X, MessageCircle, ArrowUpRight } from "lucide-react";
-import { navigate } from "./Navigation.jsx";
+import { compLink, navigate } from "./Navigation.jsx";
 import { useFocus } from "./focus.jsx";
 
 const STARTERS = [
   "What are the best comps right now?",
-  "What got better since the last patch?",
-  "Which augment is best?",
+  "Which comps improved in the latest sample?",
+  "How reliable are the top comps?",
 ];
 
 /** Which published data an answer was read from. */
@@ -14,6 +14,7 @@ const TOOL_LABEL = {
   list_slices: "Data Cuts",
   get_unit: "Unit Stats",
   get_item: "Item Stats",
+  get_comp: "Comp & Item Fit",
   get_trait: "Trait Stats",
   tier_list: "Tier List",
   biggest_movers: "Patch Changes",
@@ -90,6 +91,13 @@ export default function ChatDock({ apiBase, staticMode, sliceId, datasetLabel, t
   const [error, setError] = useState(null);
   const endRef = useRef(null);
   const inputRef = useRef(null);
+  const pending = useRef(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const suggestions = focus?.kind === "comp" ? [
+    ...(focus.item ? ["Who holds " + focus.item + " in " + focus.name + "?"] : []),
+    "Which items are most common in " + focus.name + "?",
+    "How reliable are the results for " + focus.name + "?",
+  ] : focus ? ["How good is " + focus.name + "?", ...STARTERS] : STARTERS;
 
   useEffect(() => {
     try { localStorage.setItem(OPEN_KEY, open ? "1" : "0"); } catch { /* private mode */ }
@@ -122,25 +130,33 @@ export default function ChatDock({ apiBase, staticMode, sliceId, datasetLabel, t
     const q = (question ?? draft).trim();
     if (!q || busy) return;
     setDraft(""); setError(null); setBusy(true);
-    const history = turns.map((t) => ({ role: t.role, content: t.content }));
+    const controller = new AbortController();
+    pending.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    const history = turns.slice(-8).map((t) => ({ role: t.role, content: t.content }));
     setTurns((t) => [...t, { role: "user", content: q }]);
     try {
       const r = await fetch(`${apiBase}/chat`, {
-        method: "POST",
+        method: "POST", signal: controller.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: q, history, slice: sliceId || "global-all",
           // What the player is looking at, so "his items" resolves.
-          viewing: { tab: tabLabel, focus: focus ? `${focus.kind}: ${focus.name}` : null },
+          viewing: { tab: tabLabel, focus: focus
+            ? [focus.kind, focus.name, focus.item].filter(Boolean).join(" · ") : null },
         }),
       });
+      if (!r.ok) throw new Error(r.status === 429 ? "Please wait before asking another question."
+        : "Chat is unavailable. You can still check the build facts in the Advisor.");
       const j = await r.json();
-      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      if (!j.answer) throw new Error("No answer was returned. Try a more specific question.");
       setTurns((t) => [...t, { role: "assistant", content: j.answer,
                                tools: j.tools_used, refs: j.references }]);
     } catch (e) {
-      setError(String(e.message || e));
-    } finally { setBusy(false); }
+      setError(controller.signal.aborted ? "Chat timed out. Your question is ready to retry." : e.message);
+      setDraft(current => current || q);
+      setTurns(t => t.slice(0, -1));
+    } finally { clearTimeout(timeout); setBusy(false); }
   };
 
   if (!open) {
@@ -177,11 +193,10 @@ export default function ChatDock({ apiBase, staticMode, sliceId, datasetLabel, t
         {turns.length === 0 && (
           <>
             <p className="text-[11.5px] leading-relaxed" style={{ color: "var(--dim)" }}>
-              Answers come from the published files, not from memory. Each one says which
-              data it read.
+              Ask about this ranked sample. AI can make mistakes, so check the linked stats before deciding.
             </p>
             <div className="flex flex-wrap gap-1.5 pt-1">
-              {(focus ? [`How good is ${focus.name}?`, ...STARTERS] : STARTERS).map((s) => (
+              {suggestions.map((s) => (
                 <button key={s} onClick={() => ask(s)} disabled={busy}
                         className="text-[11px] px-2 py-1 rounded-full border transition-colors disabled:opacity-50"
                         style={{ borderColor: "var(--line)", color: "var(--dim)" }}>
@@ -196,7 +211,8 @@ export default function ChatDock({ apiBase, staticMode, sliceId, datasetLabel, t
                   onOpen={(r) => {
                     // A tier-list reference means "show me the ranking", so it
                     // opens the tab unfiltered; a named entity filters to it.
-                    navigate(r.tab, /tier list/i.test(r.name) ? "" : r.name);
+                    if (r.kind === "comp" && r.sig && r.sliceId) window.location.href = compLink(r.sig, r.sliceId);
+                    else navigate(r.tab, /tier list/i.test(r.name) ? "" : r.name);
                     setOpen(false);
                   }} />
         ))}
@@ -210,15 +226,7 @@ export default function ChatDock({ apiBase, staticMode, sliceId, datasetLabel, t
                style={{ color: "var(--danger)", borderColor: "var(--danger)33",
                         background: "color-mix(in srgb, var(--danger) 8%, transparent)" }}>
             <AlertTriangle size={12} className="mt-[2px] shrink-0" />
-            <span>
-              {error}
-              {/ANTHROPIC_API_KEY|credential/i.test(error) && (
-                <code className="mono text-[10px] block rounded p-1.5 mt-1.5"
-                      style={{ background: "var(--bg)", color: "var(--signal)" }}>
-                  export ANTHROPIC_API_KEY=sk-ant-…
-                </code>
-              )}
-            </span>
+            <span role="alert">{error}</span>
           </div>
         )}
         <div ref={endRef} />
