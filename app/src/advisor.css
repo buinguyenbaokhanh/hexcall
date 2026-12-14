@@ -200,3 +200,18 @@ div.advisor-note svg { margin-top: 2px; }
   .ad-budget input, .ad-budget select { padding-left: 4px; }
   .ad-controls small { width: 100%; }
 }
+
+.ad-equipped, .ad-inspect, .ad-example summary {
+  min-height: 34px; color: var(--dim); text-align: left;
+  font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.ad-equipped { width: 100%; margin-top: 4px; padding: 4px 0; }
+.ad-equipped + .ad-equipped { border-top: 1px solid var(--line); }
+.ad-inspect { display: flex; align-items: center; gap: 4px; }
+.ad-equipped svg, .ad-inspect svg, .ad-equipped:hover > span, .ad-inspect:hover { color: var(--accent); }
+.ad-example { margin-top: 10px; border-top: 1px solid var(--line); }
+.ad-example summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-weight: 600; }
+.ad-example summary:hover { color: var(--accent); }
+.ad-example[open] summary svg { transform: rotate(180deg); }
+.ad-example .advisor-items { padding-top: 0; margin-top: 6px; border: 0; }
+.ad-alternative { border-top: 1px solid var(--line); padding-top: 8px; }

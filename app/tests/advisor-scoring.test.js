@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyGame, rankForGame, matchesForPlan } from "../src/boardAdvice.js";
+import { emptyGame, lineupHolder, rankForGame, matchesForPlan } from "../src/boardAdvice.js";
 
 const recipe = (a, b) => ({ recipe: [{ id: a }, { id: b }] });
 const meta = {
@@ -106,4 +106,76 @@ test("among frequent holders, stronger item placements can outweigh small differ
     comp("tiny", { blue: item(2, 1) }),
   ];
   assert.equal(suggestions(teams, ["blue"])[0].name, "successful");
+});
+
+test("a carry preference applies only to a supported focus in the selected comp", () => {
+  const item = { n: 300, holders: [{ id: "bench", n: 150 }, { id: "tank", n: 100 }, { id: "carry", n: 50 }] };
+  const teams = ["one", "two"].map(sig => comp(sig, {
+    blue: item, swordBow: item, swordGloves: use(100, 50, "tank"), bowGloves: use(100, 40, "bench"),
+  }, { sig }));
+  assert.equal(lineupHolder(teams[0], "blue").id, "tank");
+  assert.equal(lineupHolder(teams[0], "blue", true).id, "carry");
+  assert.equal(lineupHolder(teams[0], "swordGloves", true).id, "tank");
+  assert.equal(lineupHolder(teams[0], "bowGloves", true), undefined);
+  assert.equal(lineupHolder(teams[0], "missing"), undefined);
+  const game = { ...emptyGame, items: ["tear", "tear", "swordBow"] };
+  const ranked = rankForGame(teams, game, meta, "blue", "one");
+  const holders = sig => ranked.find(c => c.sig === sig).match.gear.map(g => g.holder.id);
+  assert.deepEqual(holders("one"), ["carry", "tank"]);
+  assert.deepEqual(holders("two"), ["tank", "tank"]);
+});
+
+test("crafting the selected recipe preserves relative fit with other completed items", () => {
+  const teams = [
+    comp("one", { blue: use(550), swordBow: use(300) }),
+    comp("two", { blue: use(100), swordBow: use(680) }),
+  ];
+  const before = suggestions(teams, ["swordBow", "tear", "tear"], "blue");
+  const after = suggestions(teams, ["swordBow", "blue"], "blue");
+  const score = rows => rows.map(c => [c.name, c.match.score, c.match.gear.map(g => g.id)]);
+  assert.deepEqual(score(before), score(after));
+  assert.equal(before[0].match.gear[0].held, false);
+  assert.equal(after[0].match.gear[0].held, true);
+});
+
+test("a fourth item on the same holder is an alternative and cannot inflate coverage or score", () => {
+  const teams = [comp("A", {
+    blue: use(40), swordBow: use(500), swordGloves: use(200), bowGloves: use(50), armor: use(100, 80, "tank"),
+  })];
+  const kept = ["swordBow", "swordGloves", "tear", "tear", "armor"];
+  const { match } = suggestions(teams, [...kept, "bowGloves"], "blue")[0];
+  assert.deepEqual(match.gear.map(g => g.id), ["blue", "swordBow", "swordGloves", "armor"]);
+  assert.deepEqual(match.alternatives.map(g => g.id), ["bowGloves"]);
+  assert.deepEqual(match.unmatched, []);
+  assert.equal(match.score, suggestions(teams, kept, "blue")[0].match.score);
+  assert.equal(match.heldCount, 3);
+});
+
+test("partial matches identify unreported built items once and exclude loose components", () => {
+  const teams = [comp("A", { blue: use(400), swordBow: use(90, 70, "bench") })];
+  const { match } = suggestions(teams, ["blue", "swordBow", "swordBow", "bowGloves", "tear"])[0];
+  assert.deepEqual(match.gear.map(g => g.id), ["blue"]);
+  assert.deepEqual(match.unmatched, ["bowGloves", "swordBow"]);
+});
+
+test("Thief’s Gloves reserve the entire holder whether they are focused or competing", () => {
+  const teams = [comp("A", {
+    DA_ThiefsGloves: use(20), blue: use(750), armor: use(90, 70, "tank"),
+  })];
+  const held = ["blue", "armor", "DA_ThiefsGloves"];
+  const gloves = suggestions(teams, held, "DA_ThiefsGloves")[0].match;
+  assert.deepEqual(gloves.gear.map(g => g.id), ["DA_ThiefsGloves", "armor"]);
+  assert.deepEqual(gloves.alternatives.map(g => g.id), ["blue"]);
+  const blue = suggestions(teams, held, "blue")[0].match;
+  assert.deepEqual(blue.gear.map(g => g.id), ["blue", "armor"]);
+  assert.deepEqual(blue.alternatives.map(g => g.id), ["DA_ThiefsGloves"]);
+});
+
+test("ties between holders, items and comps have a reproducible order", () => {
+  const tied = { n: 40, holders: [{ id: "tank", n: 20 }, { id: "carry", n: 20 }] };
+  const teams = ["two", "one"].map(sig => comp(sig, { swordBow: tied, blue: tied }, { sig }));
+  const rows = suggestions(teams, ["swordBow", "blue"]);
+  assert.deepEqual(rows.map(c => c.sig), ["one", "two"]);
+  assert.deepEqual(rows[0].match.gear.map(g => [g.id, g.holder.id]), [["blue", "carry"], ["swordBow", "carry"]]);
+  assert.equal(tied.holders[0].id, "tank");
 });

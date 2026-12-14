@@ -1,4 +1,4 @@
-import { rerollCost } from "./compRanking.js";
+import { lineupProfile, rerollCost } from "./compRanking.js";
 
 // These are illustrative progressions. Ranked data gives a final lineup and
 // individual champion frequencies, never the sequence of shops or rounds.
@@ -183,6 +183,17 @@ export function levelPlans({ comp = {}, view = {}, championMeta = {} } = {}) {
   const target = view.lineup?.units || comp.lineup_ids || [];
   const sampleLevel = view.lineup?.level ?? comp.lineup_level;
   const carryId = view.carries?.[0]?.id ?? comp.profile?.carry ?? comp.board?.find(u => u.carry)?.id;
+  // Advisor only has the published summary. Score the same core units and
+  // play rates in Quick Start, even when the full guide includes extra flex
+  // picks. Augment cuts have a carry_changed flag even when it's false.
+  if (comp.profile?.champion_ids?.length && comp.board?.length && comp.lineup_ids?.length
+      && view.carry_changed == null && (view.boards == null || view.boards === comp.n)
+      && carryId === comp.profile.carry && sampleLevel === comp.lineup_level
+      && target.length === comp.lineup_ids.length && target.every(id => comp.lineup_ids.includes(id))) {
+    const board = target.map(id => comp.board.find(u => u.id === id) || { id });
+    comp = { ...comp, board, profile: lineupProfile(comp, championMeta) };
+    view = { units: board };
+  }
   const roster = rosterFor(comp, view, championMeta, target, carryId);
   const carry = roster.find(u => u.id === carryId);
   const sampled = target.map(id => roster.find(u => u.id === id));

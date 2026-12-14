@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { ChevronDown, Coins, Heart, LayoutGrid, Plus, Search, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Coins, Heart, LayoutGrid, Plus, Search, X } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { matchesSearch, normalize, searchTerm } from "./compRanking.js";
 import { emptyGame, hasGame, lineup, nextMove } from "./boardAdvice.js";
@@ -19,8 +19,8 @@ export function useGame(storageKey, { items, replaceItems }) {
     return emptyGame;
   });
   const game = useMemo(() => ({ ...board, items }), [board, items]);
-  const change = ({ items: nextItems, ...update }) => {
-    if (nextItems) replaceItems(nextItems);
+  const change = ({ items: nextItems, ...update }, resetItems = false) => {
+    if (nextItems) replaceItems(nextItems, resetItems);
     if (!Object.keys(update).length) return;
     const next = { ...board, ...update };
     delete next.items;
@@ -157,7 +157,7 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
         <small>{summary.join(" · ") || "Optional champions, items and economy"}</small>
         <ChevronDown size={16} />
       </button>
-      {open && hasGame(game) && <button className="advisor-text" onClick={() => change(emptyGame)}>Clear Board &amp; Items</button>}
+      {open && hasGame(game) && <button className="advisor-text" onClick={() => change(emptyGame, true)}>Clear Board &amp; Items</button>}
     </div>
     {open && <>
       <div className="ad-fields">
@@ -177,9 +177,11 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
   </section>;
 }
 
-export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured, pivotFrom }) {
-  const { keep, blocked, gear } = comp.match;
+export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured, pivotFrom, onOpen }) {
+  const { keep, blocked, gear, alternatives = [], unmatched = [] } = comp.match;
   const display = id => stats.champion_names?.[id] || id;
+  const itemName = id => itemMeta[id]?.name || stats.item_names?.[id] || id;
+  const inspect = entry => onOpen({ ...comp, initialItem: entry.id, initialHolder: entry.holder.id });
   const hasBoard = game.owned.length || game.contested.length || game.level || game.stage || game.gold || game.hp;
   const shared = pivotFrom && lineup(comp).filter(id => lineup(pivotFrom).includes(id));
   const changes = pivotFrom && lineup(comp).filter(id => !lineup(pivotFrom).includes(id));
@@ -188,7 +190,10 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
       changes.slice(0, 3).map(display).join(", ") + (changes.length > 3 ? " +" + (changes.length - 3) : "") : "no new units"}</p>}
     {!!keep.length && <p>Keep {keep.map(display).join(", ")}</p>}
     {!!blocked.length && <p className="ad-caution">Contested · {blocked.map(display).join(", ")}</p>}
-    {!!gear.length && <p>{gear[0].held ? "Equip" : "Craft"} {stats.item_names?.[gear[0].id]} for {display(gear[0].holder.id)}</p>}
+    {!!gear.length && <button type="button" className="ad-inspect" onClick={() => inspect(gear[0])}>
+      {gear[0].held ? "Equip" : "Craft"} {itemName(gear[0].id)} for {display(gear[0].holder.id)}
+      <ArrowUpRight size={14} aria-hidden />
+    </button>}
   </div>;
   return <section className="ad-move">
     <h4>{hasBoard ? "Suggested Move" : "Item Fit"}</h4>
@@ -197,14 +202,24 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
     {!!blocked.length && <p className="ad-caution">Contested · {blocked.map(display).join(", ")}</p>}
     {gear.map(({ id, holder, held, n, copies }) => {
       const item = itemMeta[id];
-      const name = item?.name || stats.item_names?.[id] || id;
-      return <p className="ad-equipped" key={id}>
+      const name = itemName(id);
+      return <button className="ad-equipped" type="button" key={id} aria-haspopup="dialog"
+        aria-label={"View " + name + " on " + display(holder.id) + " in Item Stats"}
+        onClick={() => inspect({ id, holder })}>
         <ItemIcon src={item?.icon || stats.item_icons?.[id]} name={name} meta={item} size={22} />
         <span>{held ? "Equip" : "Craft"} {name} for <b>{display(holder.id)}</b>{copies > 1 && " · " + copies + " owned"}</span>
         <small>{holder.n.toLocaleString()} of {n.toLocaleString()} copies
           {Number.isFinite(holder.avg) && <> · {holder.avg.toFixed(2)} Avg. on {display(holder.id)}</>}</small>
-      </p>;
+        <ArrowUpRight size={14} aria-hidden />
+      </button>;
     })}
+    {!!alternatives.length && <p className="ad-alternative">
+      <strong>Swap Options</strong> · These items compete for occupied slots.
+      {alternatives.map(entry => <button key={entry.id} type="button" className="ad-inspect"
+        onClick={() => inspect(entry)}>{itemName(entry.id)} on {display(entry.holder.id)}
+        <ArrowUpRight size={14} aria-hidden /></button>)}
+    </p>}
+    {!!gear.length && !!unmatched.length && <p>No reported holder on this lineup for {unmatched.map(itemName).join(", ")}.</p>}
     {!!game.items.length && !gear.length && <p>No reported holder for your items or current recipes on this lineup.</p>}
   </section>;
 }

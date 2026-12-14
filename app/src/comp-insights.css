@@ -18,11 +18,11 @@
 .ci-pick { min-height: 49px; font-weight: 550; }
 .ci-pick > svg { color: var(--muted); }
 .ci-pick:hover { background: var(--raised); }
-.ci-pick[aria-pressed=true] {
+.ci-pick[aria-pressed=true], .ci-row[aria-current=true] {
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 4%, transparent));
   box-shadow: inset 3px 0 var(--accent);
 }
-.ci-pick[aria-pressed=true] > :is(:first-child,svg), .ci-level[data-modal=true] > :first-child { color: var(--accent); }
+.ci-pick[aria-pressed=true] > :is(:first-child,svg), .ci-row[aria-current=true] .ci-champ, .ci-level[data-modal=true] > :first-child { color: var(--accent); }
 .ci-pick:focus-visible { outline-offset: -3px; }
 .ci-pick > :first-child { overflow-wrap: anywhere; line-height: 1.25; }
 .ci-pick > :first-child > span { flex-shrink: 0; }
@@ -75,6 +75,7 @@
 .ci-answer { padding: 10px 14px; margin: 0 14px 12px; line-height: 1.5; font-size: 12px; border-radius: 7px; background: #59e4d00a; color: var(--dim); }
 .ci-answer strong { color: var(--accent); }
 .ci-answer b { color: var(--text); font-weight: 590; }
+.ci-overall { display: block; margin-top: 3px; text-wrap: pretty; }
 .ci-volume { display: grid; gap: 4px; }
 .ci-volume .ci-track { width: 100%; height: 3px; }
 .ci-volume .ci-track > span { background: #85afde; }
