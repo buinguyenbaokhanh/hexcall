@@ -6,7 +6,7 @@ import { AugmentIcon, ChampionIcon, ItemIcon, carryIdFromSig } from "./icons.jsx
 import { EntryHover, Pairings } from "./Pairings.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { CompName, Playstyle } from "./CompLabels.jsx";
-import { lineupUnits, matchesSearch, metricColor, normalize, playstyle, searchTerm } from "./compRanking.js";
+import { lineupProfile, lineupUnits, matchesSearch, metricColor, normalize, playstyle, matchesStyle, styleOptions, searchTerm } from "./compRanking.js";
 import { GamePanel, GameAdvice, useGame } from "./AdvisorBoard.jsx";
 import { emptyGame, hasGame, rankForGame } from "./boardAdvice.js";
 import { rankComps, pivotAdvice, augmentTypes, fitScore } from "./fit.jsx";
@@ -181,7 +181,7 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game,
                         name={carry?.name || stats.champion_names?.[carryId] || comp.name} size={42} />
           <span>
             <strong><CompName comp={comp} /> <ArrowUpRight size={14} /></strong>
-            <small><Playstyle label={comp.style} /> <b style={{ color: metricColor("top4_rate", comp.top4_rate) }}>{(comp.top4_rate * 100).toFixed(1)}%</b> Top 4 · {comp.n.toLocaleString()} Boards</small>
+            <small><Playstyle comp={comp} /> <b style={{ color: metricColor("top4_rate", comp.top4_rate) }}>{(comp.top4_rate * 100).toFixed(1)}%</b> Top 4 · {comp.n.toLocaleString()} Boards</small>
             {Number.isFinite(traitRate) && <small>{trait} appears on {(traitRate * 100).toFixed(1)}% of these boards</small>}
           </span>
         </button>
@@ -245,7 +245,8 @@ function NextAugments({ comp, entries, chosen, slot, onPick, ctx }) {
 
 function sampleComps(stats, championMeta, itemMeta) {
   return Object.entries(stats.comps || {}).map(([sig, c]) => ({
-    sig, name: stats.comp_names?.[sig] || sig, ...c, style: playstyle(c), board: lineupUnits(c, championMeta, itemMeta),
+    sig, name: stats.comp_names?.[sig] || sig, ...c, profile: lineupProfile(c, championMeta),
+    style: playstyle(c, championMeta), board: lineupUnits(c, championMeta, itemMeta),
   }));
 }
 
@@ -315,11 +316,11 @@ function BoardExplorer({ stats, itemMeta, championMeta, onOpenComp, catalogLoadi
   })).sort((a, b) => a.avg_placement - b.avg_placement || b.n - a.n), [stats, championMeta, itemMeta]);
 
   // Each control only offers combinations observed in this sample.
-  const byStyle = (c) => !style || c.style === style;
+  const byStyle = (c) => matchesStyle(c, style);
   const byCarry = (c) => !carry || c.carryName === carry;
   const byTrait = (c) => !trait || c.traitNames.includes(trait);
   const possible = comps.filter((c) => byCarry(c) && byTrait(c));
-  const styles = uniqueNames(comps.map((c) => c.style));
+  const styles = styleOptions(comps);
   const carries = uniqueNames(comps.filter((c) => byStyle(c) && byTrait(c)).map((c) => c.carryName));
   const traits = uniqueNames(comps.filter((c) => byStyle(c) && byCarry(c)).flatMap((c) => c.traitNames));
   const matches = rankForGame(possible.filter(byStyle), game, itemMeta);
@@ -347,7 +348,7 @@ function BoardExplorer({ stats, itemMeta, championMeta, onOpenComp, catalogLoadi
               <legend>Playstyle</legend>
               <div className="advisor-filter">
                 {["", ...styles].map((s) => (
-                  <button key={s} aria-pressed={s === style} disabled={!!s && !possible.some((c) => c.style === s)}
+                  <button key={s} aria-pressed={s === style} disabled={!!s && !possible.some((c) => matchesStyle(c, s))}
                           onClick={() => { setStyle(s); setLimit(BATCH); }}>{s || "All"}</button>
                 ))}
               </div>

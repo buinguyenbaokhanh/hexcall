@@ -185,3 +185,51 @@ test("row actions copy a code without expanding, hide persistently and restore a
   await button(page, "Saved 1").click();
   await expect(first.locator(".comp-title button")).toHaveText(name);
 });
+
+test("comp categories filter the sample and explain late-game results", async ({ page }) => {
+  await page.route("**/data/global-all.json*", async route => {
+    const stats = await (await route.fetch()).json();
+    const [a, b] = Object.keys(stats.comps);
+    stats.comps = {
+      [a]: { ...stats.comps[a], levels: [{ level: 10, pct: 1 }], n: 293, win_rate: .6 },
+      [b]: { ...stats.comps[b], levels: [{ level: 8, pct: 1 }], n: 600, top4_rate: .56 },
+    };
+    await route.fulfill({ json: stats });
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.reload();
+  const rows = page.locator(".comp-entry");
+  await button(page, "High Ceiling").click();
+  await expect(rows).toHaveCount(1);
+  await rows.locator(".comp-category").click();
+  const guide = page.getByRole("dialog");
+  await expect(guide).toContainText("All 293 boards finished at level 10");
+  await expect(guide).toContainText("Small sample");
+  await expect(guide.locator("meter")).toHaveAttribute("value", "1");
+  expect(await guide.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await button(page, "Consistent").click();
+  await expect(rows.locator(".comp-category")).toHaveText("Consistent");
+  await button(page, "Consistent").click();
+  await expect(rows).toHaveCount(2);
+  await button(page, "How comp categories work").click();
+  await expect(guide).toContainText("How to Read the Rankings");
+});
+
+test("switching expanded comps keeps the chosen board below the sticky filters", async ({ page }) => {
+  for (const width of [1340, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    const entries = page.locator(".comp-entry");
+    for (const index of [0, 3]) {
+      const entry = entries.nth(index);
+      await entry.locator(".comp-title button").click();
+      await expect(entry.locator(".quick-start")).toBeVisible();
+      await expect(page.locator(".comp-detail")).toHaveCount(1);
+      const toolbar = await page.locator(".comp-tools").boundingBox();
+      const row = await entry.boundingBox();
+      expect(Math.abs(row.y - toolbar.y - toolbar.height - 8)).toBeLessThan(2);
+    }
+    await entries.nth(3).locator(".comp-title button").click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+});

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { levelPlans } from "../src/levelPlans.js";
+import { carryPath, levelPlans } from "../src/levelPlans.js";
 
 const tank = "Magic Tank";
 const caster = "Magic Caster";
@@ -51,16 +51,54 @@ test("suggested levels preserve the exact ranked lineup, viable openers and a te
   }
 });
 
+test("a level 10 cap names a cheaper fallback and a route from the actual plans", () => {
+  const plans = levelPlans({ view, comp, championMeta });
+  assert.deepEqual(carryPath(plans, "Piano"), [
+    { id: "Scout", label: "Early Holder" },
+    { id: "Keys", label: "Mid Carry" },
+    { id: "Piano", label: "Final Carry" },
+  ]);
+  assert.match(plans.at(-1).advice, /Keys.*HP.*Piano.*gold/);
+  assert.deepEqual(carryPath(plans, "Unknown"), []);
+  assert.deepEqual(carryPath(levelPlans({ view, comp }), "Piano"), []);
+});
+
+test("the path avoids repeat portraits and distinguishes damage dealers from compatible holders", () => {
+  const finish = { level: 8, observed: true, holder: "Keys", ids: ["Keys"] };
+  assert.deepEqual(carryPath([{ level: 4, holder: "Keys" }, finish], "Keys"), [
+    { id: "Keys", label: "Carry Throughout" },
+  ]);
+  assert.deepEqual(carryPath([{ level: 4, holder: "Guitar" }, { level: 6, holder: "Guitar" }, finish], "Keys"), [
+    { id: "Guitar", label: "Early Carry" }, { id: "Keys", label: "Final Carry" },
+  ]);
+});
+
 test("a reroll plan highlights the appropriate cost and keeps the sample intact when levelling up", () => {
   const board = ["Singer", "Shield", "Dancer", "Drummer", "Guard", "Scout", "Bass"];
   const plans = levelPlans({ comp: { profile: { carry: "Singer", three_stars: ["Singer", "Shield"] },
     lineup_level: 7, lineup_ids: board }, championMeta });
   const six = plans.find(p => p.level === 6);
   assert.match(six.advice, /Roll .*Singer/);
+  assert.match(plans.find(p => p.level === 7).advice, /Singer.*level 6.*two stars/);
   const eight = plans.find(p => p.level === 8);
   assert.equal(eight.observed, false);
   assert.deepEqual(eight.drop, []);
   assert.equal(eight.add.length, 1);
+});
+
+test("the carry's cost determines the roll suggestion even when a cheaper target is more common", () => {
+  const plans = levelPlans({ championMeta, comp: {
+    profile: { carry: "Singer", reroll: true, three_stars: ["Scout", "Singer"] },
+    lineup_level: 7, lineup_ids: ["Singer", "Shield", "Dancer", "Drummer", "Guard", "Scout", "Bass"],
+  }, view: { units: [{ id: "Scout", play_rate: .99 }, { id: "Singer", play_rate: .87 }] } });
+  assert.match(plans.find(p => p.level === 7).advice, /Singer at level 6/);
+});
+
+test("a three-star flex pick outside the ranked lineup does not trigger a roll recommendation", () => {
+  const plans = levelPlans({ championMeta, view,
+    comp: { profile: { carry: "Piano", reroll: true, three_stars: ["Bench"] } } });
+  assert.ok(plans.every(plan => !plan.advice.includes("for Bench") && plan.stage !== "After rolls"));
+  assert.match(plans.at(-1).advice, /Stay with Keys/);
 });
 
 test("a missing catalogue keeps the exact sample and never fills a lineup with invented units", () => {

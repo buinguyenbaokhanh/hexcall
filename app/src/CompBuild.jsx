@@ -1,4 +1,4 @@
-import { metricColor } from "./compRanking.js";
+import { metricColor, playstyle } from "./compRanking.js";
 import React, { useState, useEffect, useMemo } from "react";
 import { Loader2, AlertTriangle, Star } from "lucide-react";
 import { ChampionIcon, ItemIcon, AugmentIcon } from "./icons.jsx";
@@ -37,27 +37,6 @@ function Section({ title, note, children }) {
       {note && <p className="text-[10.5px] mt-2 leading-relaxed" style={{ color: "var(--muted)" }}>{note}</p>}
     </section>
   );
-}
-
-/**
- * How the comp plays, derived rather than editorialised.
- *
- * The finishing-level distribution separates the "level to 9" boards from the
- * ones that stop at 7, and a high 3-star share on the core units is what
- * actually distinguishes a reroll comp. Both come out of the aggregation, so
- * this label is measured — unlike the difficulty ratings comp guides carry,
- * which are an author's opinion and aren't in the data at all.
- */
-function playstyle(view) {
-  const levels = view.level_curve || [];
-  if (levels.length === 0) return null;
-  const modal = levels.reduce((a, b) => (b.pct > a.pct ? b : a));
-  const reroll = (view.units || []).some((u) => Number(u.stars?.["3"]?.pct || 0) >= 0.30);
-  const label = reroll ? `Reroll · Level ${modal.level}`
-    : modal.level >= 10 ? "Level 10 Cap"
-    : modal.level === 8 ? "Level 8"
-    : `Level ${modal.level}`;
-  return { label, level: modal.level, pct: modal.pct };
 }
 
 /**
@@ -150,7 +129,14 @@ export default function CompBuild({
   if (!view) return null;
 
   const carry = view.carries?.[0];
-  const style = playstyle(view);
+  // Filtered builds use the selected augment's own units and levels.
+  const targets = (view.units || []).filter(u => u.stars?.[3]?.pct >= .30).map(u => u.name || u.id);
+  const planComp = lens === "base" && comp.profile ? comp : {
+    ...comp,
+    levels: view.level_curve, lineup_ids: view.lineup?.units, lineup_level: view.lineup?.level,
+    profile: { carry: carry?.id, reroll: targets.length > 0, three_stars: targets },
+  };
+  const style = playstyle(planComp, championMeta);
 
   return (
     <div>
@@ -198,7 +184,7 @@ export default function CompBuild({
       <dl className="build-overview">
         {[
           ["Carry", short(carry?.name || carry?.id || "—")],
-          ["Playstyle", style?.label || "—"],
+          ["Playstyle", style || "—"],
           ["Boards", view.boards.toLocaleString()],
           ["Avg. Place", view.avg_placement.toFixed(2), metricColor("avg_placement", view.avg_placement)],
           ...(lens === "base" ? [
@@ -217,7 +203,7 @@ export default function CompBuild({
 
       <CompPanels key={lens} inGuide initialLevel={initialLevel} initialItem={initialItem} initialPlan={initialPlan} onCode={onCode}
                   initialPane={initialPane} augmentMeta={augmentMeta} sliceId={sliceId} boardCode={lens === "base" ? comp.lineup_code : null}
-                  comp={comp} stats={stats} onOpenComp={onOpenComp}
+                  comp={planComp} stats={stats} onOpenComp={onOpenComp}
                   view={view} championMeta={championMeta} traitMeta={traitMeta} itemMeta={itemMeta} />
 
       <details className="guide-evidence"><summary>More Ranked Details</summary>
