@@ -12,7 +12,9 @@
 2. Scan [Tier View](docs/hexcall-tiers.png) or compare two lineups. **Compare** highlights which champions to keep, add and drop, and which items can move to another holder. Bookmark a comp to revisit it. **Show Hidden** restores hidden comps.
 3. Open [Quick Start](docs/hexcall-positioning.png) for suggested level 4–10 boards, the ranked example, carousel components and levelling checkpoints. Select a variant or use **Custom** to swap a unit. The positioning board updates with the roster. **Mirror Board** switches sides.
 4. Start with your components in **Build Advisor**. Add four or more to compare combinations. Choose **Compare For** to focus on one lineup. Craft a set in one click or use **Undo** to get your components back. Select **Plan Items** in a comp or **Plan This Item** in item details to work from a specific build. Add stage, HP, gold, champions and contested units to refine the suggestions.
-5. Record a placement in **Match Review** to compare results. Journal entries, saved comps and hidden comps stay in your browser, grouped by set.
+5. Log a comp and placement in **Match Review** for one next-game tip. **Match Details** lets you add carry items, star level, final level, gold left and challenges such as a contested carry. When there’s a supported backup comp, check where each item can go. Select **Practice This** to track three optional check-ins. Skipped answers don’t count.
+
+Select an older game in **History** to revisit its advice. Personal patterns use up to ten games ending with that entry. Ranked examples use the selected sample. The journal, practice goals, saved comps and hidden comps stay in your browser, grouped by set.
 
 **Copy Team Code** on a ranking row and **Copy Board Code** on its ranked example use the same lineup. Selecting another board updates its code. Codes export champions only. **Copy Comp Link** opens the same comp and sample with the latest available data. Links do not save custom swaps.
 

@@ -1,0 +1,81 @@
+.journal-entry, .journal-results { min-width: 0; }
+.pg-anchor { margin-bottom: 16px; scroll-margin-block: calc(var(--header, 65px) + 14px); }
+.pg-anchor:focus { outline: none; }
+.journal .pg-coach {
+  container-type: inline-size;
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: linear-gradient(120deg, #48e7d30b, transparent 45%), var(--surface);
+  overflow-wrap: anywhere;
+}
+.pg-coach svg, .pg-practice svg { flex-shrink: 0; }
+.pg-line, .pg-line strong, .pg-result, .pg-facts, .pg-facts > span, .pg-links, .pg-backup > div {
+  display: flex; align-items: center; gap: 8px;
+}
+.pg-line { justify-content: space-between; }
+.pg-line strong { font-weight: 640; color: var(--accent); }
+.pg-kicker { min-height: 28px; margin-bottom: 11px; }
+.pg-kicker button, .pg-practice button { font-size: 12px; }
+.pg-result { gap: 11px; }
+.pg-result > div { flex: 1; min-width: 0; }
+.pg-result > strong {
+  padding: 5px 11px; font: 730 20px/1.45 var(--display-font); border-radius: 9px;
+  color: #ffb397; background: #ff966a18;
+}
+.pg-result > strong[data-top=true], .pg-facts > span, .pg-progress > div[data-done=true] {
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+.pg-coach b { color: var(--text); font-weight: 600; }
+.pg-facts { flex-wrap: wrap; margin-top: 10px; gap: 5px; }
+.pg-facts > span { min-height: 27px; font-size: 12px; border-radius: 5px; padding: 3px 7px; gap: 6px; }
+.pg-coach .pg-record { margin-top: 10px; }
+.pg-next { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 13px; }
+.pg-coach h3, .pg-practice h3 { font: 700 16px/1.4 var(--display-font); letter-spacing: -.02em; }
+.pg-next p, .pg-practice p { line-height: 1.5; margin-top: 5px; font-size: 13px; }
+.pg-next .pg-action { color: var(--text); font-size: 14px; }
+.pg-backup { background: var(--bg); border-radius: 9px; margin-top: 13px; padding: 6px 13px 10px; }
+.pg-backup button { width: 100%; color: #a5c9ff; text-align: left; font-size: 13px; }
+.pg-backup button svg:last-child { margin-left: auto; }
+.pg-backup > div { padding-top: 7px; font-size: 12px; color: var(--dim); }
+.pg-backup > div > span + span { flex: 1; }
+.pg-backup > div > b, .pg-backup > div > em { text-align: right; }
+.pg-backup > div > em { font-style: normal; color: #ffd27f; }
+.pg-links { margin-top: 15px; flex-wrap: wrap; gap: 6px 12px; }
+.pg-links button, .pg-check button {
+  font-size: 12px; min-height: 38px; border-radius: 8px; padding-inline: 10px;
+  border: 1px solid var(--line); gap: 5px; justify-content: center;
+}
+.pg-links button:last-child { margin-left: auto; border-color: transparent; }
+.pg-links button:hover, .pg-check button:hover { background: var(--raised); }
+.pg-links .pg-primary, .pg-check button[aria-pressed=true] {
+  background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 680;
+}
+.pg-links .pg-primary:hover, .pg-check button[aria-pressed=true]:hover { color: var(--bg); filter: brightness(1.08); }
+.pg-practice { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); margin-bottom: 14px; }
+.pg-practice h3 { margin-top: 6px; }
+.pg-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin: 10px 0; }
+.pg-progress > div { background: var(--bg); border-radius: 6px; font-size: 12px; text-align: center; padding: 8px 2px; color: var(--dim); }
+.pg-progress > div[data-done=false] { color: #ffd27f; background: #ffd27f10; }
+.pg-check { padding-bottom: 14px; }
+.pg-check .pg-line { margin-top: 8px; justify-content: flex-start; }
+.pg-check button { min-width: 66px; }
+.pg-check small { margin-left: auto; }
+.journal-rows .pg-select { flex: 1; min-width: 0; padding: 5px; }
+.journal-rows .pg-select[aria-pressed=true] .journal-name strong { color: var(--accent); }
+.journal-rows .pg-select[aria-pressed=true] { border: none; }
+.journal-rows li { padding-block: 8px; }
+@container (max-width: 480px) {
+  .pg-links { gap: 6px; }
+  .pg-links button { flex: 1 1 120px; padding: 4px 6px; }
+  .pg-links button:last-child { min-height: 34px; }
+  .pg-coach .pg-kicker strong { font-size: 12px; gap: 4px; }
+  .pg-coach .pg-kicker { flex-wrap: wrap; gap: 4px; }
+  .pg-result { gap: 7px; }
+  .pg-result h2 { font-size: 16px; }
+  .pg-result > strong { font-size: 16px; padding: 5px 7px; }
+  .pg-next .pg-action { font-size: 13px; }
+  .pg-backup > div { gap: 5px; }
+}
+@container (max-width: 315px) {
+  .pg-result > :first-child:not(div) { display: none; }
+  .pg-backup button { font-size: 12px; }
+}

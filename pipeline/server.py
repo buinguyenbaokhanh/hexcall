@@ -251,10 +251,11 @@ def review():
     riot_id = request.args.get("riot_id", "")
     platform = request.args.get("platform", "na1")
     slice_id = request.args.get("slice", "global-apex")
-    count = min(int(request.args.get("count", 20)), 30)
-    # Queue tabs. "all" analyses every queue together; anything else is a queue
-    # id. Only the selected queue drives the summary and leaks -- the breakdown
-    # in the response covers everything fetched either way.
+    count = request.args.get("count", type=int) if "count" in request.args else 20
+    if count is None or not 1 <= count <= 30:
+        return jsonify({"error": "count must be a whole number from 1 to 30"}), 400
+    # All tabs share a response, but the requested queue determines when the
+    # history fetch stops. Each queue can therefore return a different window.
     q_arg = request.args.get("queue", str(RANKED_QUEUE))
     try:
         queue = None if q_arg == "all" else int(q_arg)
@@ -268,7 +269,7 @@ def review():
 
     # Cache first: a repeat of the same lookup costs Riot nothing, so it
     # shouldn't cost the caller any of their budget either.
-    key = f"{riot_id}|{platform}|{slice_id}|{count}"
+    key = json.dumps([riot_id, platform, slice_id, count, queue])
     hit = REVIEW_CACHE.get(key)
     if hit and time.time() - hit[0] < REVIEW_TTL:
         return _served(hit[1], max_age=REVIEW_TTL)

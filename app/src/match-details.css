@@ -1,0 +1,59 @@
+.match-details {
+  container-type: inline-size;
+  margin-bottom: 15px;
+  border-block: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+}
+.match-details .match-toggle { width: 100%; min-height: 44px; color: var(--text); }
+.match-details small { color: var(--muted); font-weight: 500; }
+.match-details .match-toggle small { margin-left: auto; }
+.match-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.match-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.match-numbers input, .match-numbers select {
+  display: block;
+  margin-top: 6px;
+  padding: 0 7px;
+  height: 38px;
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--text);
+  font-weight: 500;
+}
+.match-details fieldset { margin: 14px 0; }
+.match-flags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.match-flags button, .match-equipped button, .match-options button {
+  border-radius: 7px;
+  padding: 4px 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.match-details .match-flags button { gap: 5px; background: var(--raised); }
+.match-details button[aria-pressed=true], .match-details .match-equipped button {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.match-details svg { flex-shrink: 0; }
+.match-item-title { display: flex; justify-content: space-between; gap: 8px; }
+.match-items { padding-bottom: 12px; }
+.match-items .journal-search input { height: 38px; font-weight: 450; }
+.match-items .journal-search input:focus-visible { outline: none; }
+.match-items .journal-search:focus-within { box-shadow: 0 0 0 1px var(--accent); }
+.match-equipped, .match-options { display: grid; grid-template-columns: minmax(0, 1fr); }
+.match-equipped { gap: 4px; margin-top: 7px; }
+.match-items > small { margin: 8px 0 2px; }
+.match-options { max-height: 150px; overflow-y: auto; }
+.match-options button:focus-visible { outline-offset: -2px; }
+.match-options button > :last-child, .match-equipped button svg { margin-left: auto; }
+.match-options button:disabled { cursor: default; opacity: .7; }
+.match-options button:enabled:hover { background: var(--raised); }
+@container (max-width: 290px) {
+  .match-details .match-flags button { padding-inline: 5px; font-size: 11.5px; gap: 3px; }
+  .match-numbers label { font-size: 11px; }
+}
+@media (max-width: 600px) {
+  .match-numbers input, .match-numbers select { height: 40px; font-size: 16px; }
+  .match-details .match-items button, .match-details .match-flags button { min-height: 40px; }
+}
