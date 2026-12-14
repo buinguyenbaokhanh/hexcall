@@ -451,11 +451,16 @@ function Draft({ entries, storageKey, ...props }) {
   const { game, stats, championMeta, itemMeta, onOpenComp, catalogLoading, onRetry } = props;
   const comps = useMemo(() => sampleComps(stats, championMeta, itemMeta), [stats, championMeta, itemMeta]);
   const { ctx } = props;
+  const withAugments = useMemo(() => rankComps(comps, chosen, ctx), [comps, chosen, ctx]);
+  // Combination planning scores the inventory as a whole. Supply only the
+  // board and augment fit here so the top single craft isn't counted twice.
+  const contextComps = useMemo(() => rankForGame(withAugments, { ...game, items: [] }, itemMeta),
+    [withAugments, game, itemMeta]);
   const rank = useCallback((focusId, target) => {
-    const rows = rankForGame(rankComps(comps, chosen, ctx), game, itemMeta, focusId, target?.sig);
+    const rows = rankForGame(withAugments, game, itemMeta, focusId, target?.sig);
     const supported = matchesForPlan(rows, game, focusId);
     return target ? supported.filter(c => c.sig === target.sig) : supported;
-  }, [comps, chosen, ctx, game, itemMeta]);
+  }, [withAugments, game, itemMeta]);
   const canPick = entries.some(a => a.description || a.refs?.champions?.length || a.refs?.traits?.length);
   const hasContext = filled > 0 || hasGame({ ...game, items: [] });
   const controls = <>
@@ -499,7 +504,7 @@ function Draft({ entries, storageKey, ...props }) {
   </>;
 
   return <div className="advisor" data-current={hasGame(game) || undefined}>
-    <Planner {...props} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
+    <Planner {...props} contextComps={contextComps} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
       renderResults={selection => <BoardResults {...props} {...selection} comps={comps} entries={entries}
           chosen={chosen} onPick={pick} slot={slot} />} />
     {!canPick && !catalogLoading && !game.items.length && !hasContext && <BoardExplorer key={stats.slice_id}
