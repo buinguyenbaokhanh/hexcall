@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowUpRight, Loader2 } from "lucide-react";
+import { ArrowUpRight, BarChart3, LayoutGrid, Loader2, Sparkles, Swords, Users } from "lucide-react";
 import { carryOf } from "./boardAdvice.js";
 import { FinalLevels, Matchups } from "./CompContext.jsx";
 import QuickStart from "./QuickStart.jsx";
@@ -33,11 +33,11 @@ export default function CompDetail({ augmentMeta, initialItem, initialHolder, co
 }
 
 const groups = [
-  ["Quick Start", ["quick"]],
-  ["Units & Items", ["units", "items"]],
-  ["Traits & Stats", ["traits", "stats", "levels"]],
-  ["Augments & Tips", ["augments"]],
-  ["Matchups & Pivots", ["counters"]],
+  ["Quick Start", ["quick"], LayoutGrid],
+  ["Units & Items", ["units", "items"], Users],
+  ["Traits & Stats", ["traits", "stats", "levels"], BarChart3],
+  ["Augments & Tips", ["augments"], Sparkles],
+  ["Matchups & Pivots", ["counters"], Swords],
 ];
 const labels = { units: "Units", items: "Items", traits: "Traits", stats: "Stats", levels: "Final Levels" };
 
@@ -58,8 +58,8 @@ export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, champio
   return (
     <div className="comp-detail">
       <div className="detail-tabs" role="group" aria-label="Build Guide">
-        {groups.map(([label, ids]) => <button type="button" key={label} onClick={() => setPane(ids[0])}
-          aria-pressed={ids.includes(pane)}>{label}</button>)}
+        {groups.map(([label, ids, Icon]) => <button type="button" key={label} onClick={() => setPane(ids[0])}
+          aria-pressed={ids.includes(pane)}><Icon size={15} aria-hidden />{label}</button>)}
         {comp.sig && carryOf(comp) && <a className="plan-items-link" href={"#/advisor?" + new URLSearchParams({ compare: comp.sig })}
           title={"Compare recipes for " + comp.name + " in Build Advisor"}>
           Plan Items <ArrowUpRight size={14} aria-hidden />

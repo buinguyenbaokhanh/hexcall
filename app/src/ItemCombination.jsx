@@ -13,10 +13,10 @@ export function ItemCombination({ plan, plans, planFlex, applied, choose, craft,
   const carryName = p => p.comp.profile?.carry && nameOf(p.comp.profile.carry);
   const differentCarries = new Set(plans.map(carryName)).size === plans.length;
   const title = applied ? "Items Crafted" : plan === plans[0] ? "Best Combination" : "Alternative Combination";
-  return <section className="ip-panel ic-plan" aria-label="Item Combination">
+  return <section className="ip-panel ic-plan" aria-label="Item Combination" data-crafted={applied || undefined}>
     <div className="ic-header">
       <h2>{applied ? <Check size={18} /> : <Layers size={18} />}{title}</h2>
-      <span>{crafts.length * 2} Components</span>
+      <span>{crafts.length * 2} Components{applied && " Used"}</span>
     </div>
     {!applied && plans.length > 1 && <div className="ic-options" role="group" aria-label="Compare Combinations">
       {plans.map((p, i) => <button type="button" key={p.key} aria-pressed={p === plan} onClick={() => choose(p.key)}

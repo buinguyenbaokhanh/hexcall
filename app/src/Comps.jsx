@@ -1,7 +1,8 @@
 import { useListingState } from "./browse.jsx";
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
-  ArrowDown, ArrowUp, Eye, EyeOff, Bookmark, Check, ChevronDown, Columns2, Crown, BarChartHorizontal,
+  ArrowUp, Eye, EyeOff, Bookmark, Check, ChevronDown, Columns2, Crown, BarChartHorizontal, Undo2,
   MousePointerClick, Layers, Search, SlidersHorizontal, X, LayoutGrid, List, ArrowUpToLine, ArrowUpRight,
 } from "lucide-react";
 import { usePageQuery } from "./Navigation.jsx";
@@ -19,9 +20,9 @@ import "./comps.css";
 
 const BATCH = 20;
 const VIEWS = [
-  { id: "rows", label: "List View", Icon: List },
-  { id: "tiers", label: "Tier View", Icon: BarChartHorizontal },
-  { id: "cards", label: "Card View with Champion Names", Icon: LayoutGrid },
+  { id: "rows", label: "List View", short: "List", Icon: List },
+  { id: "tiers", label: "Tier View", short: "Tiers", Icon: BarChartHorizontal },
+  { id: "cards", label: "Card View with Champion Names", short: "Cards", Icon: LayoutGrid },
 ];
 const DEFAULT_SORT = { key: "avg_placement", asc: true };
 const TIERS = ["S", "A", "B", "C", "D"];
@@ -51,7 +52,7 @@ function Portrait({ unit, meta, items, index, compact = false }) {
   return (
     <ChampionButton className="comp-face" unitId={unit.id} unit={unit} name={name}
                     tabIndex={index === 0 ? 0 : -1}>
-      <span className="comp-frame" style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
+      <span className="comp-frame" data-initial={name?.[0]} style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
         <ChampionIcon src={meta?.icon || icon} name={name} size={40} />
       </span>
       {!compact && <span className="unit-name">{name}</span>}
@@ -60,7 +61,7 @@ function Portrait({ unit, meta, items, index, compact = false }) {
         carry && <Crown className="carry" size={15} aria-label="Carry" />)}
       {!compact && !!unit.items?.length && <span className="comp-gear">
         {unit.items.slice(0, 3).map((id, i) => (
-          <ItemIcon key={i} src={items[id]?.icon || unit.item_icons?.[i]} name={items[id]?.name || id} size={14} meta={items[id]} />
+          <ItemIcon key={i} itemId={id} src={items[id]?.icon || unit.item_icons?.[i]} name={items[id]?.name || id} size={14} meta={items[id]} />
         ))}
       </span>}
     </ChampionButton>
@@ -119,6 +120,27 @@ function Options({ label, value, onChange, children }) {
   </label>;
 }
 
+// The notice lives outside the ranking container so it stays by the bottom
+// edge even when a hidden row disappears above the current scroll position.
+function CompNotice({ notice, dismiss, undo }) {
+  const [paused, pause] = useState(false);
+  useEffect(() => {
+    if (paused) return;
+    const timer = setTimeout(() => dismiss(null), 4500);
+    return () => clearTimeout(timer);
+  }, [notice, paused, dismiss]);
+  const { action, name } = notice;
+  return createPortal(<div className="comp-notice"
+    onPointerEnter={e => { if (e.pointerType === "mouse") pause(true); }}
+    onPointerLeave={e => pause(e.currentTarget.contains(document.activeElement))}
+    onFocus={() => pause(true)} onBlur={() => pause(false)}>
+    {action === "Hidden" ? <EyeOff size={16} /> : <Check size={17} />}
+    <span role="status">{name} {action}</span>
+    {undo && <button type="button" onClick={undo}><Undo2 size={14} />Undo</button>}
+    <button type="button" aria-label="Dismiss Notification" onClick={() => dismiss(null)}><X size={16} /></button>
+  </div>, document.body);
+}
+
 // Keep the tier boundaries of the whole sample while sorting within each
 // tier. The overview always shows all matches, including lower tiers.
 function TierOverview({ explain, rows, championMeta, sort, saved, toggle, chosen, selecting, onOpen, onSelect, hidden, onHide }) {
@@ -171,7 +193,8 @@ export default function Comps(props) {
   const [sort, setSort] = useListingState("sort", DEFAULT_SORT);
   const [expanded, setExpanded] = useListingState("expanded", null);
   const [onlySaved, setOnlySaved] = useListingState("onlySaved", false);
-  const { saved, toggle, temporary } = useCompSet(stats.tft_set, "saved");
+  const { saved, toggle: toggleSaved, temporary } = useCompSet(stats.tft_set, "saved");
+  const [notice, setNotice] = useState(null);
   const { saved: hidden, toggle: toggleHidden, temporary: hiddenTemporary } = useCompSet(stats.tft_set, "hidden");
   const [showHidden, setShowHidden] = useListingState("showHidden", false);
   const [selected, setSelected] = useListingState("selected", null);
@@ -237,6 +260,7 @@ export default function Comps(props) {
     setComparing(false);
     setShowHidden(false);
     setSelected(null);
+    setNotice(null);
     setExpanded(null);
     setLimit(BATCH);
   }, [sliceId]);
@@ -247,9 +271,14 @@ export default function Comps(props) {
   const hiddenCount = matched.filter((c) => hidden.has(c.sig)).length;
   const viewingHidden = showHidden && hiddenCount > 0;
   const filtered = matched.filter((c) => hidden.has(c.sig) === viewingHidden);
+  function toggle(sig) {
+    setNotice({ name: stats.comp_names?.[sig] || sig, action: saved.has(sig) ? "Unsaved" : "Saved" });
+    toggleSaved(sig);
+  }
   function hide(sig) {
     if (expanded === sig) setExpanded(null);
     if (hidden.has(sig) && hiddenCount === 1) setShowHidden(false);
+    setNotice({ undoSig: hidden.has(sig) ? null : sig, name: stats.comp_names?.[sig] || sig, action: hidden.has(sig) ? "Restored" : "Hidden" });
     toggleHidden(sig);
   }
   const styles = styleOptions(rows);
@@ -261,7 +290,7 @@ export default function Comps(props) {
     </Options>
     <button className="hc-control" aria-label="Reverse sort" title={sort.asc ? "Ascending" : "Descending"}
             onClick={() => setSort({ ...sort, asc: !sort.asc })}>
-      {sort.asc ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
+      <ArrowUp size={15} data-reversed={!sort.asc} />
     </button>
   </div>;
   const chosen = (selected || []).map(sig => rows.find(c => c.sig === sig)).filter(Boolean);
@@ -296,9 +325,9 @@ export default function Comps(props) {
           setCategory(next); setExpanded(null); setLimit(BATCH);
         }} explain={() => setGuide({})} />
         <div className="view-controls" role="group" aria-label="Ranking layout">
-          {VIEWS.map(({ id, label, Icon }) => (
+          {VIEWS.map(({ id, label, short, Icon }) => (
             <button key={id} aria-label={label} title={label} aria-pressed={view === id} onClick={() => switchLayout(id)}>
-              <Icon size={16} />{id === "tiers" && <span className="view-label">Tiers</span>}
+              <Icon size={16} /><span className="view-label">{short}</span>
             </button>
           ))}
         </div>
@@ -379,11 +408,11 @@ export default function Comps(props) {
                 }}>
                   <span className="comp-tier">{c.tier}</span>
                   <div className="comp-title">
-                    <button onClick={activate} disabled={blocked} aria-expanded={selected || cards ? undefined : open} aria-haspopup={cards && !selected ? "dialog" : undefined}
+                    <button onClick={activate} data-long={c.name.length >= 19 || undefined} disabled={blocked} aria-expanded={selected || cards ? undefined : open} aria-haspopup={cards && !selected ? "dialog" : undefined}
                             aria-pressed={marked}><CompName comp={c} /></button>
                     <span className="comp-subtitle">
                       <Playstyle comp={c} />
-                      <span className="board-label">{c.n.toLocaleString()} Boards</span>
+                      <span className="board-label" data-sorted={sort.key === "n"}>{c.n.toLocaleString()} Boards</span>
                     </span>
                   </div>
                   <div className="comp-lineup" style={{ "--slots": Math.max(c.board.length, 8) }} role="group" aria-label={`${c.name} champions. Use left and right arrows to inspect.`}
@@ -391,7 +420,7 @@ export default function Comps(props) {
                     {c.board?.map((u, index) => <Portrait key={u.id} index={index} unit={u} meta={championMeta[u.id]} items={itemMeta} />)}
                   </div>
                   {metrics.filter((m) => m.key !== "n").map((m) => (
-                    <span className={`comp-metric ${m.key}`} key={m.key}>
+                    <span className={`comp-metric ${m.key}`} key={m.key} data-sorted={sort.key === m.key}>
                       <strong style={{ color: metricColor(m.key, c[m.key]) }}>{m.format(c[m.key])}</strong>
                       <small>{m.label}</small>
                     </span>
@@ -403,7 +432,8 @@ export default function Comps(props) {
                         {marked && <Check size={16} />}
                       </button>
                     ) : <>
-                      <CompCopyActions comp={c} sliceId={sliceId} compact />
+                      <CompCopyActions comp={c} sliceId={sliceId} compact
+                        onCopied={field => setNotice({ name: field, action: "Copied" })} />
                       <button type="button" className="icon-btn hide-comp"
                               aria-label={(hidden.has(c.sig) ? "Unhide " : "Hide ") + c.name}
                               title={hidden.has(c.sig) ? "Unhide Comp" : "Hide Comp"} onClick={() => hide(c.sig)}>
@@ -449,6 +479,8 @@ export default function Comps(props) {
         </>}
       </div>}
       {guide && <RankingGuide comp={guide.sig ? guide : null} onClose={() => setGuide(null)} />}
+      {notice && <CompNotice key={notice.action} notice={notice} dismiss={setNotice}
+        undo={notice.undoSig ? () => hide(notice.undoSig) : undefined} />}
       {comparing && chosen.length === 2 && <Comparison rows={chosen} championMeta={championMeta} itemMeta={itemMeta} onClose={() => setComparing(false)} onOpen={openBuild} />}
     </section>
   );

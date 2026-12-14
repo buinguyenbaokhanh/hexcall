@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, History, LockKeyhole, Pencil, Plus, Search, Trash2, Trophy, X } from "lucide-react";
+import { Check, CircleCheck, History, LockKeyhole, Pencil, Plus, Search, Trash2, Trophy, X } from "lucide-react";
 import { ChampionIcon, carryIdFromSig } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import Dialog from "./Dialog.jsx";
@@ -144,7 +144,7 @@ function MatchForm({ comps, editing, initiallyOpen, stats, itemMeta, championMet
   );
 }
 
-function Summary({ games }) {
+function Summary({ games, selectedPlace }) {
   const { avg, n, counts, top4 } = summarize(games);
   const peak = Math.max(1, ...counts);
   return (
@@ -157,10 +157,12 @@ function Summary({ games }) {
       </dl>
       {n > 0 && <>
         <ol className="journal-chart" aria-label="Placements">
-          {counts.map((count, i) => <li key={i} aria-label={`${ordinal(i + 1)} place, ${count} games`}>
+          {counts.map((count, i) => <li key={i} aria-current={i + 1 === selectedPlace || undefined}
+            aria-label={`${ordinal(i + 1)} place, ${count} ${count === 1 ? "game" : "games"}`}
+            style={{ "--share": count / peak }}>
             <strong>{count || ""}</strong>
-            <span style={{ height: 2 + (count / peak) * 48 }} />
-            {ordinal(i + 1)}
+            <span />
+            <b>{ordinal(i + 1)}</b>
           </li>)}
         </ol>
         {n < 5 && <p>Small sample. A few more matches will give a clearer picture.</p>}
@@ -298,14 +300,16 @@ export default function LocalReview({ stats, itemMeta = {}, championMeta = {}, o
           {temporary ? "Browser storage unavailable. Changes may be lost when you leave this page."
             : "Manual entries stay in this browser. No Riot account needed."}
         </p>
-        <p className="journal-notice" role="status">{notice}</p>
+        <p className="journal-notice" role="status">
+          {notice && <span key={notice}><CircleCheck size={14} aria-hidden />{notice}</span>}
+        </p>
       </div>
       <div className="journal-results">
         {game && <div ref={coach} className="pg-anchor" tabIndex={-1}>
           <PostGameCoach {...{ game, games, comps, stats, itemMeta, championMeta, run, start, edit, onOpenComp }}
             latest={() => review(games[0])} />
         </div>}
-        <Summary games={games} />
+        <Summary games={games} selectedPlace={game?.place} />
         <section className="journal-panel journal-history" aria-label="Match Journal">
           <div className="journal-heading">
             <button aria-pressed={!byComp} onClick={() => setByComp(false)}><History size={16} />History</button>

@@ -69,7 +69,10 @@
 div.advisor-note { margin-top: 14px; display: flex; align-items: flex-start; gap: 7px; }
 div.advisor-note svg { margin-top: 2px; }
 .advisor-board { margin-top: 10px; }
-.advisor-board[data-featured] { border-color: color-mix(in srgb,var(--signal) 40%,var(--line)); }
+.advisor-board[data-featured] {
+  border-color: color-mix(in srgb,var(--signal) 40%,var(--line));
+  background: linear-gradient(120deg, #59e4d009, transparent 48%), var(--surface);
+}
 .advisor-open strong { display: block; font-size: 15px; line-height: 1.3; letter-spacing: -.018em; }
 .advisor-open svg { display: inline; color: var(--muted); vertical-align: middle; }
 .advisor-stat { text-align: right; flex: none; }
@@ -143,6 +146,8 @@ div.advisor-note svg { margin-top: 2px; }
 .ad-summary > svg:last-child { margin-left: auto; color: var(--dim); }
 .ad-summary[aria-expanded=true] > svg:last-child { transform: rotate(180deg); }
 .ad-summary strong { flex-shrink: 0; font-size: 14px; }
+.ad-game:has(.ad-summary[aria-expanded=true]) { border-color: var(--ip-border); }
+.ad-summary[aria-expanded=true] strong { color: var(--accent); }
 .ad-summary small { overflow-wrap: anywhere; }
 .ad-game .advisor-text { flex-shrink: 0; }
 .ad-fields { display: grid; gap: 14px; grid-template-columns: minmax(292px,1.4fr) repeat(3,minmax(0,1fr)); margin-top: 10px; }
@@ -215,3 +220,12 @@ div.advisor-note svg { margin-top: 2px; }
 .ad-example[open] summary svg { transform: rotate(180deg); }
 .ad-example .advisor-items { padding-top: 0; margin-top: 6px; border: 0; }
 .ad-alternative { border-top: 1px solid var(--line); padding-top: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ad-game, .advisor-stage, .ad-input, .advisor-search { transition: border-color var(--motion-fast), background-color var(--motion-fast); }
+  .ad-summary > svg:last-child, .ad-example summary svg, .advisor-toggle svg, .advisor-browse svg {
+    transition: transform var(--motion-enter) var(--ease-out), color var(--motion-fast);
+  }
+  .ad-fields, .ad-edit-augments, .ad-suggestions, .advisor-effect, .advisor-board[data-featured] > .advisor-line {
+    animation: hc-fade-in var(--motion-fast) ease-out;
+  }
+}

@@ -41,7 +41,7 @@ function PlanRow({ option, title, context, active, select, label, early, swapOut
       <span>{title}{swapOut && <small>− {swapOut}</small>}</span>
       {active ? <Check size={15} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
     </button>
-    <div className="qs-roster" style={{"--slots": Math.max(8,option.ids.length)}}>
+    <div className="qs-roster" style={{ "--slots": option.ids.length, "--half": Math.ceil(option.ids.length / 2) }}>
       {option.ids.map(id => <PlanPortrait key={id} id={id} meta={championMeta[id]} unit={byId[id]}
         highlight={id === swapIn} carry={id === option.holder} starred={!early && byId[id]?.stars?.[3]?.pct > .5} />)}
     </div>
@@ -93,13 +93,13 @@ function PriorityItems({ carry, itemMeta }) {
   if (!options.length) return null;
   return <div className="qs-items">
     <div><strong>{carry.name} Options</strong><span>
-      {options.map(i => <ItemIcon key={i.id} size={28} name={i.name} src={i.icon} meta={itemMeta[i.id]} />)}
+      {options.map(i => <ItemIcon key={i.id} size={28} itemId={i.id} name={i.name} src={i.icon} meta={itemMeta[i.id]} />)}
     </span></div>
     {!!components.length && <div title={"Based on the components in " + carry.name + "’s recorded items"}>
       <strong>Carousel Priority</strong>
       <span>{components.map((part,i) => <React.Fragment key={part.id}>
         {i > 0 && <ChevronRight size={12} />}
-        <ItemIcon size={25} name={part.name} src={part.icon} meta={itemMeta[part.id]} />
+        <ItemIcon size={25} itemId={part.id} name={part.name} src={part.icon} meta={itemMeta[part.id]} />
       </React.Fragment>)}</span>
     </div>}
   </div>;
@@ -197,7 +197,7 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
         <h4><Sparkles size={14}/>{planTitle}
           {!custom && holder && holder !== carry?.id && <span>{current.compatible ? "Item Holder" : "Damage Dealer"} · {name(holder)}</span>}</h4>
         {!!path.length && <CarryPath steps={path} championMeta={championMeta} />}
-        <p>{current.advice}</p>
+        <p key={current.advice}>{current.advice}</p>
       </div>}
       {editing ? <Customize current={current} change={replace} championMeta={championMeta}
         reset={() => choose(plan.level, variant)} /> :
@@ -222,7 +222,7 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
           <span>{current.add.map(name).join(", ")}</span></div>}
     </section>
     <div className="qs-right">
-      <Positioning key={ids.join("-")} compact suggested={!observed} view={formation} boardCode={activeCode}
+      <Positioning compact suggested={!observed} view={formation} boardCode={activeCode}
         championMeta={championMeta} traitMeta={traitMeta} />
       <div className="qs-pace">
         <h4><Coins size={14} />Suggested Levelling<span>Adjust for HP and gold</span></h4>

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRight, ArrowDownWideNarrow, Boxes, ChevronDown, ChevronRight, Hammer, Loader2, Minus, Plus,
+  ArrowRight, ArrowDownWideNarrow, Boxes, Check, ChevronDown, ChevronRight, Hammer, Loader2, Minus, PackageOpen, Plus,
   Search, Undo2, X,
 } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
@@ -179,7 +179,8 @@ function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuil
           <p>{row.recipe.map(c => c.name).join(" + ")}</p>
         </div>
         <div className="ip-item-actions">
-          <button className="ip-action" onClick={() => ready ? craft(row) : edit(row.missing, 1, row.id)}>
+          <button className="ip-action" data-ready={ready || undefined}
+                  onClick={() => ready ? craft(row) : edit(row.missing, 1, row.id)}>
             {ready ? <Hammer size={15} /> : <Plus size={15} />}{action}
           </button>
           <button className="ip-owned" aria-label={"Add Built " + row.name}
@@ -191,7 +192,7 @@ function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuil
       {ready ? <p className="ip-outcome">{built[row.id] ? "Another copy · " : ""}<b>{left ? "Leaves " + left : "Uses all components"}</b>
         {blocked.length > 0 && <> · Crafting this first would block {blocked.join(" and ")} for {choice.comp.name}.</>}
         {trade && <> · {trade.name} would need another {missingFrom(remaining, trade.recipe)[0].name}.</>}</p>
-        : built[row.id] ? <p className="ip-outcome"><b>Built × {built[row.id]}</b> · Add components to plan another copy.</p>
+        : built[row.id] ? <p className="ip-outcome"><b className="ip-receipt"><Check size={14} />Built × {built[row.id]}</b> · Add components to plan another copy.</p>
         : row.missing.length === 1 && <p className="ip-outcome"><b>One Away</b> · Add {row.missing[0].name} to try this recipe.</p>}
       {!!coverage?.lineups && <p className="if-line">
         <b>{coverage.lineups} {coverage.lineups === 1 ? "Comp" : "Comps"}</b> · {coverage.holders} {coverage.holders === 1 ? "Holder" : "Holders"} in sampled lineups
@@ -226,6 +227,14 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
   const result = useRef(null);
   const compareSelect = useRef(null);
   const [link, setLink] = useState(null);
+  const [undone, setUndone] = useState(false);
+
+  useEffect(() => {
+    if (!undone) return;
+    if (canUndo) { setUndone(false); return; }
+    const timer = setTimeout(() => setUndone(false), 1300);
+    return () => clearTimeout(timer);
+  }, [undone, canUndo]);
 
   // Read links only once the recipe catalogue is available. A guide opened
   // from the Advisor can also link back while this component stays mounted.
@@ -393,9 +402,10 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
       </div>}
       <section className="ip-panel ip-inventory">
         <div className="ip-header">
-          <h2>Your Components <span>{held}</span></h2>
-          <button disabled={!canUndo} onClick={undo}>
-            <Undo2 size={14} />Undo
+          <h2><PackageOpen size={18} aria-hidden />Your Components <span key={held}>{held}</span></h2>
+          <button className="ip-undo" disabled={!canUndo} aria-label="Undo" data-undone={undone || undefined}
+                  onClick={() => { undo(); setUndone(true); }}>
+            {undone ? <><Check size={14} />Undone</> : <><Undo2 size={14} />Undo</>}
           </button>
           <button disabled={!held && !crafted.length && !query && !tab && !selected && !compare} onClick={() => commit({}, {}, { ...cleanView, compare: "" })}>
             <X size={15} />Clear
@@ -408,7 +418,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
               <ItemIcon src={c.icon} name={c.name} size={38}
                         meta={c.meta?.description || c.meta?.stats?.length ? c.meta : null} />
               <span>{c.short}</span>
-              {have[c.id] ? <b>{have[c.id]}</b> : <Plus size={13} aria-hidden />}
+              {have[c.id] ? <b key={have[c.id]}>{have[c.id]}</b> : <Plus size={13} aria-hidden />}
             </button>
           ))}
         </div>
@@ -422,13 +432,13 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
                   </button>
                 ))}
               </div>
-            ) : !crafted.length && <p>Add two components to see recipes. Add four or more to compare combinations.</p>}
+            ) : !crafted.length && <p>Pick <b>2 components</b> for a recipe or <b>4+</b> to compare builds.</p>}
             {!!crafted.length && <div className="ip-built" role="group" aria-label="Built Items">
               <h3>Built Items</h3>
               {crafted.map(item => <div key={item.id}>
                 <button type="button" disabled={!item.recipe} onClick={() => showBuilt(item.id)} aria-label={"View Built " + item.name}>
                   <ItemIcon src={item.icon} name={item.name} size={23} meta={item} />
-                  {item.name} × {built[item.id]}
+                  {item.name} <b key={built[item.id]}>× {built[item.id]}</b>
                 </button>
                 <button type="button" onClick={() => commit(have, adjustCounts(built, [item], -1), selected === item.id && built[item.id] === 1 ? cleanView : { selected, tab, query })}
                         aria-label={"Remove Built " + item.name}><X size={14} /></button>
@@ -452,6 +462,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
             <ChevronDown size={16} aria-hidden />
           </button>}
         </div>
+        <span className="sr-only" role="status">{undone && "Last change undone."}</span>
         <span className="sr-only" role="status">
           {held} components, {rows.ready.length} ready to build, {rows.close.length} one away.
           {crafted.map(item => item.name + " × " + built[item.id]).join(", ")}
@@ -480,7 +491,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
             {Object.entries({ all: "All Recipes", ready: "Ready", close: "One Away" }).map(([id, label]) => (
               <button key={id} aria-pressed={currentTab === id}
                       onClick={() => setView({ tab: id, selected: null, query: "" })}>
-                {label} <span>{rows[id].length}</span>
+                {label} <span key={rows[id].length}>{rows[id].length}</span>
               </button>
             ))}
           </div>

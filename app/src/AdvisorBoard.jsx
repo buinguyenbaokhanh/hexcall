@@ -154,7 +154,7 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
       <button className="ad-summary" aria-label="Your Board" aria-expanded={open} onClick={() => show(!open)}>
         <LayoutGrid size={17} />
         <strong>Your Board</strong>
-        <small>{summary.join(" · ") || "Optional champions, items and economy"}</small>
+        <small>{summary.join(" · ") || "Units, Items & Economy"}</small>
         <ChevronDown size={16} />
       </button>
       {open && hasGame(game) && <button className="advisor-text" onClick={() => change(emptyGame, true)}>Clear Board &amp; Items</button>}

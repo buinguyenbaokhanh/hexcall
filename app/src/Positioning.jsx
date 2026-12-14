@@ -111,7 +111,7 @@ function BoardHex({ unit, row, column, cost, selected, onSelect }) {
     <button className="position-hex" type="button" style={{ "--cost": COST_COLORS[cost] }}
             aria-pressed={selected}
             aria-label={`${unit.name}${unit.carry ? ", Carry" : ""}, Row ${row}, Column ${column}`}
-            {...hover} onClick={() => { dismiss?.(); onSelect(unit.index); }}>
+            {...hover} onClick={() => { dismiss?.(); onSelect({ id: unit.id, index: unit.index }); }}>
       <span className="position-token" aria-hidden="true">
         <ChampionIcon src={unit.icon} name={unit.name} size={72} />
         <span className="hex-name" data-long={label.length > 8 || undefined}>
@@ -172,7 +172,7 @@ function PositionDetail({ unit, meta, traitMeta, row, column }) {
 
         <dl className="position-coordinates">
           <div><dt><Rows3 />Row</dt><dd>{row}</dd></div>
-          <div><dt><Columns3 />Column</dt><dd>{column}</dd></div>
+          <div><dt><Columns3 />Column</dt><dd key={column}>{column}</dd></div>
           <div><dt><Crosshair />Range</dt><dd>{unit.range} {unit.range === 1 ? "Hex" : "Hexes"}</dd></div>
         </dl>
         <div className="position-advice">
@@ -180,19 +180,22 @@ function PositionDetail({ unit, meta, traitMeta, row, column }) {
           <p>{placementTip(unit, row, column)}</p>
         </div>
       </div>
-      <button className="position-stats" type="button" aria-haspopup="dialog" onClick={button?.onClick}>
-        View Champion Stats <ArrowRight size={15} aria-hidden="true" />
+      <button className="position-stats" type="button" aria-label="View Champion Stats" aria-haspopup="dialog" onClick={button?.onClick}>
+        <span><span>View Champion </span>Stats</span><ArrowRight size={15} aria-hidden="true" />
       </button>
     </div>
   );
 }
 
 export default function Positioning({ view, boardCode, compact, suggested, championMeta = {}, traitMeta = {} }) {
-  const [mirrored, setMirrored] = useState(false);
+  // An untouched board has no flip animation. Keep orientation and labels
+  // when the player changes level, even when the roster is entirely new.
+  const [mirrored, setMirrored] = useState(null);
   const [showNames, setShowNames] = useState(true);
   const [selected, setSelected] = useState(null);
   const { slots, missing } = suggestFormation(view, championMeta);
-  const active = slots.find((u) => u && u.index === selected) || slots.find((u) => u?.carry) || slots.find(Boolean);
+  const active = slots.find(u => u && u.id === selected?.id && u.index === selected?.index)
+    || slots.find(u => u && u.id === selected?.id) || slots.find(u => u?.carry) || slots.find(Boolean);
   if (!active && view?.lineup?.units?.length) {
     return <SampleLineup view={view} championMeta={championMeta} boardCode={boardCode} />;
   }
@@ -208,7 +211,7 @@ export default function Positioning({ view, boardCode, compact, suggested, champ
           Show Names <span aria-hidden="true" />
         </button>}
         {active && <button type="button" className="position-mirror" aria-label="Mirror Board"
-                           onClick={() => setMirrored(!mirrored)} aria-pressed={mirrored}>
+                           onClick={() => setMirrored(!mirrored)} aria-pressed={!!mirrored}>
           <FlipHorizontal2 size={16} aria-hidden="true" /> <span>Mirror<span> Board</span></span>
         </button>}
       </div>
@@ -216,7 +219,7 @@ export default function Positioning({ view, boardCode, compact, suggested, champ
         <div className="position-layout">
           <div className="position-field">
             <div className="position-side enemy"><Swords size={14} aria-hidden="true" />Enemy Side</div>
-            <div className="position-grid" data-names={showNames}>
+            <div className="position-grid" data-names={showNames} data-mirrored={mirrored}>
               {[0, 1, 2, 3].map((row) => (
                 <div className="position-row" key={row}>
                   {Array.from({ length: 7 }, (_, col) => {
