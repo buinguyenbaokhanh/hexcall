@@ -27,7 +27,7 @@ test("Your Board suggests moves without augments and preserves an editable draft
   } }));
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/#/advisor");
-  await page.getByLabel("Search Augments").waitFor();
+  await page.getByLabel("Search Recipes").waitFor();
   const button = name => page.getByRole("button", { name, exact: true });
   const box = name => page.getByRole("combobox", { name, exact: true });
   await button("Your Board").click();
@@ -55,12 +55,14 @@ test("Your Board suggests moves without augments and preserves an editable draft
   await button("Your Board").click();
   await expect(box("Stage")).toHaveValue("3-2");
   await expect(box("Level")).toHaveValue("6");
-  await button("Clear Board").click();
-  await expect(page.getByRole("heading", { name: "Top Comps by Placement" })).toBeVisible();
+  await button("Clear Board & Items").click();
+  await expect(picks).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Built Items" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Most Played" })).toBeVisible();
   await expect(box("Level")).toHaveValue("");
 });
 
-test("Your Board imports completed items and pairs from Planner and opens the specified level without a catalogue", async ({ page }) => {
+test("Your Board shares completed items and pairs with Planner and opens the specified level without a catalogue", async ({ page }) => {
   await page.route(/^https:\/\//, route => route.abort());
   await page.route("**/data/augment-meta.json*", route => route.fulfill({ json: {} }));
   const button = name => page.getByRole("button", { name, exact: true });
@@ -72,7 +74,7 @@ test("Your Board imports completed items and pairs from Planner and opens the sp
   await expect(page.getByRole("heading", { name: /Your Components/ })).toContainText("2");
   await page.goto("/#/advisor");
   await button("Your Board").click();
-  await button("Use Planner Items").click();
+  await expect(button("Use Planner Items")).toHaveCount(0);
   await expect(button("Remove Blue Buff from Items")).toHaveCount(1);
   await expect(page.getByRole("button", { name: /Remove Tear .* from Items/ })).toHaveCount(2);
   await page.getByRole("combobox", { name: "Level", exact: true }).selectOption("6");

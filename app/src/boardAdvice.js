@@ -11,36 +11,70 @@ const pressured = (game) => game.hp !== "" && Number(game.hp) <= 35;
 const late = (game) => Number(game.stage.split("-")[0]) >= 4;
 const shortOnGold = (game) => game.gold !== "" && Number(game.gold) < 20;
 
-// A component pair is a possible craft. Show just one suggestion so a single
-// Tear never counts toward two items in a recommendation.
-function itemPlan(comp, game, itemMeta, core) {
-  const selected = new Set(game.items);
+function inventoryFor(items, itemMeta) {
+  const counts = new Map();
+  for (const id of items) counts.set(id, (counts.get(id) || 0) + 1);
+  // A loose component can appear in end-of-game data. It is an ingredient,
+  // not evidence for recommending that board on its own.
+  const components = new Set();
+  for (const [id, item] of Object.entries(itemMeta)) {
+    if (item?.recipe?.length !== 2 || !item.recipe.every(p => p?.id && p.id !== id)) continue;
+    for (const part of item.recipe) components.add(part.id);
+  }
+  return { counts, components };
+}
+
+function canCraft(parts, counts) {
+  if (parts?.length !== 2) return false;
+  const [a, b] = parts;
+  return counts.has(a.id) && counts.get(b.id) >= (a.id === b.id ? 2 : 1);
+}
+
+function itemPlan(comp, inventory, itemMeta, core, focusId) {
+  const { counts, components } = inventory;
   const carry = carryOf(comp);
   const available = [];
   for (const [id, item] of Object.entries(comp.item_uses || {})) {
-    const held = selected.has(id);
-    const parts = itemMeta[id]?.recipe;
-    if (!held && !(parts?.length === 2 && selected.has(parts[0].id) && selected.has(parts[1].id)
-      && (parts[0].id !== parts[1].id || game.items.filter(k => k === parts[0].id).length >= 2))) continue;
-    const holder = item.holders.filter(h => core.includes(h.id))
+    if (components.has(id) || !(item?.n > 0)) continue;
+    const held = counts.has(id);
+    // An explicit null means the planner is previewing an unavailable recipe.
+    // Only suggest a different craft when the caller left the choice open.
+    if (!held && ((focusId !== undefined && id !== focusId) || !canCraft(itemMeta[id]?.recipe, counts))) continue;
+    const holder = (item.holders || []).filter(h => h.n > 0 && core.includes(h.id))
       .sort((a, b) => b.n - a.n)[0];
     if (!holder) continue;
-    const value = (2 + 2 * holder.share + (holder.id === carry ? 2 : 0)) * (held ? 1 : 0.65);
-    available.push({ id, holder, held, value, n: item.n });
+    // Rank by how often the holder uses this item per board AND how much of
+    // the item's usage belongs to that holder. Discount small counts so a
+    // lone copy with 100% share doesn't outrank well-supported pairings.
+    // These smoothing weights only affect sorting, never the displayed data.
+    const perBoard = Math.min(1, holder.n / ((comp.n || item.n) + 100));
+    const share = holder.n / (item.n + 20);
+    const carryBonus = holder.id === carry ? holder.n / (holder.n + 20) : 0;
+    // Use placement to distinguish similarly supported holders. Shrink
+    // towards lobby average (4.5) and cap its influence for rare pairings.
+    const placement = Number.isFinite(holder.avg)
+      ? Math.max(-1.5, Math.min(1.5, 4.5 - holder.avg)) * holder.n / (holder.n + 100) : 0;
+    const value = (3 * perBoard + 2 * share + carryBonus + 0.4 * placement) * (held ? 1 : 0.65);
+    available.push({ id, holder, held, copies: counts.get(id) || 1, value, n: item.n });
   }
-  const found = available.sort((a, b) => b.value - a.value);
+  // One row per item type, even with duplicate copies. A single proposed
+  // craft keeps the same component from being spent on two alternatives.
+  const found = available.sort((a, b) => b.value - a.value || b.holder.n - a.holder.n);
   const craft = found.find(item => !item.held);
-  return found.filter(item => item.held || item === craft);
+  const gear = found.filter(item => item.held || item === craft);
+  if (focusId) gear.sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId));
+  return gear;
 }
 
-export function rankForGame(comps, game, itemMeta) {
+export function rankForGame(comps, game, itemMeta = {}, focusId) {
   if (!hasGame(game)) return comps;
+  const inventory = game.items.length ? inventoryFor(game.items, itemMeta) : null;
   return comps.map(comp => {
     const core = lineup(comp);
     const carry = carryOf(comp);
     const keep = game.owned.filter(id => core.includes(id));
     const blocked = game.contested.filter(id => core.includes(id));
-    const gear = game.items.length ? itemPlan(comp, game, itemMeta, core) : [];
+    const gear = inventory ? itemPlan(comp, inventory, itemMeta, core, focusId) : [];
     // Favour commonly played units, with a stronger signal for a named carry.
     const units = keep.reduce((sum, id) => sum + (id === carry ? 5 :
       1 + 2 * (comp.board?.find(u => u.id === id)?.play_rate || 0)), 0);
@@ -53,8 +87,23 @@ export function rankForGame(comps, game, itemMeta) {
     const gap = game.level && target ? Math.max(0, target - Number(game.level) - room) : 0;
     const stretch = gap * (pressured(game) ? 3 : 1) + (target === 10 && Number(game.level) < 10 ? 3 : 0);
     const score = (comp.fit || 0) + units + items - contested - stretch;
-    return { ...comp, match: { keep, blocked, gear, score, gap } };
-  }).sort((a, b) => b.match.score - a.match.score || a.avg_placement - b.avg_placement);
+    const coversFocus = !!focusId && gear[0]?.id === focusId;
+    const heldCount = gear.filter(g => g.held).length;
+    return { ...comp, match: { keep, blocked, gear, score, gap, coversFocus, heldCount } };
+  }).sort((a, b) => Number(b.match.coversFocus) - Number(a.match.coversFocus)
+    || b.match.gear.length - a.match.gear.length || b.match.heldCount - a.match.heldCount
+    || b.match.score - a.match.score || a.avg_placement - b.avg_placement);
+}
+
+// Keep unsupported boards available to ordinary browsing, but don't call a
+// placement tie-break a personalised match. Only an explicit item selection
+// requires the corresponding holder in every result.
+export function matchesForPlan(ranked, game, focusId) {
+  if (focusId) return ranked.filter(c => c.match?.gear.some(g => g.id === focusId));
+  if (!game.items.length) return ranked;
+  const withGear = ranked.filter(c => c.match?.gear.length);
+  if (withGear.length) return withGear;
+  return ranked.filter(c => c.match?.keep.length || c.fit > 0);
 }
 
 // Suggestions are deliberately conditional. End-of-game data can't tell us

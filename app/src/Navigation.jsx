@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Dialog from "./Dialog.jsx";
 import {
-  BookOpen, Gem, History, Layers, LayoutGrid, Shield, Sparkles,
+  BookOpen, Gem, History, LayoutGrid, Shield, Sparkles,
   Swords, TrendingUp, Users, Zap,
 } from "lucide-react";
 
@@ -14,9 +14,7 @@ export const groups = [
   ] },
   { label: "Tools", pages: [
     { id: "advisor", title: "Build Advisor", Icon: Sparkles,
-      description: "Find boards that fit your augment choices." },
-    { id: "planner", title: "Item Planner", Icon: Layers,
-      description: "Turn your components into items and find the units that use them." },
+      description: "Compare recipes, item holders and team comps from one inventory." },
   ] },
   { label: "Database", pages: [
     { id: "champions", title: "Champion Tier List", navLabel: "Champions", Icon: Users,
@@ -39,6 +37,8 @@ const pages = new Map(groups.flatMap((group) =>
 export const pageFor = (id) => pages.get(id);
 export const currentPage = () => {
   const id = window.location.hash.slice(2).split("?")[0];
+  // Keep old item-planner bookmarks usable after the two tools merged.
+  if (id === "planner") return "advisor";
   return pages.has(id) ? id : "comps";
 };
 
@@ -108,7 +108,7 @@ export function usePageQuery(page, onLinkedSearch) {
   return [query, edit];
 }
 
-const shortcuts = [["comps", "Comps"], ["advisor", "Advisor"], ["planner", "Planner"], ["champions", "Units"]];
+const shortcuts = [["comps", "Comps"], ["advisor", "Advisor"], ["items", "Items"], ["champions", "Units"]];
 
 function PageLinks({ active, onChoose }) {
   return groups.map(({ label, pages: entries }) => (

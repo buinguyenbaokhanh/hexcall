@@ -93,7 +93,8 @@ test("More opens a mobile directory without invoking search", async ({ page }) =
   await page.setViewportSize({ width: 375, height: 770 });
   await button(page, "More").click();
   const menu = page.getByRole("dialog", { name: "Browse HexCall" });
-  await expect(menu.getByRole("link")).toHaveCount(9);
+  await expect(menu.getByRole("link")).toHaveCount(8);
+  await expect(menu.getByRole("link", { name: "Build Advisor" })).toHaveCount(1);
   await expect(page.getByRole("searchbox")).toHaveCount(0);
   await menu.getByRole("link", { name: "Traits", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Trait Breakpoints" })).toBeVisible();

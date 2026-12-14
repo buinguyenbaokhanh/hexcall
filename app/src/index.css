@@ -115,8 +115,8 @@ select option { color: var(--text); background: var(--raised); }
 .set-label { display: inline-flex; align-items: center; color: var(--accent); background: #43efcd12; border: 1px solid #43efcd44; border-radius: 5px; padding: 3px 7px; font-size: 11px; font-weight: 750; letter-spacing: .025em; line-height: 1.25; }
 .diamond { width: 5px; height: 5px; background: currentColor; transform: rotate(45deg); }
 .page-hero h1 { font: 800 clamp(32px, 3vw, 46px)/1.1 var(--display-font); letter-spacing: -.045em; margin: 7px 0 13px; }
-.page-hero[data-page="comps"] .hero-copy { padding-block: 12px; }
-.page-hero[data-page="comps"] h1 { font-size: clamp(28px, 2.4vw, 38px); margin-block: 4px 8px; }
+.page-hero:is([data-page="comps"],[data-page="advisor"]) .hero-copy { padding-block: 12px; }
+.page-hero:is([data-page="comps"],[data-page="advisor"]) h1 { font-size: clamp(28px, 2.4vw, 38px); margin-block: 4px 8px; }
 .hero-description, .dataset-line { color: #dce6f4; line-height: 1.5; font-size: 13px; }
 .hero-description { max-width: min(52%, 56ch); }
 .dataset-line { flex-wrap: wrap; gap: 6px 0; font-size: 12px; font-weight: 500; text-shadow: 0 1px 3px #08111c; }
@@ -274,10 +274,10 @@ select option { color: var(--text); background: var(--raised); }
   .hero-set { font-size: 11px; gap: 7px; }
   .set-label { font-size: 10px; padding: 2px 5px; }
   .page-hero h1 { font-size: clamp(25px, 7.5vw, 32px); margin-block: 6px 10px; max-width: 84%; text-wrap: balance; }
-  .page-hero[data-page="comps"] .hero-copy { display: flex; align-items: center; gap: 7px 10px; flex-wrap: wrap; padding: 10px 12px; }
-  .page-hero[data-page="comps"] h1 { order: -1; margin: 0; font-size: 24px; }
-  .page-hero[data-page="comps"] .hero-set .set-name { display: none; }
-  .page-hero[data-page="comps"] .dataset-line { flex-basis: 100%; }
+  .page-hero:is([data-page="comps"],[data-page="advisor"]) .hero-copy { display: flex; align-items: center; gap: 7px 10px; flex-wrap: wrap; padding: 10px 12px; }
+  .page-hero:is([data-page="comps"],[data-page="advisor"]) h1 { order: -1; margin: 0; font-size: 24px; }
+  .page-hero:is([data-page="comps"],[data-page="advisor"]) .hero-set .set-name { display: none; }
+  .page-hero:is([data-page="comps"],[data-page="advisor"]) .dataset-line { flex-basis: 100%; }
   .hero-description { max-width: 76%; font-size: 12px; }
   .page-hero::before { left: 31%; background-size: auto 210%; }
   .page-hero[data-set="18"]::before { background-position: 44% 7%; }

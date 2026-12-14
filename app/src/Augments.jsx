@@ -135,8 +135,7 @@ function CatalogueStatus({ loading, onRetry }) {
         </div>
         <nav aria-label="Related Tools">
           {[
-            ["advisor", "Find a Build by Carry or Trait"],
-            ["planner", "Plan Recipes from Your Components"],
+            ["advisor", "Match Items, Carries and Traits"],
             ["comps", "Compare Ranked Boards"],
           ].map(([id, detail]) => {
             const { Icon, title } = pageFor(id);
@@ -243,8 +242,7 @@ export default function Augments({ augmentMeta = {}, championMeta = {}, traitMet
         <Info size={15} aria-hidden />
         <p>Types come from the effect text. {!hasRarity ? "Rarity is unavailable for this catalogue."
           : counts.Unrated > 0 && "Unrated means the rarity is unknown."}
-          Match history omits augment picks. Explore matching comps in <a href="#/advisor">Build Advisor</a> or
-          compare item builds in <a href="#/planner">Item Planner</a>.</p>
+          {" "}Match history omits augment picks. Compare recipes and matching comps in <a href="#/advisor">Build Advisor</a>.</p>
       </div>
     </section>
   );

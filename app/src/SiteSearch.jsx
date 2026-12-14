@@ -16,6 +16,7 @@ function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta)
     seen.add(key);
     const terms = alias ? [term, normalize(alias)] : [term];
     if (isPage && page === "champions") terms.push("units");
+    if (isPage && page === "advisor") terms.push("item planner", "item advisor", "recipes", "components");
     results.push({ key, page, label, terms, kind, isPage, icon, unitId, itemId });
   }
   for (const group of groups)

@@ -1,6 +1,6 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
-  ArrowUpRight, Check, ChevronDown, Info, Plus, RotateCcw, Search, X,
+  ArrowUpRight, Check, ChevronDown, Info, Plus, RotateCcw, Search, X, Zap,
 } from "lucide-react";
 import { AugmentIcon, ChampionIcon, ItemIcon, carryIdFromSig } from "./icons.jsx";
 import { EntryHover, Pairings } from "./Pairings.jsx";
@@ -8,10 +8,12 @@ import { ChampionButton } from "./ChampionPeek.jsx";
 import { CompName, Playstyle } from "./CompLabels.jsx";
 import { lineupProfile, lineupUnits, matchesSearch, metricColor, normalize, playstyle, matchesStyle, styleOptions, searchTerm } from "./compRanking.js";
 import { GamePanel, GameAdvice, useGame } from "./AdvisorBoard.jsx";
-import { emptyGame, hasGame, rankForGame } from "./boardAdvice.js";
+import { hasGame, matchesForPlan, rankForGame } from "./boardAdvice.js";
 import { rankComps, pivotAdvice, augmentTypes, fitScore } from "./fit.jsx";
 import { TeamCodeButton } from "./TeamCodeButton.jsx";
 import "./advisor.css";
+import Planner from "./Planner.jsx";
+import useInventory from "./useInventory.js";
 
 const RARITY = { Silver: "#bbccde", Gold: "#ffcf76", Prismatic: "#96eddf" };
 const STAGES = ["2-1", "3-2", "4-2"];
@@ -229,7 +231,7 @@ function NextAugments({ comp, entries, chosen, slot, onPick, ctx }) {
   if (!rows.length) return null;
   return (
     <div className="advisor-next">
-      <h3>Try Another Augment at {STAGES[slot]}</h3>
+      <h3>Augment Options at {STAGES[slot]}</h3>
       <div>
         {rows.map(({ aug, reasons }) => (
           <EntryHover as="button" key={aug.id} kind="augments" id={aug.id} meta={aug} tap={false} onClick={() => onPick(aug.id, slot)}>
@@ -250,12 +252,12 @@ function sampleComps(stats, championMeta, itemMeta) {
   }));
 }
 
-function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game }) {
+function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game, comps, ranked, focusId, target }) {
   const picks = chosen.filter(Boolean);
-  const comps = useMemo(() => sampleComps(stats, championMeta, itemMeta), [stats, championMeta, itemMeta]);
   const custom = hasGame(game);
-  const ranked = useMemo(() => rankForGame(rankComps(comps, chosen, ctx), game, itemMeta),
-    [comps, chosen, ctx, game, itemMeta]);
+  const itemName = itemMeta[focusId]?.name || stats.item_names?.[focusId];
+  const itemsOnly = game.items.length && !game.owned.length && !game.contested.length
+    && !game.stage && !game.level && !game.hp && !game.gold && !picks.length;
   const matches = ranked.filter((c) => c.fit > 0);
   const best = custom ? ranked[0] : matches[0];
   const opening = !custom && picks.length > 1 && chosen[0] && rankComps(comps, [chosen[0]], ctx)[0];
@@ -266,11 +268,16 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
   return (
     <section className="advisor-results" aria-label="Comp Suggestions">
       <div className="advisor-line">
-        <h2 aria-live="polite">{custom ? "Picks for Your Board" : best ? "Closest Match" : "Top Comps by Placement"}</h2>
+        <h2 aria-live="polite">{itemsOnly ? "Comp Matches" : custom ? "Picks for Your Board" : best ? "Closest Match" : "Top Comps by Placement"}</h2>
         <a className="advisor-text" href="#/comps">All Comps <ArrowUpRight size={14} /></a>
       </div>
       {comps.length > 0 && <p className="advisor-note" role="status">
-        {custom ? "Based on your champions, items and augments. Contested carries and hard-to-reach levels rank lower."
+        {custom && !ranked.length ? (target ? "No matching holder on this lineup. Try All Comps or another recipe." :
+            "No supported matches yet. Try another recipe or add more details.")
+          : focusId ? (target ? "Reported holders for " + itemName + " in " + target.name + "." :
+            ranked.length + (ranked.length === 1 ? " lineup uses " : " lineups use ") + itemName + ". Sorted by item coverage, then fit.")
+          : custom && game.items.length ? "Matches use your built items or other board details."
+          : custom ? "Based on your champions, board and augments. Contested carries and hard-to-reach levels rank lower."
           : !picks.length ? "Add your board or choose an augment to find matching comps."
           : !best ? "No specific match for these picks. These are the top boards overall."
           : `${matches.length} ${matches.length === 1 ? "comp matches" : "comps match"} at least one pick. Sorted by inferred fit, then average placement.`}
@@ -295,8 +302,10 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
         {!custom && matches.length > 1 && <h3>Other Matches</h3>}
         {!custom && matches.slice(1, 5).map((c) => <CompCard key={c.sig} comp={c} {...cardProps} />)}
       </> : ranked.slice(0, 3).map((c) => <CompCard key={c.sig} comp={c} {...cardProps} />)}
-      <div className="advisor-note"><Info size={15} /><p>Fit is inferred from augment effects and board patterns.
-        Placement and top 4 reflect the entire comp sample. The match data omits augment picks.</p></div>
+      {best && <div className="advisor-note"><Info size={15} /><p>
+        {game.items.length > 0 && "Coverage counts distinct item types with a reported holder. Fit considers how often each holder used the item, their placement and your optional inputs. "}
+        The comp’s Avg. Place and Top 4 cover all its boards.{picks.length > 0 && " Augment fit is inferred from descriptions."}
+      </p></div>}
     </section>
   );
 }
@@ -304,7 +313,7 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
 const BATCH = 5;
 const uniqueNames = (names) => [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
-function BoardExplorer({ stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry, game, change }) {
+function BoardExplorer({ stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry, game }) {
   const [style, setStyle] = useState("");
   const [carry, setCarry] = useState("");
   const [trait, setTrait] = useState("");
@@ -334,7 +343,6 @@ function BoardExplorer({ stats, itemMeta, championMeta, onOpenComp, catalogLoadi
 
   return (
     <div className="advisor">
-      <GamePanel {...{ stats, championMeta, itemMeta, game, change }} />
       <div className="advisor-columns">
         <div>
           <section className="advisor-preferences advisor-panel" aria-label="Build Preferences">
@@ -434,12 +442,32 @@ function Draft({ entries, storageKey, ...props }) {
     update(next, !id || empty === -1 ? target : empty);
   }
 
-  return (
-    <div className="advisor" data-current={hasGame(props.game) || undefined}>
+  const [expanded, setExpanded] = useState(false);
+  const { game, stats, championMeta, itemMeta, onOpenComp, catalogLoading, onRetry } = props;
+  const comps = useMemo(() => sampleComps(stats, championMeta, itemMeta), [stats, championMeta, itemMeta]);
+  const { ctx } = props;
+  const rank = useCallback((focusId, target) => {
+    const rows = rankForGame(rankComps(comps, chosen, ctx), game, itemMeta, focusId);
+    const supported = matchesForPlan(rows, game, focusId);
+    return target ? supported.filter(c => c.sig === target.sig) : supported;
+  }, [comps, chosen, ctx, game, itemMeta]);
+  const canPick = entries.some(a => a.description || a.refs?.champions?.length || a.refs?.traits?.length);
+  const hasContext = filled > 0 || hasGame({ ...game, items: [] });
+  const controls = <>
+    <div className="plan-refine">
       <GamePanel {...props} />
+      {canPick && <button className="advisor-panel ad-augments" type="button"
+        aria-label="Your Augments" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <Zap size={16} /><strong>Augments</strong>
+        {chosen.filter(Boolean).map(a =>
+          <AugmentIcon key={a.id} augmentId={a.id} name={a.name} src={a.icon} size={24} />)}
+        <small>{filled} / 3</small><ChevronDown size={16} />
+      </button>}
+    </div>
+    {canPick && expanded && <section className="ad-edit-augments">
       <div className="advisor-line">
         <h2>Your Augments <small aria-live="polite">{filled} / 3</small></h2>
-        <button className="advisor-text" disabled={!filled && !hasGame(props.game)} onClick={() => { props.change(emptyGame); update(EMPTY, 0); }}>
+        <button className="advisor-text" disabled={!filled} onClick={() => update(EMPTY, 0)}>
           <RotateCcw size={14} /> Reset
         </button>
       </div>
@@ -460,17 +488,21 @@ function Draft({ entries, storageKey, ...props }) {
           );
         })}
       </div>
-      <div className="advisor-columns">
-        <div>
-          <AugmentPicker key={revision} entries={entries} chosen={chosen} slot={slot} onPick={pick} search={search} />
-        </div>
-        <BoardResults {...props} entries={entries} chosen={chosen} onPick={pick} slot={slot} />
-      </div>
-    </div>
-  );
+      <AugmentPicker key={revision} entries={entries} chosen={chosen} slot={slot} onPick={pick} search={search} />
+      <button className="advisor-text ad-done" onClick={() => setExpanded(false)}>Done <Check size={15} /></button>
+    </section>}
+  </>;
+
+  return <div className="advisor" data-current={hasGame(game) || undefined}>
+    <Planner {...props} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
+      renderResults={selection => <BoardResults {...props} {...selection} comps={comps} entries={entries}
+          chosen={chosen} onPick={pick} slot={slot} />} />
+    {!canPick && !catalogLoading && !game.items.length && !hasContext && <BoardExplorer key={stats.slice_id}
+      {...{ stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry, game }} />}
+  </div>;
 }
 
-export default function Advisor({ stats, augmentMeta, itemMeta = {}, championMeta = {}, traitMeta, onOpenComp, catalogLoading, onRetry }) {
+export default function Advisor({ stats, augmentMeta, itemMeta = {}, championMeta = {}, traitMeta, onOpenComp, catalogLoading, onRetry, itemsLoading, retryItems }) {
   const ctx = useMemo(() => ({
     championNames: stats.champion_names || {},
     traitNames: { ...stats.trait_names, ...Object.fromEntries(
@@ -478,12 +510,10 @@ export default function Advisor({ stats, augmentMeta, itemMeta = {}, championMet
   }), [stats, traitMeta]);
   const entries = useMemo(() => catalogue(augmentMeta, ctx), [augmentMeta, ctx]);
   const storageKey = `hexcall:advisor:${stats.tft_set || stats.patch}`;
-  const { game, change } = useGame(storageKey);
+  const inventory = useInventory(stats, itemMeta);
+  const { game, change } = useGame(storageKey, inventory);
   const open = comp => onOpenComp(Number(game.level) >= 4 ? { ...comp, initialLevel: Number(game.level) } : comp);
-  if (!entries.some((a) => a.description || a.refs?.champions?.length || a.refs?.traits?.length)) {
-    return <BoardExplorer key={stats.slice_id} onOpenComp={open}
-                          {...{ stats, itemMeta, championMeta, catalogLoading, onRetry, game, change }} />;
-  }
   return <Draft key={storageKey} storageKey={storageKey} entries={entries}
-                {...{ ctx, stats, itemMeta, championMeta, game, change }} onOpenComp={open} />;
+    {...{ ctx, stats, itemMeta, championMeta, game, change, inventory, catalogLoading, onRetry, itemsLoading, retryItems }}
+    onOpenComp={open} />;
 }
