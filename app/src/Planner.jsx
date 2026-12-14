@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRight, Boxes, ChevronDown, ChevronRight, Hammer, Loader2, Minus, Plus,
+  ArrowRight, ArrowDownWideNarrow, Boxes, ChevronDown, ChevronRight, Hammer, Loader2, Minus, Plus,
   Search, Undo2, X,
 } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
@@ -11,6 +11,8 @@ import { recipeGroups } from "./itemChoices.js";
 import "./planner.css";
 import { optimiseCombinations } from "./itemCombinations.js";
 import { ItemCombination } from "./ItemCombination.jsx";
+import { analyseLoadout, itemReach } from "./itemFlex.js";
+import ItemFlexibility from "./ItemFlexibility.jsx";
 
 function Average({ value }) {
   return <strong className="ip-average" style={{ color: metricColor("avg_placement", value) }}>
@@ -145,7 +147,7 @@ function leftovers(row, have, components) {
     c.short + (remaining[c.id] > 1 ? " × " + remaining[c.id] : "")).join(", ");
 }
 
-function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuilt, inventory, readyRows, target, withMatches, choice }) {
+function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuilt, inventory, readyRows, target, withMatches, choice, coverage }) {
   const ready = !row.missing.length;
   const action = ready ? "Use Components" :
     row.missing.length === 2 ? "Add Both Components" : "Complete with " + row.missing[0].name;
@@ -191,6 +193,9 @@ function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuil
         {trade && <> · {trade.name} would need another {missingFrom(remaining, trade.recipe)[0].name}.</>}</p>
         : built[row.id] ? <p className="ip-outcome"><b>Built × {built[row.id]}</b> · Add components to plan another copy.</p>
         : row.missing.length === 1 && <p className="ip-outcome"><b>One Away</b> · Add {row.missing[0].name} to try this recipe.</p>}
+      {!!coverage?.lineups && <p className="if-line">
+        <b>{coverage.lineups} {coverage.lineups === 1 ? "Comp" : "Comps"}</b> · {coverage.holders} {coverage.holders === 1 ? "Holder" : "Holders"} in sampled lineups
+      </p>}
       {target ? <p className="ip-target-note">{row.holder ? <>
         {!row.onCarry && <>No copies reported on {target.carry}. </>}
         {nameOf(row.holder.id)} held <b>{row.holder.n.toLocaleString()} of {row.use.n.toLocaleString()}</b> {row.name} copies in {target.name}.
@@ -268,11 +273,18 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
     { id, name: itemMeta[id]?.name || stats.item_names?.[id] || id, icon: itemMeta[id]?.icon || stats.item_icons?.[id] });
   const rows = useMemo(() => recipeGroups({ recipes, have, built, stats, comps, target }),
     [recipes, have, built, stats, comps, target]);
+  const reach = useMemo(() => Object.fromEntries(recipes.map(row => [row.id, itemReach(comps, row.id)])),
+    [recipes, comps]);
+  const [flexible, setFlexible] = useState(false);
   const currentTab = tab || (rows.ready.length ? "ready" : held && !crafted.length ? "close" : "all");
-  useLayoutEffect(() => { list.current.scrollTop = 0; }, [currentTab, query, target]);
+  useLayoutEffect(() => { list.current.scrollTop = 0; }, [currentTab, query, target, flexible]);
   const term = query.trim();
   const matches = rows[currentTab].filter(r => !term || [r, ...r.recipe].some(i =>
     matchesSearch(i.name || i.id, term)));
+  // A named target still puts usable recipes first. Within that group
+  // use the wider sample to compare how many pivots each item leaves open.
+  if (flexible) matches.sort((a, b) => Number(b.supported) - Number(a.supported)
+    || reach[b.id].lineups - reach[a.id].lineups || reach[b.id].holders - reach[a.id].holders);
   const explicit = matches.find(r => r.id === selected);
   const preview = explicit || matches[0];
   const { previousCounts } = inventory;
@@ -291,7 +303,7 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
   const plan = !explicit && choice;
   // Keep the list stable while inspecting a single recipe from a plan.
   const planned = !applied && choice ? choice.crafts.map(r => r.id) : [];
-  if (planned.length) {
+  if (planned.length && !flexible) {
     const order = id => planned.includes(id) ? planned.indexOf(id) : planned.length;
     matches.sort((a, b) => order(a.id) - order(b.id));
   }
@@ -309,6 +321,17 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
   const singlePart = held === 1 && !showPicks && !plan;
   const holderId = firstMatch?.holder.id;
   const holderName = stats.champion_names?.[holderId] || championMeta[holderId]?.name || holderId;
+  const source = plan?.comp || ranked[0] || target?.comp;
+  const craftId = focusId && !active?.missing.length ? focusId : null;
+  const planFlex = useMemo(() => plans.map(p => analyseLoadout({
+    source: p.comp, comps: contextComps, plan: p, itemMeta,
+  })), [plans, contextComps, itemMeta]);
+  const analysis = useMemo(() => {
+    if (plan) return planFlex[plans.indexOf(plan)];
+    if (source && (craftId || Object.keys(built).length)) {
+      return analyseLoadout({ source, comps: contextComps, built, craftId, itemMeta });
+    }
+  }, [plan, planFlex, plans, source, contextComps, built, craftId, itemMeta]);
   function jumpToResult() {
     result.current?.focus({ preventScroll: true });
     result.current?.scrollIntoView({ block: "start" });
@@ -355,7 +378,7 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
   }
 
   const details = showDetails && <ItemDetail key={active.id} row={active} readyRows={rows.ready}
-    withMatches={showPicks} {...{ stats, inventory, target, edit, craft, addBuilt, championMeta, onOpenComp, choice }} />;
+    withMatches={showPicks} coverage={reach[active.id]} {...{ stats, inventory, target, edit, craft, addBuilt, championMeta, onOpenComp, choice }} />;
   return (
     <div className="item-planner">
       {link && !link.found && <div className="feed-message" role="status">
@@ -460,11 +483,17 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
             <input type="search" aria-label="Search Recipes" placeholder="Item or Component"
                    value={query} onChange={(e) => setView({ tab: e.target.value ? "all" : null, query: e.target.value, selected: null })} />
           </label>
-          <div className="ip-subheading">
-            <h3>{currentTab === "all" ? (crafted.length ? "Built Items First" : target ? "All Recipes" : "Most Played") : currentTab === "ready" ? (plan ? "Single Recipes" : "Ready to Build") : "One Component Away"}</h3>
-            <span>{target ? "Holder · Copies" : "Avg. Place"}</span>
+          <div className="ip-subheading if-order">
+            <h3>{flexible ? "Comp Coverage" : currentTab === "all" ? (crafted.length ? "Built Items First" : target ? "All Recipes" : "Most Played") : currentTab === "ready" ? (plan ? "Single Recipes" : "Ready to Build") : "One Component Away"}</h3>
+            <button type="button" className="if-sort" aria-pressed={flexible} onClick={() => setFlexible(!flexible)}>
+              <ArrowDownWideNarrow size={14} aria-hidden />Most Flexible
+            </button>
           </div>
-          {target && <p className="ip-order">Prioritising {target.carry}, then other holders in this lineup.</p>}
+          {flexible ? <p className="ip-order">{target && "Usable items first. "}A comp counts once if a champion in its lineup held the item.</p> :
+            <p className="ip-order if-columns">
+              <span>{target ? target.carry + " first" : "Recipe"}</span>
+              <span>{target ? "Holder · Copies" : "Avg. Place"}</span>
+            </p>}
           <div className="ip-rows scroll-thin" ref={list}>
             {matches.map((row) => {
               const open = showDetails && active?.id === row.id;
@@ -484,7 +513,10 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
                       row.stat ? row.stat.n.toLocaleString() + " Boards" : "No Sample"}</small>
                   </span>
                   <RecipePair recipe={row.recipe} />
-                  {target ? <strong className="ip-count" data-carry={holder?.id === carryOf(target.comp) || undefined}>{holder ? <>
+                  {flexible ? <strong className="if-reach">
+                    {reach[row.id].lineups} {reach[row.id].lineups === 1 ? "Comp" : "Comps"}
+                    <small>{reach[row.id].holders} {reach[row.id].holders === 1 ? "Holder" : "Holders"}</small>
+                  </strong> : target ? <strong className="ip-count" data-carry={holder?.id === carryOf(target.comp) || undefined}>{holder ? <>
                     <small>{stats.champion_names?.[holder.id] || championMeta[holder.id]?.name || holder.id}</small>
                     {holder.n.toLocaleString()}
                   </> : "—"}</strong> :
@@ -515,7 +547,7 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
           </details>}
         </section>
         <div ref={result} className="ip-result" tabIndex={-1}>
-          {plan && <ItemCombination {...{ plan, plans, applied, components, stats, championMeta, itemMeta, onOpenComp }}
+          {plan && <ItemCombination {...{ plan, plans, planFlex, applied, components, stats, championMeta, itemMeta, onOpenComp }}
             choose={planKey => setView({ planKey })} craft={craftPlan} done={() => setView(cleanView)} />}
           {explicit && !!plans.length && <button className="ip-action ic-back" type="button"
             onClick={() => {
@@ -526,6 +558,8 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
             No supported combination found {target ? "in " + target.name : "on one lineup"}. Try a single recipe or add another component.
           </p>}
           {details}
+          {analysis && <ItemFlexibility comps={contextComps} crafts={!applied && plan?.crafts}
+            {...{ analysis, stats, championMeta, itemMeta, onOpenComp }} />}
           {showPicks && renderResults({ focusId, target, ranked, combine })}
           {!plan && !showPicks && !details && !singlePart && <p className="ip-panel ip-empty">Choose a recipe to see its holders and compatible comps.</p>}
         </div>

@@ -2,6 +2,7 @@ import { useListingState } from "./browse.jsx";
 import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo } from "react";
 import { ArrowUpRight } from "lucide-react";
+import { itemReach } from "./itemFlex.js";
 import { isRecipe } from "./inventory.js";
 import { matchesSearch } from "./compRanking.js";
 import { Pairings } from "./Pairings.jsx";
@@ -37,8 +38,10 @@ function categoryOf(id, meta) {
 
 const CATEGORIES = ["Completed", "Component", "Radiant", "Artifact", "Emblem", "Special"];
 
-function ItemDetailCard({ it, itemMeta }) {
+function ItemDetailCard({ it, itemMeta, stats }) {
   const meta = itemMeta[it.id] || {};
+  const coverage = useMemo(() => isRecipe(it.id, meta) && itemReach(Object.values(stats.comps || {}), it.id),
+    [it.id, meta, stats]);
   return (
     <div className="rounded-lg border p-3 max-w-2xl" style={{ borderColor: "var(--line)" }}>
       <div className="flex items-center flex-wrap gap-2 mb-1.5">
@@ -49,6 +52,9 @@ function ItemDetailCard({ it, itemMeta }) {
           Plan This Item <ArrowUpRight size={14} aria-hidden />
         </a>}
       </div>
+      {coverage && <p className="text-xs mb-2" style={{ color: "var(--dim)" }}>
+        <b style={{ color: "var(--accent)" }}>Item Flexibility</b> · {coverage.lineups} {coverage.lineups === 1 ? "Comp" : "Comps"} · {coverage.holders} {coverage.holders === 1 ? "Holder" : "Holders"} in sampled lineups
+      </p>}
       {meta.stats?.length > 0 && (
         <div className="flex flex-wrap gap-x-3 gap-y-1 mb-2 pb-2 border-b" style={{ borderColor: "var(--line)" }}>
           {meta.stats.map((s) => (
@@ -204,7 +210,7 @@ export default function Items({ stats, itemMeta = {} }) {
         renderDetail={(it) => (
           <div className="space-y-3.5 pt-2">
             {(itemMeta[it.id]?.recipe?.length > 0 || itemMeta[it.id]?.stats?.length > 0 || itemMeta[it.id]?.description) && (
-              <ItemDetailCard it={it} itemMeta={itemMeta} />
+              <ItemDetailCard it={it} itemMeta={itemMeta} stats={stats} />
             )}
 
             <Pairings kind="items" id={it.id} />

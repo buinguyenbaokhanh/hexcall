@@ -1,7 +1,9 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { ArrowLeftRight, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, GitFork, Swords } from "lucide-react";
 import { UnitPortrait } from "./UnitsPane.jsx";
 import { ItemIcon } from "./icons.jsx";
+import { carryOf, slotsNeeded } from "./boardAdvice.js";
+import { analysePivots } from "./itemFlex.js";
 import { metricColor } from "./compRanking.js";
 import { num, pct } from "./table.jsx";
 import "./pivots.css";
@@ -37,9 +39,9 @@ function alternatives(comp, stats) {
     const { keep, drop, add } = changes(comp, other);
     if (keep.length < 2 || !drop.length && !add.length) return [];
     const target = { ...other, name: stats.comp_names?.[sig] || sig, sig };
-    return [{ target, count: keep.length, swaps: add.length + drop.length }];
-  }).sort((a, b) => b.count - a.count || a.swaps - b.swaps ||
-    a.target.avg_placement - b.target.avg_placement).slice(0, 3);
+    return [{ comp: target, keep, swaps: add.length + drop.length }];
+  }).sort((a, b) => b.keep.length - a.keep.length || a.swaps - b.swaps ||
+    a.comp.avg_placement - b.comp.avg_placement).slice(0, 3);
 }
 
 // Only suggest transfers off a departing champion. Both recipients must
@@ -79,11 +81,11 @@ function SwapGroup({ kind, ids, unit }) {
   </div>;
 }
 
-function SwapPlan({ from, to, championMeta, itemMeta }) {
+function SwapPlan({ from, to, championMeta, itemMeta, rosterOnly = false }) {
   if (!lineup(from).length || !lineup(to).length) return <p>Both lineups are needed to compare champions.</p>;
   const unit = roster(from, to, championMeta);
   const diff = changes(from, to);
-  const items = itemOptions(from, to, diff, itemMeta);
+  const items = !rosterOnly && itemOptions(from, to, diff, itemMeta);
   return <>
     {(!from.lineup_ids?.length || !to.lineup_ids?.length) &&
       <p>Using frequent champions where a sampled lineup is unavailable.</p>}
@@ -94,7 +96,7 @@ function SwapPlan({ from, to, championMeta, itemMeta }) {
         <SwapGroup kind="Add" ids={diff.add} unit={unit} />
       </div>
     </div>
-    <div className="pv-items">
+    {!rosterOnly && <div className="pv-items">
       <h4>Item Options <span>Observed copies per holder</span></h4>
       {items.length ? items.map(({ id, meta, stays, before, after }) => (
         <div key={id} className="pv-item">
@@ -104,7 +106,7 @@ function SwapPlan({ from, to, championMeta, itemMeta }) {
               <b>{unit(after.id).name}</b> <small>({num(after.n)})</small></span>}
         </div>
       )) : <p>No shared craftable items have enough holder data for these swaps.</p>}
-    </div>
+    </div>}
   </>;
 }
 
@@ -121,10 +123,58 @@ export function PivotComparison({ from, to, championMeta, itemMeta }) {
   </section>;
 }
 
-function PivotOptions({ comp, stats, championMeta, itemMeta, onOpenComp }) {
-  const [selected, setSelected] = useState(null);
-  const choices = alternatives(comp, stats);
-  const current = choices.find(c => c.target.sig === selected)?.target || choices[0]?.target;
+// Only use the carry's recorded build, never the popular-item fallback.
+// Rolled items from Thief's Gloves cannot be transferred independently.
+function carryPivots(comp, stats, itemMeta) {
+  const id = carryOf(comp);
+  const carry = comp.board?.find(u => u.id === id);
+  if (!lineup(comp).includes(id) || carry?.popularItems || !carry?.items?.length) return null;
+  const gloves = carry.items.find(key => slotsNeeded(key, itemMeta[key]) === 3);
+  const build = gloves ? [gloves] : carry.items;
+  const items = build.flatMap(key => {
+    const use = comp.item_uses?.[key];
+    const holder = use?.holders?.find(h => h.id === id && h.n > 0);
+    return use?.n > 0 && holder ? [{ id: key, holder }] : [];
+  });
+  if (!items.length) return null;
+  const comps = Object.entries(stats.comps).map(([sig, c]) => ({ ...c, sig, name: stats.comp_names?.[sig] || sig }));
+  const choices = analysePivots({ source: comp, comps, items, itemMeta }).slice(0, 3);
+  return { carry, total: build.length, items, choices };
+}
+
+function CarryTransfers({ choice, unit, stats, itemMeta, onOpenComp }) {
+  const { comp, matched, moves } = choice;
+  return <div className="pv-items pv-transfers">
+    <h4>Carry Items <span>{matched} of {moves.length} {matched === 1 ? "fits" : "fit"} {comp.name}</span></h4>
+    {moves.map(({ id, from, to, kind }, index) => {
+      const meta = itemMeta[id];
+      const name = meta?.name || stats.item_names?.[id] || id;
+      const holder = to && unit(to.id);
+      return <div className="pv-transfer" key={index}>
+        <span><ItemIcon src={meta?.icon || stats.item_icons?.[id]} name={name} meta={meta} size={26} />{name}</span>
+        {holder && ["stay", "move", "equip"].includes(kind) ?
+          <button type="button" aria-label={"View " + name + " on " + holder.name + " in " + comp.name}
+            onClick={() => onOpenComp({ ...comp, initialItem: id, initialHolder: to.id })}>
+            <span>{kind === "stay" ? "Keep on " : "Move to "}<b>{holder.name}</b>
+              <small>{num(to.n)} {to.n === 1 ? "copy" : "copies"}</small>
+            </span>
+            <ArrowUpRight size={14} aria-hidden />
+          </button> :
+          <small>{kind === "blocked" ? "Requires removal from " + unit(from.id).name :
+            kind === "full" ? "No compatible slot" : "No reported holder"}</small>}
+      </div>;
+    })}
+    <p>Counts show copies on each holder in {comp.name}. The items may come from different boards.</p>
+  </div>;
+}
+
+function PivotOptions({ comp, stats, championMeta, itemMeta = {}, onOpenComp }) {
+  const [reuse, setReuse] = useState(false);
+  const [selected, setSelected] = useState({});
+  const analysis = useMemo(() => reuse && carryPivots(comp, stats, itemMeta), [reuse, comp, stats, itemMeta]);
+  const choices = reuse ? analysis?.choices || [] : alternatives(comp, stats);
+  const choice = choices.find(c => c.comp.sig === selected[reuse]) || choices[0];
+  const current = choice?.comp;
   return <section className="pv-panel" aria-label="Pivot Options">
     <div className="pv-heading">
       <h3><GitFork size={17} />Pivot Options</h3>
@@ -132,20 +182,30 @@ function PivotOptions({ comp, stats, championMeta, itemMeta, onOpenComp }) {
         Open Guide <ArrowUpRight size={15} />
       </button>}
     </div>
-    {!current ? <p>No other lineup shares two or more champions and changes the roster.</p> : <>
-      <p>These lineups keep the most champions from {comp.name}.</p>
+    <div className="pv-filters" role="group" aria-label="Pivot Priority">
+      <button type="button" aria-pressed={!reuse} onClick={() => setReuse(false)}>Keep Champions</button>
+      <button type="button" aria-pressed={reuse} onClick={() => setReuse(true)}>Reuse Items</button>
+    </div>
+    {reuse && !analysis ? <p>No recorded carry build with holder data in this sample. Use Plan Items to compare your own items.</p> :
+      !current ? <p>{reuse ? "No other lineup has a reported fit for these carry items." :
+        "No other lineup shares two or more champions and changes the roster."}</p> : <>
+      {reuse ? <p>Ranked by how many of {analysis.carry.name || stats.champion_names?.[analysis.carry.id] || analysis.carry.id}’s items fit, then by lineup changes.
+        {analysis.items.length < analysis.total && <> Holder data covers {analysis.items.length} of {analysis.total} items.</>}</p> :
+        <p>These lineups keep the most champions from {comp.name}.</p>}
       <div className="pv-choices">
-        {choices.map(({ target, count }) => (
+        {choices.map(({ comp: target, keep, matched }) => (
           <button type="button" key={target.sig} aria-pressed={current.sig === target.sig}
-                  aria-label={"Pivot to " + target.name} onClick={() => setSelected(target.sig)}>
+                  aria-label={"Pivot to " + target.name} onClick={() => setSelected({ ...selected, [reuse]: target.sig })}>
             <b>{target.name}</b>
-            <span>{count} shared{target.lineup_level && " · Lvl " + target.lineup_level}</span>
+            <span>{reuse && <strong>{matched}/{analysis.items.length} items · </strong>}{keep.length} {reuse ? "kept" : "shared"}{!reuse && target.lineup_level && " · Lvl " + target.lineup_level}</span>
             <span><strong style={{ color: metricColor("avg_placement", target.avg_placement) }}>
               {target.avg_placement.toFixed(2)}</strong> avg · {num(target.n)} boards</span>
           </button>
         ))}
       </div>
-      <SwapPlan from={comp} to={current} championMeta={championMeta} itemMeta={itemMeta} />
+      {reuse && <CarryTransfers choice={choice} unit={roster(comp, current, championMeta)}
+        {...{ stats, itemMeta, onOpenComp }} />}
+      <SwapPlan from={comp} to={current} championMeta={championMeta} itemMeta={itemMeta} rosterOnly={reuse} />
     </>}
   </section>;
 }
