@@ -80,13 +80,13 @@ test("compare two distinct comps and open one of their guides", async ({ page })
   await expect(page.getByRole("dialog").getByRole("region", { name: /^(Recommended Positioning|Sample Lineup)$/ })).toBeVisible();
 });
 
-test("keyboard search deep-links to a ranked comp and filters can be cleared", async ({ page }) => {
+test("Search Team Comps deep-links to the filtered rankings and filters can be cleared", async ({ page }) => {
   await page.goto("/");
   const name = await page.locator(".comp-title button").first().innerText();
   await page.keyboard.press("Control+k");
   const search = page.getByRole("searchbox", { name: "Search Pages and Game Data" });
   await search.fill(name);
-  await search.press("Enter");
+  await button(page, "Search Team Comps").click();
   const query = page.getByLabel("Search Comps, Champions, Traits or Items");
   await expect(query).toHaveValue(name);
   await page.reload();

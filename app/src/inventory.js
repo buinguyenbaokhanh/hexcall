@@ -6,6 +6,10 @@ const SHORT_NAMES = {
   GiantsBelt: "Belt", SparringGloves: "Gloves", Spatula: "Spatula", FryingPan: "Pan",
 };
 
+export function isRecipe(id, meta) {
+  return meta?.recipe?.length === 2 && meta.recipe.every(c => c?.id && c.id !== id);
+}
+
 export function componentIndex(itemMeta, setNumber, items) {
   const components = new Map();
   const recipes = [];
@@ -14,7 +18,7 @@ export function componentIndex(itemMeta, setNumber, items) {
   const ids = Object.keys(items || {});
   const useDA = ids.length ? ids.some((id) => id.startsWith("DA_")) : setNumber >= 18;
   for (const [id, meta] of Object.entries(itemMeta || {})) {
-    if (meta?.recipe?.length !== 2 || !meta.recipe.every((c) => c?.id && c.id !== id)) continue;
+    if (!isRecipe(id, meta)) continue;
     if (!items?.[id]) {
       const set = id.match(/^(?:DA_|TFT)(\d+)_/)?.[1];
       if (set && Number(set) !== Number(setNumber)) continue;

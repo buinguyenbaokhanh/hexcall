@@ -1,3 +1,16 @@
+.plan-items-link {
+  display: inline-flex; justify-content: center; align-items: center; gap: 4px;
+  padding: 6px 10px; min-height: 34px; border-radius: 8px; font-size: 12px; font-weight: 630;
+  color: var(--accent); background: #59e4d00d; border: 1px solid #59e4d033; white-space: nowrap;
+}
+.plan-items-link:hover, .plan-items-link:focus-visible { border-color: var(--accent); background: #59e4d01a; }
+.detail-tabs .plan-items-link { margin-left: auto; align-self: center; }
+.db-detail .plan-items-link { margin-left: auto; }
+@container detail (max-width: 635px) {
+  .comp-detail .detail-tabs:has(.plan-items-link) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .detail-tabs .plan-items-link { margin: 0; padding: 4px 2px; font-size: 11px; }
+}
+.ip-sort select { scroll-margin-block: calc(var(--header) + 12px) 95px; }
 .item-planner {
   --ip-active: color-mix(in srgb, var(--accent) 9%, var(--surface));
   --ip-border: color-mix(in srgb, var(--accent) 48%, var(--line));

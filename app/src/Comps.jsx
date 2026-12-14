@@ -1,3 +1,4 @@
+import { useListingState } from "./browse.jsx";
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, Eye, EyeOff, Bookmark, Check, ChevronDown, Columns2, Crown, BarChartHorizontal,
@@ -162,21 +163,21 @@ export default function Comps(props) {
   const firstTab = useRef(null);
   const tools = useRef(null);
   const openRow = useRef(null);
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useListingState("category", "");
   const [guide, setGuide] = useState(null);
-  const [tier, setTier] = useState("");
-  const [style, setStyle] = useState("");
-  const [minimum, setMinimum] = useState(0);
-  const [sort, setSort] = useState(DEFAULT_SORT);
-  const [expanded, setExpanded] = useState(null);
-  const [onlySaved, setOnlySaved] = useState(false);
+  const [tier, setTier] = useListingState("tier", "");
+  const [style, setStyle] = useListingState("style", "");
+  const [minimum, setMinimum] = useListingState("minimum", 0);
+  const [sort, setSort] = useListingState("sort", DEFAULT_SORT);
+  const [expanded, setExpanded] = useListingState("expanded", null);
+  const [onlySaved, setOnlySaved] = useListingState("onlySaved", false);
   const { saved, toggle, temporary } = useCompSet(stats.tft_set, "saved");
   const { saved: hidden, toggle: toggleHidden, temporary: hiddenTemporary } = useCompSet(stats.tft_set, "hidden");
-  const [showHidden, setShowHidden] = useState(false);
-  const [selected, setSelected] = useState(null);
+  const [showHidden, setShowHidden] = useListingState("showHidden", false);
+  const [selected, setSelected] = useListingState("selected", null);
   const [comparing, setComparing] = useState(false);
-  const [limit, setLimit] = useState(BATCH);
-  const [more, setMore] = useState(false);
+  const [limit, setLimit] = useListingState("limit", BATCH);
+  const [more, setMore] = useListingState("more", false);
   const [view, setView] = useState(() => {
     try {
       const layout = localStorage.getItem("hexcall:comp-layout");
@@ -227,7 +228,10 @@ export default function Comps(props) {
       bar.parentElement.scrollIntoView({ block: "start" });
     }
   }, [category, tier, query, minimum, style, sort, onlySaved]);
+  const sample = useRef(sliceId);
   useLayoutEffect(() => {
+    if (sample.current === sliceId) return;
+    sample.current = sliceId;
     setStyle("");
     setGuide(null);
     setComparing(false);

@@ -10,17 +10,18 @@ function read(key) {
 }
 
 function start(scope) {
-  return { scope, ...restoreInventory(scope, read) };
+  return { scope, ...restoreInventory(scope, scope ? read : () => null) };
 }
 
 export function useInventory(stats, itemMeta) {
-  const scope = stats.tft_set || stats.patch;
-  const index = useMemo(() => componentIndex(itemMeta, stats.tft_set, stats.items),
-    [itemMeta, stats.tft_set, stats.items]);
+  const scope = stats?.tft_set || stats?.patch;
+  const index = useMemo(() => componentIndex(itemMeta, stats?.tft_set, stats?.items),
+    [itemMeta, stats?.tft_set, stats?.items]);
   const [draft, dispatch] = useReducer(inventoryReducer, scope, start);
   if (draft.scope !== scope) dispatch({ type: "restore", draft: start(scope) });
 
   useEffect(() => {
+    if (!draft.scope) return;
     const key = "hexcall:inventory:" + draft.scope;
     // Persist even an empty inventory so a clear cannot revive an old draft.
     try {

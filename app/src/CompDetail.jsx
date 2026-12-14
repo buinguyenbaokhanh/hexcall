@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { ArrowUpRight, Loader2 } from "lucide-react";
+import { carryOf } from "./boardAdvice.js";
 import { FinalLevels, Matchups } from "./CompContext.jsx";
 import QuickStart from "./QuickStart.jsx";
 import GuideTips from "./GuideTips.jsx";
@@ -59,6 +60,10 @@ export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, champio
       <div className="detail-tabs" role="group" aria-label="Build Guide">
         {groups.map(([label, ids]) => <button type="button" key={label} onClick={() => setPane(ids[0])}
           aria-pressed={ids.includes(pane)}>{label}</button>)}
+        {comp.sig && carryOf(comp) && <a className="plan-items-link" href={"#/advisor?" + new URLSearchParams({ compare: comp.sig })}
+          title={"Compare recipes for " + comp.name + " in Build Advisor"}>
+          Plan Items <ArrowUpRight size={14} aria-hidden />
+        </a>}
       </div>
       <div className="detail-body">
         {active.length > 1 && <div className="detail-subtabs">

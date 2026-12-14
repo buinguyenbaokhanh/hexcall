@@ -214,6 +214,40 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
   const reveal = useRef(false);
   const selectedRow = useRef(null);
   const result = useRef(null);
+  const compareSelect = useRef(null);
+  const [link, setLink] = useState(null);
+
+  // Read links only once the recipe catalogue is available. A guide opened
+  // from the Advisor can also link back while this component stays mounted.
+  useEffect(() => {
+    function openPlan() {
+      const prefix = "#/advisor?";
+      if (!location.hash.startsWith(prefix)) return;
+      const params = new URLSearchParams(location.hash.slice(prefix.length));
+      if (!params.has("item") && !params.has("compare")) return;
+      const recipe = recipes.find(r => r.id === params.get("item"));
+      const comp = targets.find(t => t.sig === params.get("compare"));
+      setLink({ kind: params.has("item") ? "recipe" : "comp", found: !!(recipe || comp) });
+      setView(recipe ? { selected: recipe.id, query: recipe.name, tab: "all", compare: "" }
+        : { ...cleanView, compare: comp?.sig || "" });
+      // A link selects a view, never adds items or replays on refresh.
+      params.delete("item");
+      params.delete("compare");
+      history.replaceState(history.state, "", params.size ? prefix + params : "#/advisor");
+    }
+    openPlan();
+    window.addEventListener("hashchange", openPlan);
+    return () => window.removeEventListener("hashchange", openPlan);
+  }, [recipes, targets, setView]);
+  // A single recipe shortens the list on mobile. Focus the destination
+  // after that list has reflowed so the item name stays visible.
+  useEffect(() => {
+    if (!link?.found) return;
+    const recipe = link.kind === "recipe";
+    const el = recipe ? result.current : compareSelect.current;
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: recipe ? "start" : "nearest" });
+  }, [link]);
   // A recipe action can collapse a long mobile list. Keep the result
   // in view without remounting its holder filter when the tab changes.
   useEffect(() => {
@@ -290,6 +324,10 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
     withMatches={showPicks} {...{ stats, inventory, target, edit, craft, addBuilt, championMeta, onOpenComp }} />;
   return (
     <div className="item-planner">
+      {link && !link.found && <div className="feed-message" role="status">
+        The linked {link.kind} is unavailable in this sample.
+        <button type="button" onClick={() => setLink(null)}>Dismiss</button>
+      </div>}
       <section className="ip-panel ip-inventory">
         <div className="ip-header">
           <h2>Your Components <span>{held}</span></h2>
@@ -359,7 +397,7 @@ function PlannerBoard({ inventory, stats, championMeta, itemMeta, onOpenComp, co
             <h2><Boxes size={17} /> Recipes</h2>
             <label>Compare For
               <span className="ip-select">
-                <select aria-label="Compare For" value={target?.sig || ""} onChange={e => {
+                <select ref={compareSelect} aria-label="Compare For" value={target?.sig || ""} onChange={e => {
                   setView({ compare: e.target.value, selected: null, tab: term ? "all" : null });
                 }}>
                   <option value="">All Comps</option>

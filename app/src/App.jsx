@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
-  AlertTriangle, Clock3, ChevronDown, CircleHelp, Database, Globe2,
+  AlertTriangle, Clock3, ChevronDown, Database, Globe2,
   RefreshCw, Search, WifiOff, Layers, PanelLeftClose, PanelLeftOpen, Monitor,
 } from "lucide-react";
 import { ChampionProvider } from "./ChampionPeek.jsx";
 import { PairingProvider } from "./Pairings.jsx";
 import SiteSearch from "./SiteSearch.jsx";
+import { ListingVisit, useBrowseHistory } from "./browse.jsx";
 import Navigation, { clearCompLink, currentPage, pageFor, sharedComp } from "./Navigation.jsx";
 import Review from "./Review.jsx";
 import CompBuild from "./CompBuild.jsx";
 import { CompName } from "./CompLabels.jsx";
+import useInventory from "./useInventory.js";
 import Advisor from "./Advisor.jsx";
 import AugmentsTab from "./Augments.jsx";
 import ChampionsTab from "./Champions.jsx";
@@ -124,10 +126,12 @@ export default function App() {
   const { manifest, stats, sliceId, busy, failed, refresh } = useStatsFeed(pendingComp?.sliceId);
   const version = manifest && (manifest.generated_at || "current");
   const items = useCatalog("item-meta", version);
+  const inventory = useInventory(stats, items.data);
   const champions = useCatalog("champion-meta", version);
   const augments = useCatalog("augment-meta", version);
   const traits = useCatalog("trait-meta", version);
-  const [tab, setTab] = useState(currentPage);
+  const { visit, leave, link, mountKey } = useBrowseHistory(currentPage(), sliceId);
+  const tab = visit.page;
   const [searchOpen, setSearchOpen] = useState(false);
   const [guideCode, setGuideCode] = useState();
   const [openComp, setOpenComp] = useState(null);
@@ -175,7 +179,7 @@ export default function App() {
     // filters, item selection and scroll position without a hash navigation.
     if (next) {
       const { sig, name, initialItem, initialHolder, initialLevel, initialPlan, initialPane } = next;
-      const state = { hexcallGuide: { sig, name, initialItem, initialHolder, initialLevel, initialPlan, initialPane }, sliceId };
+      const state = { hexcallVisit: visit.key, hexcallGuide: { sig, name, initialItem, initialHolder, initialLevel, initialPlan, initialPane }, sliceId };
       if (window.history.state?.hexcallGuide) window.history.replaceState(state, "");
       else window.history.pushState(state, "");
       setOpenComp(state.hexcallGuide);
@@ -195,19 +199,18 @@ export default function App() {
         setSearchOpen((open) => !open);
       }
     }
-    function onRoute() {
-      setTab(currentPage());
+    function onRoute(event) {
+      leave(currentPage(), event.oldURL);
       setPendingComp(sharedComp());
       setMissingComp(false);
       setSearchOpen(false);
-      setOpenComp(null);
+      setOpenComp(window.history.state?.sliceId === sliceId ? window.history.state?.hexcallGuide : null);
       setShowInfo(false);
       mainRef.current?.focus({ preventScroll: true });
-      window.scrollTo(0, 0);
     }
     function onHistory(e) {
       setGuideCode(undefined);
-      setOpenComp(e.state?.hexcallGuide || null);
+      setOpenComp(e.state?.sliceId === sliceId ? e.state?.hexcallGuide : null);
     }
     window.addEventListener("popstate", onHistory);
     window.addEventListener("hashchange", onRoute);
@@ -217,7 +220,7 @@ export default function App() {
       window.removeEventListener("hashchange", onRoute);
       window.removeEventListener("keydown", shortcut);
     };
-  }, []);
+  }, [leave, sliceId]);
   useEffect(() => { setOpenComp(null); }, [setNumber, sliceId]);
   useEffect(() => {
     if (!pendingComp || busy || failed || !stats) return;
@@ -255,7 +258,7 @@ export default function App() {
             </button>}
           </div>
           <button className="jump-trigger" onClick={() => setSearchOpen(true)} aria-haspopup="dialog" aria-label="Search HexCall">
-            <Search size={17} /><span>Search HexCall…</span>
+            <Search size={17} /><span>Search Comps, Items, Champions…</span><span className="search-short">Search</span>
             <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd>
           </button>
           <div className="header-tools">
@@ -275,15 +278,13 @@ export default function App() {
             <button className="icon-btn" onClick={retryFeed} disabled={busy} title="Refresh Data" aria-label="Refresh Data">
               <RefreshCw size={17} className={busy ? "animate-spin" : ""} />
             </button>
-            <button className="icon-btn header-info" onClick={() => setShowInfo(true)} title="How HexCall Works" aria-label="How HexCall Works">
-              <CircleHelp size={19} />
-            </button>
           </div>
         </div>
       </header>
 
       <div className="workspace-shell" data-compact={compactNav || focusMode} data-focus={focusMode}>
-        <Navigation active={tab} onInfo={() => setShowInfo(true)} />
+        <Navigation active={tab} link={link} count={inventory.items.length} onInfo={() => setShowInfo(true)}
+                    compact={focusMode} onCompact={toggleFocus} busy={busy} onRefresh={retryFeed} />
         <div className="content-wrap">
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
             <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region }} />
@@ -303,9 +304,9 @@ export default function App() {
               <AlertTriangle size={18} />Some reference data couldn’t load.
               <button onClick={() => failedCatalogs.forEach((c) => c.retry())}>Retry</button>
             </div>}
-            {stats && <React.Fragment key={setNumber}>
+            {stats && <ListingVisit key={setNumber + ":" + mountKey} visit={visit}>
               {tab === "comps" && <CompsTab stats={stats} {...catalogs} {...source} version={version} onOpenComp={changeComp} />}
-              {tab === "advisor" && <Advisor stats={stats} {...catalogs} onOpenComp={changeComp}
+              {tab === "advisor" && <Advisor inventory={inventory} stats={stats} {...catalogs} onOpenComp={changeComp}
                                              catalogLoading={augments.loading} onRetry={augments.retry}
                                              itemsLoading={items.loading} retryItems={items.retry} />}
               {tab === "augments" && <AugmentsTab {...catalogs} catalogLoading={augments.loading} onRetry={augments.retry} />}
@@ -314,7 +315,7 @@ export default function App() {
               {tab === "traits" && <TraitsTab stats={stats} {...catalogs} />}
               {tab === "trends" && <TrendsTab stats={stats} {...source} traitMeta={traits.data} itemMeta={items.data} />}
               {tab === "review" && <Review stats={stats} {...source} traitMeta={traits.data} />}
-            </React.Fragment>}
+            </ListingVisit>}
           </main>
           <footer className="site-footer">
             <p>HexCall isn't endorsed by Riot Games and doesn't reflect the views or opinions of
@@ -332,7 +333,7 @@ export default function App() {
       </div>
 
       {!staticMode && stats && <ChatDock {...source} datasetLabel={`Set ${setNumber} · Patch ${patch}`} tabLabel={page.navLabel || page.title} />}
-      {searchOpen && <SiteSearch onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
+      {searchOpen && <SiteSearch onOpenComp={changeComp} onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
       {comp && <Dialog title={<CompName comp={comp} name={openComp.name} />} onClose={() => changeComp(null)} wide
                        actions={<CompCopyActions linkOnly={guideCode === null} comp={{ ...comp, lineup_code:guideCode ?? comp.lineup_code, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact />}>
         <CompBuild onCode={setGuideCode} key={openComp.sig} initialLevel={openComp.initialLevel} initialPlan={openComp.initialPlan} initialPane={openComp.initialPane}
