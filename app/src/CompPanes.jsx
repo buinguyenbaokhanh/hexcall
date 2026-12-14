@@ -94,19 +94,20 @@ function Browser({ kind, entries, first, columns, row, children, onChange }) {
   );
 }
 
-export function ItemsPane({ view, itemMeta, championMeta, initialItem, onItemChange }) {
+export function ItemsPane({ view, itemMeta, championMeta, initialItem, initialHolder, selectedItem = initialItem, onItemChange }) {
   const entries = (view.top_items || []).map(i => ({
     ...i, key: i.id, label: itemMeta?.[i.id]?.name || i.name || i.id,
     caption: num(i.n) + " Copies",
   }));
   if (!entries.length) return <p className="ci-note">Too few items were recorded to compare.</p>;
   const most = Math.max(...entries.map(i => i.n), 1);
+  const holderName = h => championMeta?.[h.id]?.name || h.name || h.id;
   const art = (item, size) => (
     <ItemIcon src={itemMeta?.[item.id]?.icon || item.icon} name={item.label}
               size={size} meta={itemMeta?.[item.id]} />
   );
   return (
-    <Browser kind="Item" entries={entries} first={initialItem || entries[0].key} onChange={onItemChange} columns={["Copies", "Avg. Place"]}
+    <Browser kind="Item" entries={entries} first={selectedItem || entries[0].key} onChange={onItemChange} columns={["Copies", "Avg. Place"]}
              row={i => <>
                <span>{art(i, 30)}{i.label}</span>
                <span className="ci-volume">{num(i.n)}
@@ -116,6 +117,10 @@ export function ItemsPane({ view, itemMeta, championMeta, initialItem, onItemCha
              </>}>
       {item => {
         const holders = [...(item.holders || [])].sort((a, b) => b.n - a.n);
+        // The advisor's pick belongs to one item. Only use evidence from this view.
+        const pick = initialHolder && item.id === initialItem
+          ? holders.find(h => h.id === initialHolder && h.n > 0) : null;
+        const featured = pick || holders[0];
         const recipe = itemMeta?.[item.id]?.recipe;
         const other = item.n - holders.reduce((sum, h) => sum + h.n, 0);
         return <>
@@ -139,14 +144,18 @@ export function ItemsPane({ view, itemMeta, championMeta, initialItem, onItemCha
           {holders.length > 0 ? (
             <>
               <p className="ci-answer">
-                <strong>{championMeta?.[holders[0].id]?.name || holders[0].name || holders[0].id}</strong>
-                {" held "}<b>{num(holders[0].n)} of {num(item.n)}</b> copies in this comp.
+                {pick && "Build Advisor · "}
+                <strong>{holderName(featured)}</strong>
+                {" held "}<b>{num(featured.n)} of {num(item.n)}</b> copies in this comp.
+                {pick && holders[0].n > pick.n && <span className="ci-overall">
+                  Most common across variants · <b>{holderName(holders[0])}</b> ({num(holders[0].n)} copies)
+                </span>}
               </p>
               <div className="ci-row ci-label">
                 <span>Holder</span><span>Copies</span><span>Share</span><span>Avg. Place</span>
               </div>
               {holders.map(h => (
-                <div className="ci-row" key={h.id}>
+                <div className="ci-row" key={h.id} aria-current={h === pick || undefined}>
                   <Unit unit={h} championMeta={championMeta} />
                   <span>{num(h.n)}</span>
                   <span className="ci-volume">{pct(h.n / item.n)}

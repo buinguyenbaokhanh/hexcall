@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  adjustCounts, componentIndex, countsOf, inventoryView, missingFrom, restoreInventory,
+  adjustCounts, componentIndex, countsOf, inventoryReducer, inventoryView, missingFrom, restoreInventory,
 } from "../src/inventory.js";
 
 const tear = { id: "DA_Component_TearOfTheGoddess", name: "Tear Of The Goddess" };
@@ -14,6 +14,12 @@ const meta = {
 };
 const stats = { items: { DA_BlueBuff: {} }, item_names: { DA_Artifact: "Artifact" } };
 const { components, recipes } = componentIndex(meta, 19, stats.items);
+const clean = { selected: null, tab: null, query: "", compare: "" };
+const choice = { selected: "DA_BlueBuff", tab: "all", query: "bb", compare: "My Comp" };
+const reload = draft => restoreInventory(19, key => {
+  assert.equal(key, "hexcall:inventory:19");
+  return JSON.parse(JSON.stringify(draft));
+});
 
 test("the current recipe set includes recipes missing from the chosen regional sample", () => {
   assert.deepEqual(components.map(c => c.short), ["Sword", "Tear"]);
@@ -39,14 +45,18 @@ test("legacy planner and advisor drafts merge once per set, even after clearing 
   const store = {
     "hexcall:planner:19": { [tear.id]: 2 },
     "hexcall:planner:19:built": { DA_BlueBuff: 1 },
+    "hexcall:planner:19:view": choice,
     "hexcall:advisor:19:game": { items: [tear.id, "DA_BlueBuff", "DA_BlueBuff", "DA_Artifact"] },
   };
   const read = key => store[key];
-  const { counts } = restoreInventory(19, read);
+  const { counts, view } = restoreInventory(19, read);
+  assert.deepEqual(view, choice);
   assert.deepEqual(counts, { [tear.id]: 2, DA_BlueBuff: 2, DA_Artifact: 1 });
-  assert.deepEqual(restoreInventory(20, read), { counts: {}, previous: null });
+  assert.deepEqual(restoreInventory(20, read), { counts: {}, view: clean, previous: null });
   store["hexcall:inventory:19"] = { counts: {}, previous: counts };
-  assert.deepEqual(restoreInventory(19, read), { counts: {}, previous: counts });
+  const migrated = restoreInventory(19, read);
+  assert.deepEqual(migrated, { counts: {}, view, previous: { counts, view } });
+  assert.deepEqual(reload(migrated), migrated);
 });
 
 test("a missing catalogue cannot discard a draft, and invalid stored counts are ignored", () => {
@@ -57,4 +67,42 @@ test("a missing catalogue cannot discard a draft, and invalid stored counts are 
   assert.deepEqual(inventoryView(counts, components, stats, meta), {
     have: { [tear.id]: 1 }, built: { DA_Shojin: 1 }, items: [tear.id, "DA_Shojin"],
   });
+});
+
+test("undo restores the original recipe and comparison after crafting, browsing and reloading", () => {
+  const original = { counts: countsOf([tear.id, tear.id]), view: choice, previous: null };
+  const built = inventoryReducer(original, {
+    type: "commit", have: {}, built: { DA_BlueBuff: 1 },
+    nextView: { selected: "DA_BlueBuff", tab: "all", query: "" },
+  });
+  assert.deepEqual(built.view, { ...choice, query: "" });
+  const searched = inventoryReducer(built, { type: "view", next: { query: "shojin", selected: null } });
+  const switched = inventoryReducer(searched, { type: "view", next: v => ({ compare: v.compare + " 2" }) });
+  assert.deepEqual(switched.view, { ...choice, query: "shojin", selected: null, compare: "My Comp 2" });
+  const undone = inventoryReducer(reload(switched), { type: "undo" });
+  assert.deepEqual(undone, original);
+  assert.equal(inventoryReducer(undone, { type: "undo" }), undone);
+});
+
+test("clear and clear board both preserve a single undo snapshot with all view fields", () => {
+  const original = { counts: countsOf([sword.id, "DA_BlueBuff"]), view: choice, previous: null };
+  for (const action of [
+    { type: "commit", have: {}, built: {}, nextView: clean },
+    { type: "replaceItems", items: [], reset: true },
+  ]) {
+    const cleared = reload(inventoryReducer(original, action));
+    assert.deepEqual(cleared.counts, {});
+    assert.deepEqual(cleared.view, clean);
+    assert.deepEqual(inventoryReducer(cleared, { type: "undo" }), original);
+  }
+});
+
+test("board edits reset filters but only an explicit reset drops the comparison", () => {
+  const original = { counts: countsOf([tear.id, tear.id, sword.id]), view: choice, previous: null };
+  const changed = inventoryReducer(original, { type: "replaceItems", items: [tear.id, tear.id] });
+  assert.deepEqual(changed.view, { ...choice, tab: null, query: "" });
+  assert.deepEqual(inventoryReducer(reload(changed), { type: "undo" }), original);
+  const emptied = inventoryReducer(changed, { type: "replaceItems", items: [] });
+  assert.deepEqual(emptied.view, { ...clean, compare: choice.compare });
+  assert.deepEqual(inventoryReducer(reload(emptied), { type: "undo" }), { ...changed, previous: null });
 });

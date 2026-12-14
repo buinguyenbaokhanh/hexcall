@@ -46,7 +46,7 @@ function Section({ title, note, children }) {
 export default function CompBuild({
   apiBase, staticMode, sliceId, slug, selectedAugments, augmentNames,
   augmentIcons = {}, itemMeta = {}, traitMeta = {}, augmentMeta = {},
-  compPairs = [], baseline, championMeta, version, comp, stats, onOpenComp, initialPane, initialLevel, initialItem, initialPlan, onCode,
+  compPairs = [], baseline, championMeta, version, comp, stats, onOpenComp, initialPane, initialLevel, initialItem, initialHolder, initialPlan, onCode,
 }) {
   const [doc, setDoc] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -201,7 +201,7 @@ export default function CompBuild({
         </p>
       )}
 
-      <CompPanels key={lens} inGuide initialLevel={initialLevel} initialItem={initialItem} initialPlan={initialPlan} onCode={onCode}
+      <CompPanels key={lens} inGuide initialLevel={initialLevel} initialItem={initialItem} initialHolder={initialHolder} initialPlan={initialPlan} onCode={onCode}
                   initialPane={initialPane} augmentMeta={augmentMeta} sliceId={sliceId} boardCode={lens === "base" ? comp.lineup_code : null}
                   comp={planComp} stats={stats} onOpenComp={onOpenComp}
                   view={view} championMeta={championMeta} traitMeta={traitMeta} itemMeta={itemMeta} />

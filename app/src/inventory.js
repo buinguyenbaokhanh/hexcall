@@ -69,18 +69,63 @@ function restoredCounts(value) {
     id && !(id in Object.prototype) && Number.isSafeInteger(n) && n > 0 && n <= 1000));
 }
 
+function plannerView(view) {
+  return {
+    selected: typeof view?.selected === "string" && view.selected ? view.selected : null,
+    tab: ["all", "ready", "close"].includes(view?.tab) ? view.tab : null,
+    query: typeof view?.query === "string" ? view.query : "",
+    compare: typeof view?.compare === "string" ? view.compare : "",
+  };
+}
+
 export function restoreInventory(scope, read) {
+  const key = "hexcall:planner:" + scope;
   const saved = read("hexcall:inventory:" + scope);
+  // Older versions persisted the view separately and only kept counts for
+  // Undo. Once migrated, the combined snapshot is authoritative even on Clear.
+  const view = plannerView(saved?.view === undefined ? read(key + ":view") : saved.view);
   if (saved?.counts) {
-    return { counts: restoredCounts(saved.counts), previous: saved.previous ? restoredCounts(saved.previous) : null };
+    const prior = saved.previous;
+    const previous = prior ? {
+      counts: restoredCounts(prior.counts ?? prior),
+      view: prior.counts ? plannerView(prior.view) : view,
+    } : null;
+    return { counts: restoredCounts(saved.counts), view, previous };
   }
   // An old Advisor draft could already contain a copy of Planner's items.
   // Keep the larger multiplicity of each ID so overlapping copies count once.
-  const key = "hexcall:planner:" + scope;
   const counts = { ...restoredCounts(read(key)), ...restoredCounts(read(key + ":built")) };
   const board = countsOf(read("hexcall:advisor:" + scope + ":game")?.items);
   for (const [id, n] of Object.entries(board)) counts[id] = Math.max(counts[id] || 0, n);
-  return { counts, previous: null };
+  return { counts, view, previous: null };
+}
+
+export function inventoryReducer(draft, action) {
+  const { counts, view, previous } = draft;
+  switch (action.type) {
+    case "restore":
+      return action.draft;
+    case "view": {
+      // Browsing or typing after a craft should not consume its Undo.
+      const next = typeof action.next === "function" ? action.next(view) : action.next;
+      return { ...draft, view: plannerView({ ...view, ...next }) };
+    }
+    case "undo":
+      return previous ? { ...draft, ...previous, previous: null } : draft;
+    case "replaceItems":
+      // Board edits reset the search and tab. Keep a selected recipe while
+      // items remain and keep the target comp even after the last removal.
+      // Clear Board & Items explicitly resets both.
+      return { ...draft, counts: countsOf(action.items), previous: { counts, view },
+        view: plannerView(action.reset ? {} : {
+          compare: view.compare, selected: action.items.length ? view.selected : null,
+        }) };
+    case "commit":
+      return { ...draft, counts: { ...action.have, ...action.built }, previous: { counts, view },
+        view: plannerView({ compare: view.compare, ...action.nextView }) };
+    default:
+      return draft;
+  }
 }
 
 export function inventoryView(counts, components, stats, itemMeta) {

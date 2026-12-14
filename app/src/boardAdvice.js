@@ -30,7 +30,28 @@ function canCraft(parts, counts) {
   return counts.has(a.id) && counts.get(b.id) >= (a.id === b.id ? 2 : 1);
 }
 
-function itemPlan(comp, inventory, itemMeta, core, focusId) {
+// Use the same evidence in recipe comparisons and in the suggested lineup.
+// A named carry takes precedence only when it actually held that item.
+export function lineupHolder(comp, itemId, preferCarry = false) {
+  const item = comp.item_uses?.[itemId];
+  if (!(item?.n > 0)) return undefined;
+  const core = lineup(comp);
+  const holders = (item.holders || []).filter(h => h.n > 0 && core.includes(h.id));
+  if (preferCarry) {
+    const carry = carryOf(comp);
+    const preferred = holders.find(h => h.id === carry);
+    if (preferred) return preferred;
+  }
+  return holders.sort((a, b) => b.n - a.n || a.id.localeCompare(b.id, "en"))[0];
+}
+
+function slotsNeeded(id, meta) {
+  // Current and radiant Thief's Gloves can have empty descriptions.
+  return /thiefs?gloves/i.test(id) || /thief['’]?s gloves/i.test(meta?.name)
+    || /consumes 3 item slots/i.test(meta?.description) ? 3 : 1;
+}
+
+function itemPlan(comp, inventory, itemMeta, focusId, targetSig) {
   const { counts, components } = inventory;
   const carry = carryOf(comp);
   const available = [];
@@ -40,8 +61,7 @@ function itemPlan(comp, inventory, itemMeta, core, focusId) {
     // An explicit null means the planner is previewing an unavailable recipe.
     // Only suggest a different craft when the caller left the choice open.
     if (!held && ((focusId !== undefined && id !== focusId) || !canCraft(itemMeta[id]?.recipe, counts))) continue;
-    const holder = (item.holders || []).filter(h => h.n > 0 && core.includes(h.id))
-      .sort((a, b) => b.n - a.n)[0];
+    const holder = lineupHolder(comp, id, id === focusId && !!targetSig && comp.sig === targetSig);
     if (!holder) continue;
     // Rank by how often the holder uses this item per board AND how much of
     // the item's usage belongs to that holder. Discount small counts so a
@@ -54,19 +74,37 @@ function itemPlan(comp, inventory, itemMeta, core, focusId) {
     // towards lobby average (4.5) and cap its influence for rare pairings.
     const placement = Number.isFinite(holder.avg)
       ? Math.max(-1.5, Math.min(1.5, 4.5 - holder.avg)) * holder.n / (holder.n + 100) : 0;
-    const value = (3 * perBoard + 2 * share + carryBonus + 0.4 * placement) * (held ? 1 : 0.65);
+    // Confirming a selected craft changes the inventory, not its fit.
+    const value = (3 * perBoard + 2 * share + carryBonus + 0.4 * placement)
+      * (held || id === focusId ? 1 : 0.65);
     available.push({ id, holder, held, copies: counts.get(id) || 1, value, n: item.n });
   }
   // One row per item type, even with duplicate copies. A single proposed
   // craft keeps the same component from being spent on two alternatives.
-  const found = available.sort((a, b) => b.value - a.value || b.holder.n - a.holder.n);
+  const found = available.sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId)
+    || b.value - a.value || b.holder.n - a.holder.n || a.id.localeCompare(b.id, "en"));
   const craft = found.find(item => !item.held);
-  const gear = found.filter(item => item.held || item === craft);
-  if (focusId) gear.sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId));
-  return gear;
+  // Per-item frequencies do not describe a single joint loadout. Reserve
+  // slots for the focused item, then the strongest compatible pairings.
+  // Copies are an inventory count, not a claim that all copies went here.
+  const occupied = new Map();
+  const gear = [], alternatives = [];
+  for (const entry of found) {
+    if (!entry.held && entry !== craft) continue;
+    const holder = entry.holder.id;
+    const slots = (occupied.get(holder) || 0) + slotsNeeded(entry.id, itemMeta[entry.id]);
+    if (slots > 3) alternatives.push(entry);
+    else {
+      occupied.set(holder, slots);
+      gear.push(entry);
+    }
+  }
+  const unmatched = [...counts.keys()].filter(id => !components.has(id)
+    && !available.some(entry => entry.id === id)).sort();
+  return { gear, alternatives, unmatched };
 }
 
-export function rankForGame(comps, game, itemMeta = {}, focusId) {
+export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
   if (!hasGame(game)) return comps;
   const inventory = game.items.length ? inventoryFor(game.items, itemMeta) : null;
   return comps.map(comp => {
@@ -74,7 +112,8 @@ export function rankForGame(comps, game, itemMeta = {}, focusId) {
     const carry = carryOf(comp);
     const keep = game.owned.filter(id => core.includes(id));
     const blocked = game.contested.filter(id => core.includes(id));
-    const gear = inventory ? itemPlan(comp, inventory, itemMeta, core, focusId) : [];
+    const { gear, alternatives, unmatched } = inventory ? itemPlan(comp, inventory, itemMeta, focusId, targetSig)
+      : { gear: [], alternatives: [], unmatched: [] };
     // Favour commonly played units, with a stronger signal for a named carry.
     const units = keep.reduce((sum, id) => sum + (id === carry ? 5 :
       1 + 2 * (comp.board?.find(u => u.id === id)?.play_rate || 0)), 0);
@@ -89,10 +128,11 @@ export function rankForGame(comps, game, itemMeta = {}, focusId) {
     const score = (comp.fit || 0) + units + items - contested - stretch;
     const coversFocus = !!focusId && gear[0]?.id === focusId;
     const heldCount = gear.filter(g => g.held).length;
-    return { ...comp, match: { keep, blocked, gear, score, gap, coversFocus, heldCount } };
+    return { ...comp, match: { keep, blocked, gear, alternatives, unmatched, score, gap, coversFocus, heldCount } };
   }).sort((a, b) => Number(b.match.coversFocus) - Number(a.match.coversFocus)
     || b.match.gear.length - a.match.gear.length || b.match.heldCount - a.match.heldCount
-    || b.match.score - a.match.score || a.avg_placement - b.avg_placement);
+    || b.match.score - a.match.score || a.avg_placement - b.avg_placement
+    || (a.sig || a.name || "").localeCompare(b.sig || b.name || "", "en"));
 }
 
 // Keep unsupported boards available to ordinary browsing, but don't call a

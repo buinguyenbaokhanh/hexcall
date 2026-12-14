@@ -63,6 +63,20 @@ test("a level 10 cap names a cheaper fallback and a route from the actual plans"
   assert.deepEqual(carryPath(levelPlans({ view, comp }), "Piano"), []);
 });
 
+test("Advisor and Quick Start rank the same holders while an augment cut keeps its own rates", () => {
+  const summary = {
+    ...comp, n: 600, lineup_ids: ids, lineup_level: 10,
+    profile: { ...comp.profile, champion_ids: ids, three_stars: [] },
+    board: ids.filter(id => id !== "Scout").map(id => ({ id, play_rate: id === "Singer" ? .9 : .6 })),
+    item_uses: { staff: view.top_items[0] },
+  };
+  const base = { ...view, boards: 600, units: [...summary.board, { id: "Scout", play_rate: .4 }] };
+  const plans = detail => levelPlans({ comp: summary, championMeta, view: detail });
+  assert.deepEqual(plans(base), plans());
+  assert.equal(plans()[0].holder, "Singer");
+  assert.equal(plans({ ...view, boards: 150, carry_changed: false })[0].holder, "Scout");
+});
+
 test("the path avoids repeat portraits and distinguishes damage dealers from compatible holders", () => {
   const finish = { level: 8, observed: true, holder: "Keys", ids: ["Keys"] };
   assert.deepEqual(carryPath([{ level: 4, holder: "Keys" }, finish], "Keys"), [

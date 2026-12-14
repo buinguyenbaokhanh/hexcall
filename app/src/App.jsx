@@ -104,8 +104,8 @@ function Guide({ onClose, stats, label, region }) {
         <p>Base stats describe a one-star champion before items. Ranked results cover all boards containing that champion in the selected sample. Gold stars in Quick Start mark champions that reached three stars more than half the time in this comp. Items in This Comp shows a recorded combination for that comp. Ranked Build shows an example from the wider sample.</p>
         <h3>Building a Team</h3>
         <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. The overlapping squares copy the sampled lineup. Use Copy Board Code to import the champions you are currently viewing. The codes include champions only. The chain icon copies a link to the guide with the same ranked sample. Use Show Hidden to restore a comp you hid.</p>
-        <p>Build Advisor combines the Item Planner and comp matches. Choose components to compare recipes, or search for a finished item. Select a recipe to see its holders and what would be left over. Use Components moves it to Built Items. Undo reverses the last inventory edit.</p>
-        <p>Compare For switches from overall placement to the number of item copies on a specific carry. Comp matches consider your selected recipe and built items, plus any board and augment details you add. Use the planner to practise builds and review choices. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
+        <p>Build Advisor combines the Item Planner and comp matches. Choose components to compare recipes, or search for a finished item. Select a recipe to see its holders and what would be left over. Use Components moves it to Built Items. Undo restores your previous inventory, recipe, search and comp selection.</p>
+        <p>Ready recipes with a reported holder come first. All Comps sorts these by average placement. Choose a comp to prioritise its carry, then other holders in that lineup, by number of copies. Select an item in a match to see the holder data. Comp placements cover all sampled boards and don’t measure an augment’s effect.</p>
         <h3>Data Coverage</h3>
         {stats && <p>{label} · {stats.sample_size.toLocaleString()} boards.
           {region && ` Coverage includes ${region.long}.`}
@@ -174,8 +174,8 @@ export default function App() {
     // Give locally opened guides one history entry. Back restores the same page,
     // filters, item selection and scroll position without a hash navigation.
     if (next) {
-      const { sig, name, initialItem, initialLevel, initialPlan, initialPane } = next;
-      const state = { hexcallGuide: { sig, name, initialItem, initialLevel, initialPlan, initialPane }, sliceId };
+      const { sig, name, initialItem, initialHolder, initialLevel, initialPlan, initialPane } = next;
+      const state = { hexcallGuide: { sig, name, initialItem, initialHolder, initialLevel, initialPlan, initialPane }, sliceId };
       if (window.history.state?.hexcallGuide) window.history.replaceState(state, "");
       else window.history.pushState(state, "");
       setOpenComp(state.hexcallGuide);
@@ -335,7 +335,8 @@ export default function App() {
       {searchOpen && <SiteSearch onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
       {comp && <Dialog title={<CompName comp={comp} name={openComp.name} />} onClose={() => changeComp(null)} wide
                        actions={<CompCopyActions linkOnly={guideCode === null} comp={{ ...comp, lineup_code:guideCode ?? comp.lineup_code, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact />}>
-        <CompBuild onCode={setGuideCode} key={openComp.sig} initialLevel={openComp.initialLevel} initialPlan={openComp.initialPlan} initialPane={openComp.initialPane} initialItem={openComp.initialItem} {...source} {...catalogs} comp={{ ...comp, sig: openComp.sig, name: openComp.name }}
+        <CompBuild onCode={setGuideCode} key={openComp.sig} initialLevel={openComp.initialLevel} initialPlan={openComp.initialPlan} initialPane={openComp.initialPane}
+                   initialItem={openComp.initialItem} initialHolder={openComp.initialHolder} {...source} {...catalogs} comp={{ ...comp, sig: openComp.sig, name: openComp.name }}
                    stats={stats} onOpenComp={changeComp} version={version} slug={stats.comp_slugs?.[openComp.sig]}
                    selectedAugments={[]} augmentNames={stats.augment_names} augmentIcons={stats.augment_icons}
                    compPairs={(stats.augment_comp_pairs || []).filter((p) => p.comp === openComp.sig)}

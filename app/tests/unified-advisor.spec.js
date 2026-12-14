@@ -73,3 +73,46 @@ test("adding an existing item keeps loose components and makes it available in t
   await expect(button(page, "Remove Blue Buff from Items")).toHaveCount(0);
   await expect(button(page, "Remove Recurve Bow from Items")).toBeVisible();
 });
+
+test("a manual recipe survives crafting, Undo, and reopening the holder in the guide", async ({ page }) => {
+  for (const part of ["B.F. Sword", "Recurve Bow", "Sparring Gloves"]) await button(page, "Add " + part).click();
+  const pick = page.locator(".ip-row").nth(1);
+  const name = await pick.getAttribute("aria-label");
+  await pick.click();
+  const match = page.locator(".advisor-board[data-featured] .advisor-open");
+  const comp = await match.getAttribute("aria-label");
+  const holder = await itemFit(page).locator("b").innerText();
+  await button(page, "Use Components").click();
+  await expect(match).toHaveAccessibleName(comp);
+  await page.reload();
+  await button(page, "Undo").click();
+  await expect(selectedRecipe(page)).toHaveAccessibleName(name);
+  await expect(match).toHaveAccessibleName(comp);
+  await expect(itemFit(page)).toContainText("Craft " + name + " for " + holder);
+  await itemFit(page).click();
+  const guide = page.getByRole("dialog");
+  await expect(guide.locator(".ci-title h3")).toHaveText(name);
+  await expect(guide.locator(".ci-row[aria-current=true]")).toContainText(holder);
+  await page.goBack();
+  await expect(selectedRecipe(page)).toHaveAccessibleName(name);
+});
+
+test("finished items give the same result in either input order", async ({ page }) => {
+  const built = async name => {
+    await page.getByRole("searchbox", { name: "Search Recipes" }).fill(name);
+    await button(page, "Add Built " + name).click();
+  };
+  const summary = async () => {
+    const best = page.locator(".advisor-board[data-featured]");
+    await expect(best).toBeVisible();
+    return [await best.locator(".advisor-open").getAttribute("aria-label"),
+      ...await best.locator(".ad-equipped").allTextContents()];
+  };
+  await built("Sunfire Cape");
+  await built("Dragon's Claw");
+  const original = await summary();
+  await button(page, "Clear").click();
+  await built("Dragon's Claw");
+  await built("Sunfire Cape");
+  expect(await summary()).toEqual(original);
+});

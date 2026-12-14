@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { componentIndex, countsOf, inventoryView, restoreInventory } from "./inventory.js";
+import { useCallback, useEffect, useMemo, useReducer } from "react";
+import { componentIndex, inventoryReducer, inventoryView, restoreInventory } from "./inventory.js";
 
 // If session storage is disabled, keep the draft across page changes in this tab.
 const temporary = new Map();
@@ -17,8 +17,8 @@ export function useInventory(stats, itemMeta) {
   const scope = stats.tft_set || stats.patch;
   const index = useMemo(() => componentIndex(itemMeta, stats.tft_set, stats.items),
     [itemMeta, stats.tft_set, stats.items]);
-  const [draft, setDraft] = useState(() => start(scope));
-  if (draft.scope !== scope) setDraft(start(scope));
+  const [draft, dispatch] = useReducer(inventoryReducer, scope, start);
+  if (draft.scope !== scope) dispatch({ type: "restore", draft: start(scope) });
 
   useEffect(() => {
     const key = "hexcall:inventory:" + draft.scope;
@@ -29,19 +29,14 @@ export function useInventory(stats, itemMeta) {
     } catch { temporary.set(key, draft); }
   }, [draft]);
 
-  const view = useMemo(() => inventoryView(draft.counts, index.components, stats, itemMeta),
+  const inventory = useMemo(() => inventoryView(draft.counts, index.components, stats, itemMeta),
     [draft.counts, index.components, stats, itemMeta]);
-  const change = useCallback(counts => {
-    setDraft(current => ({ scope: current.scope, counts, previous: current.counts }));
-  }, []);
-  const commit = useCallback((have, built) => change({ ...have, ...built }), [change]);
-  const replaceItems = useCallback(items => change(countsOf(items)), [change]);
-  const undo = useCallback(() => {
-    setDraft(current => current.previous
-      ? { scope: current.scope, counts: current.previous, previous: null } : current);
-  }, []);
+  const setView = useCallback(next => dispatch({ type: "view", next }), []);
+  const commit = useCallback((have, built, nextView) => dispatch({ type: "commit", have, built, nextView }), []);
+  const replaceItems = useCallback((items, reset = false) => dispatch({ type: "replaceItems", items, reset }), []);
+  const undo = useCallback(() => dispatch({ type: "undo" }), []);
 
-  return { ...index, ...view, replaceItems, commit, undo, canUndo: !!draft.previous,
+  return { ...index, ...inventory, view: draft.view, setView, replaceItems, commit, undo, canUndo: !!draft.previous,
     storageKey: "hexcall:planner:" + scope };
 }
 

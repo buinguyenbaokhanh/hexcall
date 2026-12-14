@@ -7,7 +7,7 @@ import UnitsPane from "./UnitsPane.jsx";
 import { ItemsPane, TraitsPane, StatsPane } from "./CompPanes.jsx";
 import { CompCopyActions } from "./TeamCodeButton.jsx";
 
-export default function CompDetail({ augmentMeta, initialItem, comp, stats, traitMeta, itemMeta, championMeta, onOpenComp, apiBase, staticMode, sliceId, version }) {
+export default function CompDetail({ augmentMeta, initialItem, initialHolder, comp, stats, traitMeta, itemMeta, championMeta, onOpenComp, apiBase, staticMode, sliceId, version }) {
   const [doc, setDoc] = useState(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -26,7 +26,7 @@ export default function CompDetail({ augmentMeta, initialItem, comp, stats, trai
     return () => { cancelled = true; };
   }, [apiBase, staticMode, sliceId, slug, version, attempt]);
 
-  return <CompPanels augmentMeta={augmentMeta} initialItem={initialItem} comp={comp} stats={stats} traitMeta={traitMeta} itemMeta={itemMeta}
+  return <CompPanels augmentMeta={augmentMeta} initialItem={initialItem} initialHolder={initialHolder} comp={comp} stats={stats} traitMeta={traitMeta} itemMeta={itemMeta}
                      championMeta={championMeta} onOpenComp={onOpenComp} view={doc?.base}
                      boardCode={comp.lineup_code} sliceId={sliceId} loading={loading} retry={slug && (() => setAttempt((n) => n + 1))} />;
 }
@@ -41,7 +41,7 @@ const groups = [
 const labels = { units: "Units", items: "Items", traits: "Traits", stats: "Stats", levels: "Final Levels" };
 
 export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, championMeta = {}, onOpenComp,
-  augmentMeta, initialItem, initialLevel, initialPane, initialPlan, onCode, view, boardCode, sliceId, loading, retry, inGuide = false }) {
+  augmentMeta, initialItem, initialHolder, initialLevel, initialPane, initialPlan, onCode, view, boardCode, sliceId, loading, retry, inGuide = false }) {
   const [pane, setPane] = useState(initialItem ? "items" : initialPane || "quick");
   const [item, setItem] = useState(initialItem);
   const [plan, setPlan] = useState(initialPlan || { level: initialLevel });
@@ -77,7 +77,7 @@ export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, champio
           {pane === "quick" && <QuickStart {...shared} boardCode={boardCode} initialPlan={plan} commonFinish={commonFinish}
               onPlan={setPlan} onCode={onCode} onShowLevels={() => setPane("levels")} />}
           {pane === "units" && <UnitsPane {...shared} onPickItem={id => { setItem(id); setPane("items"); }} />}
-          {pane === "items" && <ItemsPane {...shared} initialItem={item} onItemChange={setItem} />}
+          {pane === "items" && <ItemsPane {...shared} initialItem={initialItem} initialHolder={initialHolder} selectedItem={item} onItemChange={setItem} />}
           {pane === "traits" && <TraitsPane {...shared} />}
           {pane === "augments" && <GuideTips {...shared} augmentMeta={augmentMeta} />}
         </>}
@@ -86,7 +86,8 @@ export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, champio
         {pane === "counters" && <Matchups {...shared} counters={counters} onOpenComp={onOpenComp} />}
         {!inGuide && <div className="detail-actions">
           <button className="hc-control" onClick={() => onOpenComp({...comp, initialLevel:plan.level, initialPlan:plan,
-            initialItem:pane === "items" ? item : undefined, initialPane:pane})}>Full Build Guide</button>
+            initialItem:pane === "items" ? item : undefined, initialHolder:pane === "items" && item === initialItem ? initialHolder : undefined,
+            initialPane:pane})}>Full Build Guide</button>
           <CompCopyActions comp={comp} sliceId={sliceId} linkOnly={pane === "quick" && !!view?.lineup} />
           <span>{comp.n.toLocaleString()} Ranked Boards</span>
         </div>}

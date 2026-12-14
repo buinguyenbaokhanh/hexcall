@@ -204,7 +204,7 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game,
         </div>}
         <TeamCodeButton code={comp.lineup_code || comp.team_code} />
       </div>
-      {comp.match && <GameAdvice {...{ comp, game, stats, championMeta, itemMeta, featured, pivotFrom }} />}
+      {comp.match && <GameAdvice {...{ comp, game, stats, championMeta, itemMeta, featured, pivotFrom, onOpen }} />}
       {featured && <>
         <div className="advisor-explain">
           {p?.finish_level && <p>Typical Finish · Level {p.finish_level}
@@ -215,7 +215,11 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game,
             </p>
           ))}
         </div>
-        <BuildPlan comp={comp} itemMeta={itemMeta} stats={stats} />
+        {comp.match?.gear.length ? <details className="ad-example">
+          <summary>Sample Carry Build <ChevronDown size={14} /></summary>
+          <p>This example comes from the wider comp sample and may use different items.</p>
+          <BuildPlan comp={comp} itemMeta={itemMeta} stats={stats} />
+        </details> : <BuildPlan comp={comp} itemMeta={itemMeta} stats={stats} />}
       </>}
     </article>
   );
@@ -252,7 +256,7 @@ function sampleComps(stats, championMeta, itemMeta) {
   }));
 }
 
-function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game, comps, ranked, focusId, target }) {
+function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game, comps, ranked, focusId, target, combine }) {
   const picks = chosen.filter(Boolean);
   const custom = hasGame(game);
   const itemName = itemMeta[focusId]?.name || stats.item_names?.[focusId];
@@ -272,11 +276,13 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
         <a className="advisor-text" href="#/comps">All Comps <ArrowUpRight size={14} /></a>
       </div>
       {comps.length > 0 && <p className="advisor-note" role="status">
-        {custom && !ranked.length ? (target ? "No matching holder on this lineup. Try All Comps or another recipe." :
+        {custom && !ranked.length ? (target ? "Try All Comps or choose a recipe with a reported holder." :
+            focusId ? "No lineup holder reported for " + itemName + ". See Item Stats & Holders for the wider sample." :
             "No supported matches yet. Try another recipe or add more details.")
           : focusId ? (target ? "Reported holders for " + itemName + " in " + target.name + "." :
             ranked.length + (ranked.length === 1 ? " lineup uses " : " lineups use ") + itemName + ". Sorted by item coverage, then fit.")
-          : custom && game.items.length ? "Matches use your built items or other board details."
+          : combine ? "Matching your built items together. Select one to require it in every result."
+          : custom && game.items.length ? "Based on your built items and board details. Missing components are excluded."
           : custom ? "Based on your champions, board and augments. Contested carries and hard-to-reach levels rank lower."
           : !picks.length ? "Add your board or choose an augment to find matching comps."
           : !best ? "No specific match for these picks. These are the top boards overall."
@@ -303,7 +309,7 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
         {!custom && matches.slice(1, 5).map((c) => <CompCard key={c.sig} comp={c} {...cardProps} />)}
       </> : ranked.slice(0, 3).map((c) => <CompCard key={c.sig} comp={c} {...cardProps} />)}
       {best && <div className="advisor-note"><Info size={15} /><p>
-        {game.items.length > 0 && "Coverage counts distinct item types with a reported holder. Fit considers how often each holder used the item, their placement and your optional inputs. "}
+        {game.items.length > 0 && "Coverage counts distinct items that fit into the lineup’s slots. Fit considers how often each holder used the item, their placement and your optional inputs. "}
         The comp’s Avg. Place and Top 4 cover all its boards.{picks.length > 0 && " Augment fit is inferred from descriptions."}
       </p></div>}
     </section>
@@ -447,7 +453,7 @@ function Draft({ entries, storageKey, ...props }) {
   const comps = useMemo(() => sampleComps(stats, championMeta, itemMeta), [stats, championMeta, itemMeta]);
   const { ctx } = props;
   const rank = useCallback((focusId, target) => {
-    const rows = rankForGame(rankComps(comps, chosen, ctx), game, itemMeta, focusId);
+    const rows = rankForGame(rankComps(comps, chosen, ctx), game, itemMeta, focusId, target?.sig);
     const supported = matchesForPlan(rows, game, focusId);
     return target ? supported.filter(c => c.sig === target.sig) : supported;
   }, [comps, chosen, ctx, game, itemMeta]);
