@@ -20,13 +20,18 @@ test("sample metadata distinguishes the latest match from publication and fits a
   await expect(meta.locator(".historical")).toHaveCount(0);
   expect(await meta.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-  const refresh = page.getByRole("button", { name: "Refresh Data" });
+  const refresh = async () => {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    const menu = page.getByRole("dialog", { name: "Browse HexCall" });
+    await menu.getByRole("button", { name: "Refresh Data" }).click();
+    await expect(menu).toHaveCount(0);
+  };
   age = 36;
-  await refresh.click();
+  await refresh();
   await expect(meta.locator(".historical")).toHaveText("Latest Match 36h ago");
   await expect(meta.locator(".historical")).toHaveAttribute("title", /2026.*Older sample/);
   age = null;
-  await refresh.click();
+  await refresh();
   await expect(meta.locator("time")).toHaveText("Published just now");
   await expect(meta.locator(".historical")).toHaveCount(0);
 });

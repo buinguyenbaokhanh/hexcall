@@ -1,36 +1,33 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useReturning } from "./browse.jsx";
 import Dialog from "./Dialog.jsx";
 import {
-  BookOpen, Gem, History, LayoutGrid, Shield, Sparkles,
+  BookOpen, ChevronDown, Gem, History, LayoutGrid, Monitor, RefreshCw, Shield, Sparkles,
   Swords, TrendingUp, Users, Zap,
 } from "lucide-react";
 
-export const groups = [
-  { label: "Meta", pages: [
-    { id: "comps", title: "Team Comps", Icon: Swords,
-      description: "Explore ranked boards, their carries, and the items that tie them together." },
-    { id: "trends", title: "Meta Trends", Icon: TrendingUp,
-      description: "Track placements and play rates across match days." },
-  ] },
-  { label: "Tools", pages: [
-    { id: "advisor", title: "Build Advisor", Icon: Sparkles,
-      description: "Compare recipes, item holders and team comps from one inventory." },
-  ] },
-  { label: "Database", pages: [
-    { id: "champions", title: "Champion Tier List", navLabel: "Champions", Icon: Users,
-      description: "Compare unit placements, traits, and item builds." },
-    { id: "items", title: "Item Tier List", navLabel: "Items", Icon: Gem,
-      description: "Find strong item holders and the components for each recipe." },
-    { id: "traits", title: "Trait Breakpoints", navLabel: "Traits", Icon: Shield,
-      description: "Compare each synergy across its active levels." },
-    { id: "augments", title: "Augment Library", navLabel: "Augments", Icon: Zap,
-      description: "Search augment effects and find related champions and traits." },
-  ] },
-  { label: "Personal", pages: [
-    { id: "review", title: "Match Review", Icon: History,
-      description: "Look up your games and compare your boards with the ranked sample." },
-  ] },
+// Keep the same four destinations in the same order at every width.
+const main = [
+  { id: "comps", title: "Team Comps", short: "Comps", Icon: Swords,
+    description: "Explore ranked boards, their carries, and the items that tie them together." },
+  { id: "advisor", title: "Build Advisor", short: "Advisor", Icon: Sparkles,
+    description: "Compare recipes, item holders and team comps from one inventory." },
+  { id: "items", title: "Item Tier List", navLabel: "Items", Icon: Gem,
+    description: "Find strong item holders and the components for each recipe." },
+  { id: "champions", title: "Champion Tier List", navLabel: "Champions", Icon: Users,
+    description: "Compare unit placements, traits, and item builds." },
 ];
+const more = [
+  { id: "traits", title: "Trait Breakpoints", navLabel: "Traits", Icon: Shield,
+    description: "Compare each synergy across its active levels." },
+  { id: "augments", title: "Augment Library", navLabel: "Augments", Icon: Zap,
+    description: "Search augment effects and find related champions and traits." },
+  { id: "trends", title: "Meta Trends", short: "Trends", Icon: TrendingUp,
+    description: "Track placements and play rates across match days." },
+  { id: "review", title: "Match Review", short: "Review", Icon: History,
+    description: "Look up your games and compare your boards with the ranked sample." },
+];
+export const groups = [{ label: "Play", pages: main }, { label: "Explore", pages: more }];
 
 const pages = new Map(groups.flatMap((group) =>
   group.pages.map((page) => [page.id, { ...page, group: group.label }])));
@@ -88,19 +85,13 @@ function routeQuery() {
 // that entry in place so Back returns to the previous page in a single step.
 export function usePageQuery(page, onLinkedSearch) {
   const [query, setQuery] = useState(() => routeQuery() || "");
+  const returning = useReturning();
+  // New links start with open filters. A restored list already has the
+  // filters the player used with that query.
   const resetFilters = useRef(onLinkedSearch);
-  resetFilters.current = onLinkedSearch;
   useEffect(() => {
-    function restore() {
-      if (currentPage() !== page) return;
-      const text = routeQuery();
-      setQuery(text || "");
-      if (text !== null) resetFilters.current?.();
-    }
-    restore();
-    window.addEventListener("hashchange", restore);
-    return () => window.removeEventListener("hashchange", restore);
-  }, [page]);
+    if (!returning && routeQuery() !== null) resetFilters.current?.();
+  }, [returning]);
   function edit(text) {
     setQuery(text);
     window.history.replaceState(window.history.state, "", pageLink(page, text || null));
@@ -108,54 +99,77 @@ export function usePageQuery(page, onLinkedSearch) {
   return [query, edit];
 }
 
-const shortcuts = [["comps", "Comps"], ["advisor", "Advisor"], ["items", "Items"], ["champions", "Units"]];
-
-function PageLinks({ active, onChoose }) {
-  return groups.map(({ label, pages: entries }) => (
-    <div className="nav-group" key={label}>
-      <p>{label}</p>
-      {entries.map(({ id, title, navLabel, Icon }) => (
-        <a key={id} href={pageLink(id)} aria-current={active === id ? "page" : undefined}
-           title={navLabel || title} onClick={onChoose}>
-          <Icon size={18} aria-hidden="true" /><span>{navLabel || title}</span>
-        </a>
-      ))}
-    </div>
-  ));
+function Destination({ page, active, link, onChoose, count }) {
+  const { id, Icon, title, navLabel, short } = page;
+  const label = navLabel || title;
+  const target = link(id);
+  const advisor = id === "advisor";
+  const detail = count ? count + (count === 1 ? " Item Selected" : " Items Selected") : "Plan With Items";
+  return <a href={target.href} className="nav-destination" data-page={id}
+      aria-current={active === id ? "page" : undefined} aria-label={label}
+      aria-description={advisor ? detail : undefined}
+      title={advisor ? label + " · " + detail : label}
+      onClick={event => { target.onClick(event); onChoose?.(); }}>
+    <span className="nav-symbol"><Icon size={19} aria-hidden />
+      {advisor && !!count && <b aria-hidden>{count > 99 ? "99+" : count}</b>}
+    </span>
+    <span className="nav-name">{label}{advisor && <small>{detail}</small>}</span>
+    <span className="nav-short">{short || label}</span>
+  </a>;
 }
 
-export default function Navigation({ active, onInfo }) {
+export default function Navigation({ active, link, count, onInfo, compact, onCompact, onRefresh, busy }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
+    if (!open) return;
+    const desktop = window.matchMedia("(min-width: 901px)");
     function close() { setOpen(false); }
     window.addEventListener("hashchange", close);
-    return () => window.removeEventListener("hashchange", close);
-  }, []);
-  const guide = <button className="nav-guide" title="How It Works" onClick={() => { setOpen(false); onInfo(); }}>
-    <BookOpen size={17} /><span>How It Works</span>
+    desktop.addEventListener("change", close);
+    return () => {
+      window.removeEventListener("hashchange", close);
+      desktop.removeEventListener("change", close);
+    };
+  }, [open]);
+  const guide = <button className="nav-guide" aria-label="How It Works" title="How It Works"
+      onClick={() => { setOpen(false); onInfo(); }}>
+    <BookOpen size={18} aria-hidden /><span className="nav-name">How It Works</span><span className="nav-short">Help</span>
   </button>;
-  const inMenu = !shortcuts.some(([id]) => id === active);
+  const inMenu = more.some(page => page.id === active);
+  const destinations = entries => entries.map(page =>
+    <Destination key={page.id} {...{ page, active, link, count }} onChoose={open ? () => setOpen(false) : undefined} />);
+  const tabs = <div className="mobile-nav">
+    {destinations(main)}
+    <button onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open}
+            data-selected={inMenu || undefined}>
+      {open ? <ChevronDown size={19} aria-hidden /> : <LayoutGrid size={19} aria-hidden />}More
+    </button>
+  </div>;
   return (
     <nav className="site-navigation" id="main-nav" aria-label="Main navigation">
       <div className="section-links">
-        <PageLinks active={active} />
+        <div className="nav-group">{destinations(main)}</div>
+        <div className="nav-group nav-secondary">
+          <p>Explore</p>
+          {destinations(more)}
+        </div>
         {guide}
       </div>
-      <div className="mobile-nav">
-        {shortcuts.map(([id, name]) => {
-          const { Icon } = pageFor(id);
-          return <a key={id} href={pageLink(id)} aria-current={active === id ? "page" : undefined}>
-            <Icon size={20} />{name}
-          </a>;
-        })}
-        <button onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}
-                data-selected={inMenu || undefined}><LayoutGrid size={19} />More</button>
-      </div>
+      {tabs}
       {open && <Dialog title="Browse HexCall" onClose={() => setOpen(false)}>
         <div className="mobile-directory">
-          <PageLinks active={active} onChoose={() => setOpen(false)} />
+          {destinations(more)}
+        </div>
+        <div className="nav-utilities">
+          <button aria-label="Compact Mode" aria-pressed={compact} onClick={onCompact}>
+            <Monitor size={17} aria-hidden />Compact Mode<span>{compact ? "On" : "Off"}</span>
+          </button>
+          <button onClick={() => { setOpen(false); onRefresh(); }} disabled={busy}>
+            <RefreshCw size={17} aria-hidden className={busy ? "animate-spin" : ""} />{busy ? "Refreshing…" : "Refresh Data"}
+          </button>
           {guide}
         </div>
+        {tabs}
       </Dialog>}
     </nav>
   );

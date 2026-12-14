@@ -1,3 +1,4 @@
+import { useListingState } from "./browse.jsx";
 import React, { useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Info, RefreshCw, Search, X, Zap } from "lucide-react";
 import { pageFor, pageLink, usePageQuery } from "./Navigation.jsx";
@@ -154,10 +155,10 @@ function CatalogueStatus({ loading, onRetry }) {
 }
 
 export default function Augments({ augmentMeta = {}, championMeta = {}, traitMeta = {}, catalogLoading, onRetry }) {
-  const [rarity, setRarity] = useState("All");
-  const [type, setType] = useState("");
-  const [sort, setSort] = useState("rarity");
-  const [current, setCurrent] = useState(1);
+  const [rarity, setRarity] = useListingState("rarity", "All");
+  const [type, setType] = useListingState("type", "");
+  const [sort, setSort] = useListingState("sort", "rarity");
+  const [current, setCurrent] = useListingState("current", 1);
   const start = useRef(null);
   function reset() {
     setRarity("All");

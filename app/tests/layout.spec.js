@@ -86,7 +86,7 @@ test("the sidebar can collapse without losing keyboard-accessible links", async 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Champion Tier List" })).toBeVisible();
   await button(page, "Expand Sidebar").click();
-  await expect(link.locator("span")).toBeInViewport();
+  await expect(link.locator(".nav-name")).toBeInViewport();
 });
 
 test("More opens a mobile directory without invoking search", async ({ page }) => {

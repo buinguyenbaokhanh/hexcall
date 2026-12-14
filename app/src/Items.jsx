@@ -1,5 +1,8 @@
+import { useListingState } from "./browse.jsx";
 import { pageLink, usePageQuery } from "./Navigation.jsx";
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { isRecipe } from "./inventory.js";
 import { matchesSearch } from "./compRanking.js";
 import { Pairings } from "./Pairings.jsx";
 import { ChampionIcon, ItemHover, ItemIcon } from "./icons.jsx";
@@ -38,9 +41,13 @@ function ItemDetailCard({ it, itemMeta }) {
   const meta = itemMeta[it.id] || {};
   return (
     <div className="rounded-lg border p-3 max-w-2xl" style={{ borderColor: "var(--line)" }}>
-      <div className="flex items-center gap-2 mb-1.5">
+      <div className="flex items-center flex-wrap gap-2 mb-1.5">
         <ItemIcon src={it.icon} name={it.name} size={26} />
         <span className="display text-[13px]" style={{ color: "var(--text)" }}>{it.name}</span>
+        {isRecipe(it.id, meta) && <a className="plan-items-link" href={"#/advisor?" + new URLSearchParams({ item: it.id })}
+          title={"Open " + it.name + " in Build Advisor"}>
+          Plan This Item <ArrowUpRight size={14} aria-hidden />
+        </a>}
       </div>
       {meta.stats?.length > 0 && (
         <div className="flex flex-wrap gap-x-3 gap-y-1 mb-2 pb-2 border-b" style={{ borderColor: "var(--line)" }}>
@@ -80,9 +87,9 @@ function ItemDetailCard({ it, itemMeta }) {
  * a component drops and you're deciding what to build.
  */
 export default function Items({ stats, itemMeta = {} }) {
-  const [category, setCategory] = useState("Completed");
-  const [sort, setSort] = useState({ key: "place", dir: "asc" });
-  const [expanded, setExpanded] = useState(() => new Set());
+  const [category, setCategory] = useListingState("category", "Completed");
+  const [sort, setSort] = useListingState("sort", { key: "place", dir: "asc" });
+  const [expanded, setExpanded] = useListingState("expanded", () => new Set());
   const [query, setQuery] = usePageQuery("items", () => { setCategory("all"); });
 
   // Which ids are actually ingredients in some recipe -- the only reliable way

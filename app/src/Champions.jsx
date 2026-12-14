@@ -1,5 +1,6 @@
+import { useListingState } from "./browse.jsx";
 import { pageLink, usePageQuery } from "./Navigation.jsx";
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { normalize, searchTerm } from "./compRanking.js";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
@@ -114,10 +115,10 @@ function popularItems(builds, limit = 5) {
  * roster) plus measured units. Either source can be incomplete at set launch.
  */
 export default function Champions({ stats, championMeta, itemMeta = {}, traitMeta = {} }) {
-  const [roleFilter, setRoleFilter] = useState("all");
-  const [costFilter, setCostFilter] = useState("all");
-  const [sort, setSort] = useState({ key: "place", dir: "asc" });
-  const [expanded, setExpanded] = useState(() => new Set());
+  const [roleFilter, setRoleFilter] = useListingState("roleFilter", "all");
+  const [costFilter, setCostFilter] = useListingState("costFilter", "all");
+  const [sort, setSort] = useListingState("sort", { key: "place", dir: "asc" });
+  const [expanded, setExpanded] = useListingState("expanded", () => new Set());
   const [query, setQuery] = usePageQuery("champions", () => { setCostFilter("all"); setRoleFilter("all"); });
 
   const { rows, measuredCount } = useMemo(() => {

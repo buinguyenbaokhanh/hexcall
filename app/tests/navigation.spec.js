@@ -1,0 +1,85 @@
+import { expect, test } from "@playwright/test";
+
+const button = (root, name) => root.getByRole("button", { name, exact: true });
+const link = (page, name) => page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name, exact: true });
+const scrollTop = page => page.evaluate(() => window.scrollY);
+const compSearch = page => page.getByPlaceholder("Comp, Champion, Trait or Item");
+
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\//, route => route.abort());
+  await page.goto("/#/comps");
+  await expect(page.locator(".comp-entry").first()).toBeVisible();
+});
+test.afterEach(async ({ page }) => {
+  expect((await page.pageErrors()).map(e => e.message)).toEqual([]);
+});
+
+test("switching tabs resumes each list, while Back keeps separate visits", async ({ page }) => {
+  await button(page, "Tier A").click();
+  await page.evaluate(() => window.scrollTo(0, 430));
+  const before = await scrollTop(page);
+  expect(before).toBeGreaterThan(0);
+  await link(page, "Items").click();
+  await page.getByPlaceholder("Search Items").fill("Blue Buff");
+  await button(page, "Open Details for Blue Buff").click();
+  await link(page, "Team Comps").click();
+  await expect(button(page, "Tier A")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => scrollTop(page)).toBe(before);
+  await link(page, "Team Comps").click();
+  await expect.poll(() => scrollTop(page)).toBe(0);
+  await button(page, "Tier B").click();
+  await page.goBack();
+  await expect(page.getByPlaceholder("Search Items")).toHaveValue("Blue Buff");
+  await expect(page.getByRole("link", { name: "Plan This Item" })).toBeVisible();
+  await page.goBack();
+  await expect(button(page, "Tier A")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => scrollTop(page)).toBe(before);
+  await page.goForward();
+  await expect(page.getByPlaceholder("Search Items")).toHaveValue("Blue Buff");
+  await page.goForward();
+  await expect(button(page, "Tier B")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("expanded comp, search and filters survive a detour to the Advisor", async ({ page }) => {
+  await compSearch(page).fill("a");
+  await button(page, "Tier S").click();
+  const first = page.locator(".comp-entry").first();
+  await first.locator(".comp-title button").click();
+  const name = await first.locator(".comp-title button").innerText();
+  await first.getByRole("link", { name: "Plan Items" }).click();
+  await expect(page.getByLabel("Compare For").locator("option:checked")).toHaveText(name);
+  await button(page, "Add Recurve Bow").click();
+  await link(page, "Team Comps").click();
+  await expect(compSearch(page)).toHaveValue("a");
+  await expect(button(page, "Tier S")).toHaveAttribute("aria-pressed", "true");
+  await expect(first).toHaveAttribute("data-open", "true");
+  await expect(first.locator(".comp-title button")).toHaveText(name);
+  await expect(link(page, "Build Advisor")).toContainText("1 Item Selected");
+  await link(page, "Build Advisor").click();
+  await expect(button(page, "Remove Recurve Bow")).toBeVisible();
+});
+
+test("mobile navigation keeps the primary tabs visible and labels the secondary controls", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const tabs = page.locator(".mobile-nav").first();
+  await expect(tabs.locator(".nav-short")).toHaveText(["Comps", "Advisor", "Items", "Champions"]);
+  await link(page, "Build Advisor").click();
+  await button(page, "Add Recurve Bow").click();
+  await expect(link(page, "Build Advisor").locator(".nav-symbol b")).toBeVisible();
+  await button(page, "More").click();
+  const menu = page.getByRole("dialog", { name: "Browse HexCall" });
+  await expect(button(menu, "Refresh Data")).toBeVisible();
+  await menu.getByRole("button", { name: /Compact Mode/ }).click();
+  await expect(menu.getByRole("button", { name: /Compact Mode/ })).toHaveAttribute("aria-pressed", "true");
+  await menu.getByRole("link", { name: "Items", exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByPlaceholder("Search Items")).toBeVisible();
+  await expect(link(page, "Items")).toHaveAttribute("aria-current", "page");
+  await link(page, "Champions").click();
+  await expect(page.locator("h1")).toHaveText("Champion Tier List");
+  await button(page, "More").click();
+  await menu.getByRole("link", { name: "Traits", exact: true }).click();
+  await expect(button(page, "More")).toHaveAttribute("data-selected", "true");
+  await expect(page.locator("h1")).toHaveText("Trait Breakpoints");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

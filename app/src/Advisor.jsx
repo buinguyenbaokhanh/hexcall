@@ -13,7 +13,6 @@ import { rankComps, pivotAdvice, augmentTypes, fitScore } from "./fit.jsx";
 import { TeamCodeButton } from "./TeamCodeButton.jsx";
 import "./advisor.css";
 import Planner from "./Planner.jsx";
-import useInventory from "./useInventory.js";
 
 const RARITY = { Silver: "#bbccde", Gold: "#ffcf76", Prismatic: "#96eddf" };
 const STAGES = ["2-1", "3-2", "4-2"];
@@ -508,7 +507,7 @@ function Draft({ entries, storageKey, ...props }) {
   </div>;
 }
 
-export default function Advisor({ stats, augmentMeta, itemMeta = {}, championMeta = {}, traitMeta, onOpenComp, catalogLoading, onRetry, itemsLoading, retryItems }) {
+export default function Advisor({ inventory, stats, augmentMeta, itemMeta = {}, championMeta = {}, traitMeta, onOpenComp, catalogLoading, onRetry, itemsLoading, retryItems }) {
   const ctx = useMemo(() => ({
     championNames: stats.champion_names || {},
     traitNames: { ...stats.trait_names, ...Object.fromEntries(
@@ -516,7 +515,6 @@ export default function Advisor({ stats, augmentMeta, itemMeta = {}, championMet
   }), [stats, traitMeta]);
   const entries = useMemo(() => catalogue(augmentMeta, ctx), [augmentMeta, ctx]);
   const storageKey = `hexcall:advisor:${stats.tft_set || stats.patch}`;
-  const inventory = useInventory(stats, itemMeta);
   const { game, change } = useGame(storageKey, inventory);
   const open = comp => onOpenComp(Number(game.level) >= 4 ? { ...comp, initialLevel: Number(game.level) } : comp);
   return <Draft key={storageKey} storageKey={storageKey} entries={entries}

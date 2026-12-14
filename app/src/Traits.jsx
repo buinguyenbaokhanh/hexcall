@@ -1,5 +1,6 @@
+import { useListingState } from "./browse.jsx";
 import { pageLink, usePageQuery } from "./Navigation.jsx";
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { normalize } from "./compRanking.js";
 import { ChampionIcon } from "./icons.jsx";
 import { EntryHover, Pairings } from "./Pairings.jsx";
@@ -36,9 +37,9 @@ function overallOf(breakpoints) {
  * hides which one you should actually be building toward.
  */
 export default function Traits({ stats, traitMeta, championMeta }) {
-  const [view, setView] = useState("overall");
-  const [sort, setSort] = useState({ key: "place", dir: "asc" });
-  const [expanded, setExpanded] = useState(() => new Set());
+  const [view, setView] = useListingState("view", "overall");
+  const [sort, setSort] = useListingState("sort", { key: "place", dir: "asc" });
+  const [expanded, setExpanded] = useListingState("expanded", () => new Set());
   const [query, setQuery] = usePageQuery("traits");
 
   // Champions grouped by trait, from the champion catalogue rather than the

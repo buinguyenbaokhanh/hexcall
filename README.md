@@ -2,7 +2,7 @@
 
 **Explore ranked Teamfight Tactics boards, compare two comps and plan a build from the items you have.**
 
-[Open HexCall](https://buinguyenbaokhanh.github.io/hexcall/) · [Item Planner](https://buinguyenbaokhanh.github.io/hexcall/#/planner) · [Build Advisor](https://buinguyenbaokhanh.github.io/hexcall/#/advisor) · [Mobile view](docs/hexcall-mobile.png) · [Run locally](START-HERE.md)
+[Open HexCall](https://buinguyenbaokhanh.github.io/hexcall/) · [Build Advisor](https://buinguyenbaokhanh.github.io/hexcall/#/advisor) · [Mobile view](docs/hexcall-mobile.png) · [Run locally](START-HERE.md)
 
 [![HexCall Team Comps showing ranked lineups, carry items, playstyles, placements and sample sizes](docs/hexcall-desktop.png)](https://buinguyenbaokhanh.github.io/hexcall/)
 
@@ -11,7 +11,7 @@
 1. Search **Team Comps** by champion, trait, comp or item. Try **KDA** or **BB** for Blue Buff. Exact item searches open the holders for that item. Filter by tier, style or sample size. **Compact Mode** makes room for the board.
 2. Scan [Tier View](docs/hexcall-tiers.png) or compare two lineups. **Compare** highlights which champions to keep, add and drop, and which items can move to another holder. Bookmark a comp to revisit it. **Show Hidden** restores hidden comps.
 3. Open [Quick Start](docs/hexcall-positioning.png) for suggested level 4–10 boards, the ranked example, carousel components and levelling checkpoints. Select a variant or use **Custom** to swap a unit. The positioning board updates with the roster. **Mirror Board** switches sides.
-4. Use **Item Planner** to craft items and inspect the champions that held them in a specific comp. In **Build Advisor**, enter stage, HP, gold, champions and contested units. Import your crafted items for suggested next moves.
+4. Start with your components in **Build Advisor**. Select **Plan Items** in a comp or **Plan This Item** in item details to work from a specific build. Add stage, HP, gold, champions and contested units to refine the suggestions.
 5. Record a placement in **Match Review** to compare results. Journal entries, saved comps and hidden comps stay in your browser, grouped by set.
 
 **Copy Team Code** on a ranking row and **Copy Board Code** on its ranked example use the same lineup. Selecting another board updates its code. Codes export champions only. **Copy Comp Link** opens the same comp and sample with the latest available data. Links do not save custom swaps.
@@ -22,7 +22,7 @@ In [Units & Items](docs/hexcall-units.png), compare stars, full item sets and th
 
 Hover over any lineup portrait to see the champion’s **class, origin, role and stats**. Hover over an item icon or its name in the card to see [both crafting components](docs/hexcall-recipe.png). Click or tap the portrait to keep the card open, then select an item for its recipe. With a keyboard, tab to a lineup, move with **←** and **→**, press **Enter** to open and **Esc** to close. Search **Champions** by name, class, origin or role.
 
-Use **Ctrl/⌘ + K** to search across pages and game data. Collapse the desktop sidebar for more room. On mobile, tap **More** to reach the full directory. **Meta Trends** lets you inspect daily values and sample sizes.
+Use **Ctrl/⌘ + K** to open a comp guide without leaving your page. Search **BB** to see Blue Buff stats or jump straight to its recipe. Switching tabs keeps your place in the rankings. Tap the current tab to return to the top. On mobile, **More** includes Traits, Augments, Meta Trends, Match Review, Compact Mode and Refresh Data.
 
 ## What the numbers mean
 
