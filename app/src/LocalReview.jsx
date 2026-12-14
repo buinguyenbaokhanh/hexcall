@@ -4,20 +4,18 @@ import { ChampionIcon, carryIdFromSig } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import Dialog from "./Dialog.jsx";
 import "./local-review.css";
+import MatchDetails from "./MatchDetails.jsx";
+import PostGameCoach, { Practice, PracticeCheck } from "./PostGameCoach.jsx";
+import { cleanDetails, ordinal, practiceRun, readGames } from "./reviewCoach.js";
+import { lineupProfile, lineupUnits, matchesSearch } from "./compRanking.js";
+import { carryOf } from "./boardAdvice.js";
 
 const PLACES = [1, 2, 3, 4, 5, 6, 7, 8];
 const formatDay = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-const normalize = (s) => s.toLowerCase().replace(/['’]/g, "").trim();
-const ordinal = (n) => n + (["", "st", "nd", "rd"][n] || "th");
-
 function loadJournal(key) {
   try {
     const rows = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return {
-      games: rows.filter((g) => g && typeof g.sig === "string" && typeof g.name === "string"
-        && PLACES.includes(g.place) && Number.isSafeInteger(g.at) && g.at > 0 && g.at < 8.64e15),
-      temporary: false,
-    };
+    return { games: readGames(rows), temporary: false };
   } catch {
     return { games: [], temporary: true };
   }
@@ -48,17 +46,28 @@ function CompName({ comp, note, inButton = false }) {
   );
 }
 
-function MatchForm({ comps, editing, onCancel, onSave }) {
+function MatchForm({ comps, editing, initiallyOpen, stats, itemMeta, championMeta, run, onCancel, onSave }) {
   const [query, setQuery] = useState("");
   const [sig, setSig] = useState(editing?.sig);
   const [place, setPlace] = useState(editing?.place);
+  const [details, setDetails] = useState(editing?.details || {});
+  const [answer, setAnswer] = useState(editing?.check);
+  const done = run && answer?.start === run.start ? answer.done : undefined;
+  const previous = useRef(editing?.sig);
+  const ask = run && (editing?.check?.start === run.start ||
+    (run.entries.length < 3 && (!editing || editing.at > run.start)));
   const search = useRef(null);
   const radio = useRef(null);
-  const term = normalize(query);
-  const choices = [...comps.values()].filter((c) => normalize(c.name).includes(term));
+  const term = query.trim();
+  const choices = [...comps.values()].filter((c) => matchesSearch(c.name, term));
   const chosen = comps.get(sig) || (editing?.sig === sig && editing);
 
   function choose(sig) {
+    if (previous.current && previous.current !== sig &&
+        (carryIdFromSig(previous.current) !== carryIdFromSig(sig) || !carryIdFromSig(sig))) {
+      setDetails(({ items, stars, ...rest }) => rest);
+    }
+    previous.current = sig;
     setSig(sig);
     radio.current?.focus();
   }
@@ -66,7 +75,9 @@ function MatchForm({ comps, editing, onCancel, onSave }) {
   function submit(e) {
     e.preventDefault();
     if (!chosen || !place) return;
-    onSave({ sig, name: chosen.name, place, at: editing?.at || Date.now() });
+    const check = ask ? (done == null ? undefined : { start: run.start, kind: run.kind, done }) : editing?.check;
+    onSave({ ...editing, sig, name: chosen.name, place, at: editing?.at || Date.now(),
+      patch: editing ? editing.patch : stats.patch, details: cleanDetails(details), check });
   }
 
   return (
@@ -122,6 +133,9 @@ function MatchForm({ comps, editing, onCancel, onSave }) {
           ))}
         </div>
       </fieldset>
+      {chosen && <MatchDetails comp={chosen} onChange={setDetails}
+        {...{ stats, itemMeta, championMeta, details, initiallyOpen }} />}
+      {ask && <PracticeCheck run={run} value={done} onChange={done => setAnswer({ start: run.start, done })} />}
       <button className="journal-submit" disabled={!chosen || !place}>
         {editing ? <Check size={17} /> : <Plus size={17} />}
         {editing ? "Save Changes" : "Add Match"}
@@ -182,7 +196,7 @@ function CompResults({ games, comps }) {
   );
 }
 
-export default function LocalReview({ stats }) {
+export default function LocalReview({ stats, itemMeta = {}, championMeta = {}, onOpenComp }) {
   const key = `hexcall:journal:${stats?.tft_set ?? "demo"}`;
   const [{ games, temporary }, setJournal] = useState(() => loadJournal(key));
   const [editing, setEditing] = useState(null);
@@ -190,21 +204,28 @@ export default function LocalReview({ stats }) {
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(null);
   const form = useRef(null);
+  const coach = useRef(null);
+  const [initiallyOpen, setOpen] = useState(false);
+  const [selected, select] = useState(null);
+  const game = games.find(g => g.at === selected) || games[0];
+  const run = practiceRun(games);
   const comps = useMemo(() => new Map(Object.entries(stats?.comps || {})
     .sort(([, a], [, b]) => b.n - a.n)
     .map(([sig, c]) => [sig, {
-      sig, name: stats.comp_names?.[sig] || sig,
+      ...c, sig, name: stats.comp_names?.[sig] || sig,
+      board: lineupUnits(c, championMeta, itemMeta), profile: lineupProfile(c, championMeta),
       icon: stats.champion_icons?.[carryIdFromSig(sig)],
-      carry: stats.champion_names?.[carryIdFromSig(sig)],
+      carry: stats.champion_names?.[carryOf(c) || carryIdFromSig(sig)],
       avg: c.n > 0 && Number.isFinite(c.avg_placement) ? c.avg_placement.toFixed(2) : null,
       n: c.n,
-    }])), [stats]);
+    }])), [stats, championMeta, itemMeta]);
 
   // A second tab might have added or deleted matches since this view opened.
   useEffect(() => {
     function sync(event) {
       if (event.key !== key && event.key !== null) return;
       setJournal(loadJournal(key));
+      select(null);
       setEditing(null);
       setPending(null);
       setNotice("History updated in another tab.");
@@ -213,7 +234,7 @@ export default function LocalReview({ stats }) {
     return () => window.removeEventListener("storage", sync);
   }, [key]);
 
-  function update(next, message) {
+  function update(next, message, keepDraft = false) {
     let temporary = false;
     try {
       if (next.length) localStorage.setItem(key, JSON.stringify(next));
@@ -223,20 +244,54 @@ export default function LocalReview({ stats }) {
     }
     setJournal({ games: next, temporary });
     setPending(null);
-    setEditing(null);
+    setEditing(keepDraft ? next.find(g => g.at === editing?.at) || null : null);
     setByComp(false);
     setNotice(message);
+  }
+
+  function reveal(ref) {
+    requestAnimationFrame(() => {
+      ref.current?.focus({ preventScroll: true });
+      const tall = ref.current?.offsetHeight > window.innerHeight - 170;
+      ref.current?.scrollIntoView({ block: tall ? "start" : "nearest" });
+    });
+  }
+
+  function review(match) {
+    select(match.at);
+    reveal(coach);
+  }
+
+  function edit(match, open = false) {
+    setOpen(open);
+    setEditing(match);
+    setNotice("");
+    reveal(form);
+  }
+
+  function start(kind) {
+    if (run) return;
+    const goal = { start: Date.now(), kind };
+    update(games.map(g => g === game ? { ...g, goal } : g), "Practice started.", true);
+    reveal(form);
+  }
+
+  function end() {
+    update(games.map(g => g.goal ? { ...g, goal: undefined } : g), "Practice ended.", true);
   }
 
   function save(game) {
     const next = editing ? games.map((g) => g === editing ? game : g) : [game, ...games];
     update(next, `${editing ? "Updated" : "Added"} ${game.name} · ${ordinal(game.place)}`);
+    review(game);
   }
 
   return (
     <div className="journal">
       <div ref={form} className="journal-entry" tabIndex={-1}>
-        <MatchForm key={editing?.at ?? games.length} comps={comps} editing={editing}
+        {run && <Practice run={run} end={end} />}
+        <MatchForm key={editing ? editing.at + "-" + initiallyOpen : games.length}
+                   {...{ run, comps, stats, itemMeta, championMeta, editing, initiallyOpen: !!editing && initiallyOpen }}
                    onCancel={() => setEditing(null)} onSave={save} />
         <p className="journal-local" role="status" data-warning={temporary || undefined}>
           <LockKeyhole size={14} />
@@ -246,6 +301,10 @@ export default function LocalReview({ stats }) {
         <p className="journal-notice" role="status">{notice}</p>
       </div>
       <div className="journal-results">
+        {game && <div ref={coach} className="pg-anchor" tabIndex={-1}>
+          <PostGameCoach {...{ game, games, comps, stats, itemMeta, championMeta, run, start, edit, onOpenComp }}
+            latest={() => review(games[0])} />
+        </div>}
         <Summary games={games} />
         <section className="journal-panel journal-history" aria-label="Match Journal">
           <div className="journal-heading">
@@ -256,23 +315,22 @@ export default function LocalReview({ stats }) {
           {games.length === 0 ? (
             <div className="journal-empty">
               <Trophy size={32} />
-              <h2>Log Your First Match</h2>
-              <p>Choose a comp and your final placement to compare your results with ranked boards.</p>
+              <h2>Get Your First Coaching Tip</h2>
+              <p>Log a comp and placement to get a next-game focus. Add carry items or mark a contested game to explore a backup comp.</p>
             </div>
           ) : byComp ? <CompResults games={games} comps={comps} /> : (
             <ol className="journal-rows scroll-thin">
               {games.map((g) => {
                 const comp = comps.get(g.sig);
                 return (
-                  <li key={g.at}>
+                  <li key={g.at} data-selected={g === game || undefined}>
                     <span data-place={g.place}>{ordinal(g.place)}</span>
-                    <CompName comp={comp || g} note={`${formatDay.format(g.at)} · ${comp?.avg ? "Ranked Avg. " + comp.avg : "No Ranked Sample"}`} />
-                    <button aria-label={`Edit ${g.name}`} onClick={() => {
-                      setEditing(g);
-                      setNotice("");
-                      form.current.focus({ preventScroll: true });
-                      form.current.scrollIntoView({ block: "nearest" });
-                    }}><Pencil size={15} /></button>
+                    <button className="pg-select" aria-label={"Review " + g.name} aria-pressed={g === game}
+                      onClick={() => review(g)}>
+                      <CompName inButton comp={comp || g} note={formatDay.format(g.at) + " · "
+                        + (comp?.avg ? "Ranked Avg. " + comp.avg : "No Ranked Sample")} />
+                    </button>
+                    <button aria-label={`Edit ${g.name}`} onClick={() => edit(g)}><Pencil size={15} /></button>
                     <button aria-label={`Delete ${g.name}`} onClick={() => setPending(g)}><Trash2 size={15} /></button>
                   </li>
                 );
@@ -286,7 +344,7 @@ export default function LocalReview({ stats }) {
                 onClose={() => setPending(null)}>
           <p>{pending === "all"
             ? "This permanently removes all matches logged for this set in this browser."
-            : `This removes your ${ordinal(pending.place)} place finish with ${pending.name}.`}</p>
+            : `This removes your ${ordinal(pending.place)} place finish with ${pending.name}.${pending.goal ? " This also ends the practice goal you started here." : ""}`}</p>
           <div className="journal-confirm">
             <button onClick={() => setPending(null)}>Cancel</button>
             <button onClick={() => pending === "all" ? update([], "History cleared.")

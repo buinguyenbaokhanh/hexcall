@@ -105,8 +105,12 @@ test("finished items give the same result in either input order", async ({ page 
   const summary = async () => {
     const best = page.locator(".advisor-board[data-featured]");
     await expect(best).toBeVisible();
+    // Compare the recommendation and its evidence. A loading icon can
+    // asynchronously switch to a single-letter fallback.
+    const gear = best.locator(".ad-equipped > span:has(b), .ad-equipped > small");
+    await expect(gear.first()).toBeVisible();
     return [await best.locator(".advisor-open").getAttribute("aria-label"),
-      ...await best.locator(".ad-equipped").allTextContents()];
+      ...await gear.allTextContents()];
   };
   await built("Sunfire Cape");
   await built("Dragon's Claw");

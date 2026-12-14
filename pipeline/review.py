@@ -1,34 +1,9 @@
-"""
-Personal match review -- find the mistakes you repeat.
+"""Coach from the final boards in a player's own match history.
 
-This is post-game analysis, which Riot's TFT policy explicitly encourages:
-"Products that help players improve their skills over time are encouraged.
-Pre-game best practices or post-game analysis are great spaces for this."
-
-It looks at YOUR last N ranked games and compares them against the aggregate
-statistics the pipeline already publishes, to surface leaks you can't see from
-a single game. Most players lose LP to the same two or three mistakes over and
-over and have no idea which ones.
-
-WHAT match-v1 ACTUALLY GIVES YOU
---------------------------------
-An end-of-game snapshot per participant: placement, level, last_round,
-gold_left, augments, traits, units, items, players_eliminated,
-total_damage_to_players. There is NO round-by-round history -- overlays that
-show your HP curve get it from the game client, not this API. So every leak
-below is derived from end-state data plus lobby comparison, which is honest
-about what's measurable rather than inventing a narrative.
-
-THE LEAKS
----------
-1. Augment fit       -- did you take augments that suit the comp you played?
-                        Uses the augment->comp lift table. This is the one the
-                        big sites don't really do.
-2. Gold hoarding     -- gold left when you were eliminated.
-3. Level tempo       -- your level vs. lobby peers who reached the same round.
-4. Comp flexibility  -- are you forcing one comp regardless of what you're given?
-5. Comp skill gap    -- which comps do you underperform the field in?
-6. Exit timing       -- where your bottom-4 games actually end.
+Three scopes stay separate: the player's results, same-lobby comparisons,
+and published ranked observations for the same set and patch. The match
+record has no action timeline. Suggestions are experiments for the next
+game, never conclusions about choices, offers, or causes of a loss.
 """
 
 from __future__ import annotations
@@ -36,11 +11,13 @@ from __future__ import annotations
 import json
 import logging
 import math
+import re
 import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from aggregate import comp_signature, is_legend_augment
+from aggregate import MIN_SAMPLES_PAIR, comp_signature, is_legend_augment
+from static_data import prettify_id
 
 log = logging.getLogger("review")
 
@@ -85,19 +62,39 @@ GAME_TYPE_NAMES = {
 # because the comparison population is in the match. Double Up is excluded from
 # both: it is played in pairs, so a "lobby peer" is not an opponent playing the
 # same game you are.
-FIELD_COMPARABLE = {1100}
+FIELD_COMPARABLE = {RANKED_QUEUE}
 
-# Lobby comparison is decided by the GAME TYPE, not by a queue id allowlist.
-# Any `standard` mode is eight solo players on a 1-8 placement scale, so "how
-# did my board compare with the players who went out when I did" means the same
-# thing in all of them -- including limited-time modes whose ids nothing
-# documents. An id list would silently deny those the checks they can support,
-# which is exactly what happened to queues 6100 and 6120.
-LOBBY_COMPARABLE_TYPES = {"standard", None}
+
+def _solo(queue, game_type):
+    # Older matches can lack the game type. Only infer it for known solo
+    # queues. An unknown queue cannot silently contribute ranked history.
+    if queue in {1110, 1130, 1150, 1160, 1220}:
+        return False
+    return game_type == "standard" or (game_type is None and queue in {1090, RANKED_QUEUE})
+
+
+def _patch(info):
+    # Mirror publish.assign_calendar_patches, including ambiguous rollouts.
+    match = re.search(r"\d+\.\d+", info.get("game_version") or "")
+    if match:
+        return match.group(), "client"
+    from publish import calendar_patch
+    patch = calendar_patch(info.get("game_datetime"))
+    if patch and patch.partition(".")[0] == str(info.get("tft_set_number")):
+        return patch, "calendar"
+    return None, None
+
+
+def _field_game(game, stats):
+    return bool(game["queue_id"] in FIELD_COMPARABLE and game["lobby_comparable"]
+                and game["tft_set"] and str(game["tft_set"]) == str(stats.get("tft_set"))
+                and game["patch"] and game["patch"] == (stats.get("patch_build") or stats.get("patch")))
 
 
 def queue_label(queue_id, game_type=None) -> str:
     """Display name for a queue, falling back to its game type."""
+    if queue_id == -1:
+        return "Unknown Queue"
     if queue_id in QUEUE_NAMES:
         return QUEUE_NAMES[queue_id]
     if game_type in GAME_TYPE_NAMES:
@@ -147,10 +144,8 @@ def fetch_history(client, platform: str, game_name: str, tag_line: str,
             continue
         examined += 1
         matches.append(m)
-        # `None` keeps the synthetic fixtures in test_pipeline.py working, which
-        # carry no queue_id.
         q = m.get("info", {}).get("queue_id")
-        if queue is None or q in (queue, None):
+        if queue is None or q == queue:
             hits += 1
             if hits >= count:
                 break
@@ -204,7 +199,6 @@ def champion_name(cid: str, stats: dict) -> str:
             return r.champion(cid)
         except Exception:  # noqa: BLE001
             pass
-    from static_data import prettify_id
     return prettify_id(cid)
 
 
@@ -238,7 +232,6 @@ def trait_display(tid: str, stats: dict) -> tuple[str, str | None]:
             return (name or r.trait(tid)), r.icon_url("traits", tid)
         except Exception:  # noqa: BLE001
             pass
-    from static_data import prettify_id
     return (name or prettify_id(tid)), None
 
 
@@ -252,23 +245,16 @@ def comp_label(sig: str, stats: dict) -> str:
     user, so unnamed comps get assembled from the same trait and carry the
     signature already carries.
     """
+    if sig == "NoTraits":
+        return "Unidentified Board"
     named = (stats.get("comp_names") or {}).get(sig)
     if named:
         return named
     traits, _, carry = sig.partition(" :: ")
-    try:
-        from static_data import prettify_id
-    except Exception:  # noqa: BLE001
-        prettify_id = lambda x: x  # noqa: E731
     trait_names = stats.get("trait_names") or {}
     champion_names = stats.get("champion_names") or {}
-    parts = [trait_names.get(t) or prettify_id(t) for t in traits.split("_") if t] if traits else []
-    # The signature joins trait ids with "_", but the ids contain underscores
-    # themselves ("TFT17_ShieldTank"), so a split can't recover them reliably.
-    # When the whole string resolves as one id, that's the trait; otherwise
-    # fall back to prettifying the lot.
-    whole = trait_names.get(traits)
-    label = whole or (prettify_id(traits) if len(parts) > 1 else (parts[0] if parts else ""))
+    # Trait ids contain underscores, so keep the full id intact.
+    label = "" if traits == "NoTraits" else trait_names.get(traits) or prettify_id(traits)
     if carry:
         label = f"{label} {champion_names.get(carry) or prettify_id(carry)}".strip()
     return label or sig
@@ -284,16 +270,10 @@ def _me(match: dict, puuid: str) -> dict | None:
 # --- individual leak detectors -------------------------------------------
 
 def leak_augment_fit(games: list[dict], stats: dict) -> dict | None:
-    """Did your augments suit the comp you actually played?
-
-    For each game: sum the measured lift of your augments in the comp you ended
-    on, and compare against the best available alternative you could have taken
-    from that same choice set. We can't see the choices you declined -- the API
-    doesn't record them -- so this measures fit, not decision quality, and the
-    output says so.
-    """
-    pair = {(p["augment"], p["comp"]): p for p in stats["augment_comp_pairs"]}
-    rows, total_lift, measured = [], 0.0, 0
+    """Describe the observed association for each supported pairing."""
+    pair = {(p["augment"], p["comp"]): p for p in stats.get("augment_comp_pairs", [])
+            if p.get("n", 0) >= MIN_SAMPLES_PAIR}
+    rows, lifts = [], []
 
     for g in games:
         sig = g["sig"]
@@ -303,108 +283,82 @@ def leak_augment_fit(games: list[dict], stats: dict) -> dict | None:
             if rec:
                 per_aug.append({
                     "augment": a,
-                    "name": stats["augment_names"].get(a, a),
+                    "name": stats.get("augment_names", {}).get(a, a),
                     "lift": rec["lift_vs_comp"],
                     "n": rec["n"],
                 })
         if not per_aug:
             continue
-        game_lift = sum(x["lift"] for x in per_aug)
-        total_lift += game_lift
-        measured += 1
-        worst = min(per_aug, key=lambda x: -x["lift"])
+        lifts.append(statistics.mean(x["lift"] for x in per_aug))
+        worst = max(per_aug, key=lambda x: x["lift"])
         if worst["lift"] > 0.25:
-            rows.append({
-                "comp": comp_label(sig, stats),
-                "augment": worst["name"],
-                "lift": round(worst["lift"], 2),
-                "placement": g["placement"],
-            })
-
-    if measured < 3:
+            rows.append({"comp": comp_label(sig, stats), "augment": worst["name"],
+                         "lift": round(worst["lift"], 2), "placement": g["placement"],
+                         "boards": worst["n"]})
+    if len(lifts) < 3:
         return None
-
-    avg = total_lift / measured
-    rows.sort(key=lambda r: -r["lift"])
+    avg = statistics.mean(lifts)
     return {
-        "id": "augment_fit",
-        "title": "Augment Fit with Your Comp",
-        "severity": "high" if avg > 0.25 else "medium" if avg > 0.1 else "ok",
-        "metric": f"{avg:+.2f} avg placement from augment/comp fit",
-        "detail": (
-            "Positive means your augments historically make the comp you played "
-            "perform worse than its baseline. Negative means they suit it."
-            if avg > 0 else
-            "Your augments generally suit the comps you commit to."
-        ),
-        "examples": rows[:4],
-        "caveat": "Measures fit only. The API doesn't record the augments you declined, "
-                  "so this can't tell you whether a better option was on offer.",
+        "id": "augment_fit", "title": "Augment Pairings",
+        "severity": "medium" if avg > 0.25 and len(rows) >= 2 else "ok",
+        "metric": f"{avg:+.2f} places across {len(lifts)} comparable games",
+        "detail": "Each game averages its recorded augment pairings against the comp average. "
+                  "A positive difference means those pairings placed lower.",
+        "examples": sorted(rows, key=lambda r: -r["lift"])[:4],
+        "caveat": "The record omits the alternatives you were offered. The gap cannot isolate an augment’s effect.",
     }
 
 
+def _loss_golds(games):
+    return [g for g in games if g["placement"] >= 5 and g["gold_left"] is not None]
+
+
 def leak_gold_hoarding(games: list[dict]) -> dict | None:
-    golds = [g["gold_left"] for g in games if g["gold_left"] is not None]
-    if len(golds) < MIN_GAMES // 2:
+    losses = _loss_golds(games)
+    if len(losses) < 3:
         return None
-    avg = statistics.mean(golds)
-    bad = [g for g in games
-           if (g["gold_left"] or 0) >= GOLD_HOARD_THRESHOLD and g["placement"] >= 5]
+    bad = [g for g in losses if g["gold_left"] >= GOLD_HOARD_THRESHOLD]
+    repeated = len(bad) >= 2
     return {
         "id": "gold_hoarding",
-        "title": "Gold Left When Eliminated",
-        "severity": "high" if avg >= GOLD_HOARD_THRESHOLD else "medium" if avg >= 15 else "ok",
-        "metric": f"{avg:.0f} gold on average",
-        "detail": (
-            f"You died holding {GOLD_HOARD_THRESHOLD}+ gold in {len(bad)} of your "
-            f"bottom-4 games. Gold banked at elimination is gold that never became "
-            f"board strength."
-            if bad else
-            "You're generally spending down before you die."
-        ),
+        "title": "Gold Left at Elimination",
+        "severity": "high" if len(bad) >= 3 and len(bad)*2 >= len(losses) else "medium" if repeated else "ok",
+        "metric": f"{len(bad)} of {len(losses)} bottom-four finishes with {GOLD_HOARD_THRESHOLD}+ gold",
+        "detail": f"Across bottom-four finishes with recorded gold, you averaged "
+                  f"{statistics.mean(g['gold_left'] for g in losses):.1f} gold left.",
         "examples": [{"placement": g["placement"], "gold": g["gold_left"],
                       "round": g["last_round"]} for g in bad[:4]],
+        "caveat": "A final balance cannot tell us when the gold arrived or which upgrades were available.",
     }
 
 
 def leak_level_tempo(games: list[dict]) -> dict | None:
-    """Your level vs. lobby peers who survived to the same round."""
     diffs = []
     for g in games:
-        peers = [p for p in g["lobby"]
-                 if abs((p.get("last_round") or 0) - (g["last_round"] or 0)) <= 1
-                 and p.get("puuid") != g["puuid"]]
-        if len(peers) >= 2:
-            diffs.append(g["level"] - statistics.mean(p["level"] for p in peers))
+        peers = [p["level"] for p in _peers(g) if p.get("level")]
+        if g["level"] and len(peers) >= MIN_PEERS:
+            diffs.append(g["level"] - statistics.mean(peers))
     if len(diffs) < MIN_GAMES // 2:
         return None
     avg = statistics.mean(diffs)
-    behind = avg < -LEVEL_BEHIND_THRESHOLD
-    ahead = avg > LEVEL_BEHIND_THRESHOLD
     return {
         "id": "level_tempo",
-        "title": "Level Relative to Your Lobby",
-        "severity": "medium" if (behind or ahead) else "ok",
-        "metric": f"{avg:+.2f} levels vs. peers at the same round",
-        "detail": (
-            "You're consistently behind the lobby on level. That usually means "
-            "over-saving or rolling too early, and it costs you board slots at "
-            "the moment fights get decided."
-            if behind else
-            "You're leveling ahead of your lobby. That's fine with a strong econ "
-            "start, but it's how boards end up weak and uncontested at 8."
-            if ahead else
-            "Your leveling tracks the lobby."
-        ),
+        "title": "Final Level",
+        "severity": "medium" if avg < -LEVEL_BEHIND_THRESHOLD else "ok",
+        "metric": f"{avg:+.2f} levels over {len(diffs)} games",
+        "detail": "Compared with players who finished within one round of you. Reroll builds may finish "
+                  "at lower levels by design. The record has no XP purchase times.",
     }
 
 
 def leak_comp_flexibility(games: list[dict], stats: dict) -> dict | None:
+    games = [g for g in games if " :: " in g["sig"] and not g["sig"].startswith("NoTraits")]
     if len(games) < MIN_GAMES:
         return None
     counts = Counter(g["sig"] for g in games)
     top_sig, top_n = counts.most_common(1)[0]
     rate = top_n / len(games)
+    bottom = sum(g["sig"] == top_sig and g["placement"] >= 5 for g in games)
     # Shannon entropy normalised by the max for this many games.
     total = sum(counts.values())
     ent = -sum((c / total) * math.log2(c / total) for c in counts.values())
@@ -412,15 +366,10 @@ def leak_comp_flexibility(games: list[dict], stats: dict) -> dict | None:
     return {
         "id": "comp_flexibility",
         "title": "Comp Flexibility",
-        "severity": "high" if rate > 0.6 else "medium" if rate > FORCE_RATE_THRESHOLD else "ok",
-        "metric": f"{len(counts)} distinct comps in {len(games)} games",
-        "detail": (
-            f"You played {comp_label(top_sig, stats)} in "
-            f"{top_n} of {len(games)} games ({rate*100:.0f}%). Forcing one line "
-            f"caps you at how often the lobby lets you have it."
-            if rate > FORCE_RATE_THRESHOLD else
-            "You're playing what the game gives you rather than forcing one line."
-        ),
+        "severity": "medium" if rate > FORCE_RATE_THRESHOLD and bottom * 2 > top_n else "ok",
+        "metric": f"{comp_label(top_sig, stats)} in {top_n} of {len(games)} games",
+        "detail": f"You placed bottom four in {bottom} of {top_n} games with {comp_label(top_sig, stats)}. "
+                  "The final board cannot show which other lines you considered.",
         "diversity_score": round(ent / max_ent, 2) if max_ent else 0,
     }
 
@@ -442,6 +391,7 @@ def leak_comp_skill_gap(games: list[dict], stats: dict) -> dict | None:
             "games": len(places),
             "your_avg": round(mine, 2),
             "field_avg": field["avg_placement"],
+            "field_n": field.get("n"),
             "gap": round(mine - field["avg_placement"], 2),
         })
     if not rows:
@@ -450,43 +400,28 @@ def leak_comp_skill_gap(games: list[dict], stats: dict) -> dict | None:
     worst = rows[0]
     return {
         "id": "comp_skill_gap",
-        "title": "Comps You Underperform In",
-        "severity": "high" if worst["gap"] > 0.7 else "medium" if worst["gap"] > 0.3 else "ok",
-        "metric": f"{worst['comp']}: {worst['gap']:+.2f} vs. field",
-        "detail": (
-            f"You average {worst['your_avg']} in {worst['comp']} where the field "
-            f"averages {worst['field_avg']}. Either drop it or work out what the "
-            f"field knows that you don't -- positioning and item priority are the "
-            f"usual answers."
-            if worst["gap"] > 0.3 else
-            "You're performing at or above field average in the comps you play enough to judge."
-        ),
+        "title": "Results by Comp",
+        "severity": "high" if worst["games"] >= 8 and worst["gap"] > 0.7 else "medium" if worst["gap"] > 0.3 else "ok",
+        "metric": f"{worst['comp']} · {worst['gap']:+.2f} places in {worst['games']} games",
+        "detail": f"You averaged {worst['your_avg']:.2f} on {worst['comp']}. The selected sample averaged "
+                  f"{worst['field_avg']:.2f}" + (f" across {worst['field_n']:,} boards." if worst['field_n'] else "."),
+        "caveat": "Lower is better. Small personal samples can change quickly.",
         "table": rows,
     }
 
 
 def leak_exit_timing(games: list[dict]) -> dict | None:
-    bot4 = [g for g in games if g["placement"] >= 5]
-    if len(bot4) < 3:
+    rounds = [g["last_round"] for g in games if g["placement"] >= 5 and g["last_round"]]
+    if len(rounds) < 3:
         return None
-    rounds = [g["last_round"] for g in bot4 if g["last_round"]]
-    if not rounds:
-        return None
-    avg = statistics.mean(rounds)
-    early = sum(1 for r in rounds if r <= 26)  # roughly stage 4 or earlier
+    early = sum(r <= 26 for r in rounds)
     return {
         "id": "exit_timing",
-        "title": "Where Your Bad Games End",
-        "severity": "high" if early / len(rounds) > 0.5 else "medium" if early else "ok",
-        "metric": f"round {avg:.0f} average in bottom-4 games",
-        "detail": (
-            f"{early} of your {len(rounds)} bottom-4 games ended by stage 4. Dying "
-            f"that early is an early-game or stabilisation problem, not a late-game "
-            f"one -- you're losing before your comp exists."
-            if early / len(rounds) > 0.3 else
-            "Your losses come late, which means you're stabilising and then losing "
-            "the endgame. Look at positioning and item allocation rather than econ."
-        ),
+        "title": "Early Exits",
+        "severity": "medium" if early > len(rounds)/2 else "ok",
+        "metric": f"{early} of {len(rounds)} bottom-four finishes by round 26",
+        "detail": f"Your average final round in these games was {statistics.mean(rounds):.1f}. "
+                  "The final round shows when a game ended. HP and combat history are unavailable.",
     }
 
 
@@ -501,7 +436,7 @@ RARITY_COST = {0: 1, 1: 2, 2: 3, 4: 4, 6: 5}
 # A star level costs three copies of the one below it, which is what makes
 # board value roughly linear in gold rather than in unit count.
 STAR_MULT = {1: 1, 2: 3, 3: 9, 4: 27}
-COMPLETED_ITEM_VALUE = 3.0   # two components plus the tempo of holding them
+ITEM_WEIGHT = 3.0  # heuristic score per equipped item entry
 
 # How far apart two boards' exit rounds can be and still be compared. Board
 # value climbs with every round survived, so comparing a stage-4 death against
@@ -516,293 +451,247 @@ MIN_PEERS = 2
 
 
 def board_value(p: dict) -> float:
-    """Gold-equivalent value of a finished board.
+    """A shop-cost proxy with a fixed weight per equipped item entry."""
 
-    Deliberately a shop-cost model rather than a combat-strength one: nothing
-    in match-v1 reports damage dealt by a unit, so any "strength" number would
-    be a simulation dressed as a measurement. What this does measure is whether
-    you converted your economy into board, which is the actual question behind
-    "why did I lose with 40 gold in the bank".
-    """
     total = 0.0
     for u in p.get("units", []):
         cost = RARITY_COST.get(u.get("rarity"))
         if cost is None:          # summons and PVE units aren't bought
             continue
         total += cost * STAR_MULT.get(u.get("tier"), 1)
-        total += COMPLETED_ITEM_VALUE * len(u.get("itemNames") or [])
+        total += ITEM_WEIGHT * len(u.get("itemNames") or [])
     return total
 
 
 def _peers(g: dict) -> list[dict]:
     """Lobby boards that ended within PEER_ROUND_WINDOW of yours."""
+    if not g["last_round"]:
+        return []
     return [p for p in g["lobby"]
-            if p.get("puuid") != g["puuid"]
-            and abs((p.get("last_round") or 0) - (g["last_round"] or 0)) <= PEER_ROUND_WINDOW]
+            if p.get("puuid") != g["puuid"] and p.get("last_round")
+            and abs(p["last_round"] - g["last_round"]) <= PEER_ROUND_WINDOW]
 
 
-# --- mid-game diagnostics -------------------------------------------------
+def _upgrade_count(player):
+    return sum((u.get("tier") or 1) >= 2 for u in player.get("units", [])
+               if u.get("rarity") in RARITY_COST)
+
+
+def _board_diffs(games, measure):
+    diffs = []
+    for game in games:
+        mine = measure(game["participant"])
+        peers = [measure(p) for p in _peers(game) if board_value(p)]
+        if board_value(game["participant"]) and len(peers) >= MIN_PEERS:
+            diffs.append(mine - statistics.mean(peers))
+    return diffs
+
 
 def leak_board_strength(games: list[dict]) -> dict | None:
-    """Did your gold become board, compared with players who died when you did?
-
-    This is the closest honest answer to "what went wrong mid-game". There is
-    no round timeline in match-v1, so the collapse itself is not observable --
-    but the state you were in when it happened is, and a board worth less than
-    your lobby's at the same round is the fingerprint of every mid-game
-    mistake that matters: rolling with nothing to hit, saving through a loss
-    streak, holding components you never combined.
-    """
-    pcts = []
-    for g in games:
-        peers = _peers(g)
-        if len(peers) < MIN_PEERS:
-            continue
-        mine = board_value(g["participant"])
-        beaten = sum(1 for p in peers if board_value(p) < mine)
-        pcts.append(beaten / len(peers))
-    if len(pcts) < MIN_GAMES // 2:
-        return None
-
-    avg = statistics.mean(pcts)
-    return {
-        "id": "board_strength",
-        "title": "Board Value When You Were Eliminated",
-        "severity": "high" if avg < 0.35 else "medium" if avg < 0.45 else "ok",
-        "metric": f"{avg*100:.0f}th percentile vs. players who died with you",
-        "detail": (
-            "Your board is consistently worth less than the boards of players "
-            "knocked out around the same round. That gap is gold that never "
-            "became units or items -- rolling without hitting, saving through a "
-            "lose streak, or holding components you never combined."
-            if avg < 0.45 else
-            "You're converting your economy into board as well as the players "
-            "you go out with. When you lose, it isn't because your board was cheap."
-        ),
-        "caveat": "Shop cost, not combat strength -- the API reports no per-unit damage. "
-                  "Compared only against boards that ended within a round of yours, "
-                  "since board value climbs with every round survived.",
-    }
-
-
-def leak_itemisation(games: list[dict], stats: dict) -> dict | None:
-    """Your carry's items against the best measured set for that unit.
-
-    The single most actionable comparison available, because it names the fix:
-    not "itemise better" but "you built Deathcap second on Bard; the field's
-    best set places 0.4 better".
-    """
-    rows, gaps = [], []
-    for g in games:
-        carry = g["sig"].partition(" :: ")[2]
-        if not carry:
-            continue
-        builds = stats.get("unit_items", {}).get(carry) or []
-        if not builds:
-            continue
-        mine = next((u for u in g["participant"].get("units", [])
-                     if u.get("character_id") == carry), None)
-        held = sorted(mine.get("itemNames") or []) if mine else []
-        if len(held) < 2:
-            continue
-
-        best = min(builds, key=lambda b: b["avg_placement"])
-        match = next((b for b in builds if sorted(b["items"]) == held), None)
-        # An unmeasured set is not automatically bad -- it may just be rare --
-        # so it's reported separately rather than scored as a gap.
-        gap = (match["avg_placement"] - best["avg_placement"]) if match else None
-        if gap is not None:
-            gaps.append(gap)
-        if (gap is None and len(held) >= 3) or (gap is not None and gap > 0.2):
-            rows.append({
-                "carry": stats.get("champion_names", {}).get(carry, carry),
-                "yours": [stats.get("item_names", {}).get(i, i) for i in held],
-                "yours_icons": [stats.get("item_icons", {}).get(i) for i in held],
-                "best": best.get("names") or best["items"],
-                "best_icons": best.get("icons") or [],
-                "gap": round(gap, 2) if gap is not None else None,
-                "best_place": best["avg_placement"],
-                "placement": g["placement"],
-            })
-
-    if not gaps and not rows:
-        return None
-    avg = statistics.mean(gaps) if gaps else 0.0
-    rows.sort(key=lambda r: -(r["gap"] if r["gap"] is not None else 0))
-    return {
-        "id": "itemisation",
-        "title": "Carry Itemisation vs. the Best Measured Build",
-        "severity": "high" if avg > 0.35 else "medium" if avg > 0.15 else "ok",
-        "metric": f"{avg:+.2f} placement vs. the best set" if gaps else "no measured overlap",
-        "detail": (
-            "The item sets you put on your carries place worse than the best "
-            "measured set for the same unit. This is the cheapest fix on this "
-            "page -- it needs no change to how you play, only to what you slam."
-            if avg > 0.15 else
-            "Your carry itemisation tracks the best measured builds."
-        ),
-        "builds": rows[:5],
-        "caveat": "Compares only the set you finished holding. What components dropped, "
-                  "and when, is not in the data.",
-    }
-
-
-def leak_star_tempo(games: list[dict]) -> dict | None:
-    """Upgrades on board against the players who went out with you."""
-    diffs = []
-    for g in games:
-        peers = _peers(g)
-        if len(peers) < MIN_PEERS:
-            continue
-        def upgrades(p):
-            return sum(1 for u in p.get("units", []) if (u.get("tier") or 1) >= 2)
-        diffs.append(upgrades(g["participant"]) - statistics.mean(upgrades(p) for p in peers))
+    diffs = _board_diffs(games, board_value)
     if len(diffs) < MIN_GAMES // 2:
         return None
     avg = statistics.mean(diffs)
     return {
-        "id": "star_tempo",
-        "title": "2-Star Units Relative to Your Lobby",
-        "severity": "high" if avg < -1.2 else "medium" if avg < -0.5 else "ok",
-        "metric": f"{avg:+.1f} upgraded units vs. peers",
-        "detail": (
-            "You finish with fewer upgrades than the players who go out around "
-            "the same time. A board of 1-stars loses fights it looks like it "
-            "should win, and it usually traces back to rolling for a unit the "
-            "lobby is also holding rather than taking what's open."
-            if avg < -0.5 else
-            "You hit your upgrades at the same rate as your lobby."
-        ),
+        "id": "board_strength", "title": "Board Value Estimate",
+        "severity": "ok",
+        "metric": f"{avg:+.1f} vs. peers across {len(diffs)} games",
+        "detail": "The estimate adds shop costs for upgraded units and three points per equipped item. "
+                  "Peers finished within one round of you.",
+        "caveat": "This estimate cannot measure combat strength, positioning or money spent rolling.",
     }
+
+
+def _build_comparison(g, stats):
+    """Compare equal item counts on the same estimated carry.
+
+    Prefer a widely observed set sharing items with the player. Selecting
+    the lowest placement across every set would favour tiny outliers.
+    """
+    carry = g["sig"].partition(" :: ")[2]
+    mine = max((u for u in g["participant"].get("units", []) if u.get("character_id") == carry),
+               key=lambda u: len(u.get("itemNames") or []), default=None)
+    held = sorted(mine.get("itemNames") or []) if mine else []
+    if len(held) < 2 or any(i.startswith("DA_Component_") for i in held):
+        return None
+    builds = [b for b in stats.get("unit_items", {}).get(carry, [])
+              if len(b["items"]) == len(held) and b.get("n", 0) >= MIN_SAMPLES_PAIR
+              and not any(i.startswith("DA_Component_") for i in b["items"])]
+    if not builds:
+        return None
+    match = next((b for b in builds if sorted(b["items"]) == held), None)
+    # One swap at a time where possible. Keep duplicate copies distinct.
+    held_counts = Counter(held)
+    nearby = [b for b in builds if sum((Counter(b["items"]) - held_counts).values()) <= 1]
+    best = max(nearby or builds, key=lambda b: b["n"])
+    gap = match["avg_placement"] - best["avg_placement"] if match else None
+    names = stats.get("item_names", {})
+    return {
+        "carry": champion_name(carry, stats),
+        "yours": [names.get(i) or prettify_id(i) for i in held],
+        "yours_icons": [stats.get("item_icons", {}).get(i) for i in held],
+        "your_place": match["avg_placement"] if match else None,
+        "your_n": match["n"] if match else None,
+        "best": best.get("names") or [names.get(i) or prettify_id(i) for i in best["items"]],
+        "best_icons": best.get("icons") or [stats.get("item_icons", {}).get(i) for i in best["items"]],
+        "best_n": best["n"],
+        "gap": round(gap, 2) if gap is not None else None,
+        "best_place": best["avg_placement"], "placement": g["placement"],
+    }
+
+
+def leak_itemisation(games: list[dict], stats: dict) -> dict | None:
+    rows = [row for g in games if (row := _build_comparison(g, stats))]
+    if not rows:
+        return None
+    gaps = [r["gap"] for r in rows if r["gap"] is not None]
+    rows.sort(key=lambda r: r["gap"] if r["gap"] is not None else -9, reverse=True)
+    # Weight the average by games, but show the same suggestion only once.
+    examples = {}
+    for row in rows:
+        if sorted(row["best"]) != sorted(row["yours"]):
+            examples.setdefault((row["carry"], tuple(row["yours"])), row)
+    avg = statistics.mean(gaps) if gaps else None
+    return {
+        "id": "itemisation", "title": "Carry Items",
+        "severity": "medium" if len(gaps) >= 3 and avg > 0.25 and sum(x > .25 for x in gaps) >= 2 else "ok",
+        "metric": (f"{avg:+.2f} places over {len(gaps)} " + ("game" if len(gaps) == 1 else "games"))
+                  if gaps else "No exact build sample",
+        "detail": f"Exact item matches in the ranked sample · {len(gaps)} of {len(rows)}. "
+                  "Each reference uses the same number of items on the estimated carry. "
+                  "The comparison favours common builds within one swap when available.",
+        "builds": list(examples.values())[:5],
+        "caveat": "The gap compares ranked build averages across comps. It cannot predict your result. "
+                  "Component drops and build order are unknown.",
+    }
+
+
+def leak_star_tempo(games: list[dict]) -> dict | None:
+    diffs = _board_diffs(games, _upgrade_count)
+    if len(diffs) < MIN_GAMES // 2:
+        return None
+    avg = statistics.mean(diffs)
+    return {
+        "id": "star_tempo", "title": "Upgraded Units",
+        "severity": "high" if avg < -1.2 else "medium" if avg < -0.5 else "ok",
+        "metric": f"{avg:+.1f} upgraded units across {len(diffs)} games",
+        "detail": "This compares two-star or higher units with players who finished within one round "
+                  "of you. Level and reroll strategy can both affect that count.",
+    }
+
+
+def _components(game):
+    return [item for unit in game["participant"].get("units", [])
+            for item in unit.get("itemNames") or [] if item.startswith("DA_Component_")]
 
 
 def leak_empty_slots(games: list[dict]) -> dict | None:
-    """Item slots you died with unfilled."""
-    empties = []
-    for g in games:
-        units = [u for u in g["participant"].get("units", [])
-                 if RARITY_COST.get(u.get("rarity")) is not None]
-        if not units:
-            continue
-        held = sum(len(u.get("itemNames") or []) for u in units)
-        # Three slots per unit is the cap, but only the strongest few units are
-        # ever meant to carry items -- comparing against the whole board would
-        # call every normal game a failure. Five item-holding units is the
-        # practical ceiling a real board reaches.
-        expected = min(len(units), 5) * 3
-        empties.append(max(expected - held, 0))
-    if len(empties) < MIN_GAMES // 2:
+    # The API cannot tell us how many items were available. An empty slot
+    # is not evidence of a missed craft. Only count explicit components.
+    observed = [g for g in games if g["placement"] >= 5 and g["participant"].get("units")]
+    loose = [g for g in observed if len(_components(g)) >= 2]
+    if not loose:
         return None
-    avg = statistics.mean(empties)
     return {
-        "id": "empty_slots",
-        "title": "Item Slots Left Empty",
-        "severity": "high" if avg >= 6 else "medium" if avg >= 4 else "ok",
-        "metric": f"{avg:.1f} unfilled slots on your top 5 units",
-        "detail": (
-            "You're finishing games with items uncombined or unassigned. Slammed "
-            "items win fights now; perfect items win fights you never reach."
-            if avg >= 4 else
-            "You're getting your items onto the board."
-        ),
-        "caveat": "Counts completed items only. Loose components in your bench inventory "
-                  "aren't reported by the API, so the real gap can be larger.",
+        "id": "empty_slots", "title": "Equipped Components",
+        "severity": "medium" if len(loose) >= 2 and len(observed) >= 3 else "ok",
+        "metric": f"{len(loose)} of {len(observed)} bottom-four finishes with 2+ components",
+        "detail": "These boards had multiple single components equipped on units. "
+                  "They may have been on separate holders. Bench inventory is unavailable.",
     }
 
 
+def _rivals(g):
+    if " :: " not in g["sig"] or g["sig"].startswith("NoTraits"):
+        return 0
+    return sum(p.get("puuid") != g["puuid"] and comp_signature(p) == g["sig"] for p in g["lobby"])
+
+
 def leak_contested(games: list[dict], stats: dict) -> dict | None:
-    """How often you fought over your comp, and what it cost you."""
     contested, free = [], []
-    n_contested = 0
     for g in games:
-        others = sum(1 for p in g["lobby"]
-                     if p.get("puuid") != g["puuid"] and comp_signature(p) == g["sig"])
-        (contested if others >= 1 else free).append(g["placement"])
-        if others >= 1:
-            n_contested += 1
+        if " :: " not in g["sig"] or g["sig"].startswith("NoTraits"):
+            continue
+        (contested if _rivals(g) else free).append(g["placement"])
     if len(contested) < 3 or len(free) < 3:
         return None
-    c_avg, f_avg = statistics.mean(contested), statistics.mean(free)
-    rate = n_contested / len(games)
-    cost = c_avg - f_avg
+    gap = statistics.mean(contested) - statistics.mean(free)
     return {
-        "id": "contested",
-        "title": "Playing Contested",
-        "severity": "high" if cost > 1.0 and rate > 0.4 else "medium" if cost > 0.5 else "ok",
-        "metric": f"{rate*100:.0f}% of games contested · {cost:+.2f} placement when they are",
-        "detail": (
-            f"You average {c_avg:.2f} when someone else in the lobby is on your comp "
-            f"and {f_avg:.2f} when you have it to yourself. Scouting at 2-1 and 3-2 "
-            f"costs nothing and decides which of those games you're in."
-            if cost > 0.5 else
-            "Being contested doesn't cost you much, which usually means you're "
-            "already pivoting off rather than fighting for units."
-        ),
-        "caveat": "Contested is measured from final boards, so a player who contested you "
-                  "early and pivoted away doesn't show up here.",
+        "id": "contested", "title": "Shared Comps",
+        "severity": "high" if gap > 1 and len(contested) >= 5 else "medium" if gap > 0.5 else "ok",
+        "metric": f"{gap:+.2f} places when another board shared your comp",
+        "detail": f"You averaged {statistics.mean(contested):.2f} in {len(contested)} games with a shared "
+                  f"comp and {statistics.mean(free):.2f} in {len(free)} without one.",
+        "caveat": "Matching uses the main trait and estimated carry on final boards. "
+                  "Early competition and later switches are invisible.",
     }
 
 
 # --- playstyle profile ----------------------------------------------------
 
-def player_tags(games: list[dict], stats: dict) -> list[dict]:
-    """Descriptive labels for how this player actually plays.
 
-    Every tag states the number behind it and the threshold it cleared, so it
-    reads as a measurement rather than a horoscope. Tags are not judgements --
-    "Forcer" isn't worse than "Flexible" -- they exist to make the leak advice
-    below them specific to how you play.
-    """
+def _unit_overlaps(games):
+    overlaps = []
+    for a, b in zip(games, games[1:]):
+        if a["tft_set"] != b["tft_set"]:
+            continue
+        ua = {u["character_id"] for u in a["participant"].get("units", []) if u.get("character_id")}
+        ub = {u["character_id"] for u in b["participant"].get("units", []) if u.get("character_id")}
+        if ua and ub:
+            overlaps.append(len(ua & ub) / len(ua | ub))
+    return overlaps
+
+
+def player_tags(games: list[dict], stats: dict) -> list[dict]:
+    """Descriptive tags require multiple completed games."""
+
     tags = []
     n = len(games)
 
     # Unit overlap between consecutive games: are you rebuilding each game or
     # replaying one?
-    overlaps = []
-    for a, b in zip(games, games[1:]):
-        ua = {u.get("character_id") for u in a["participant"].get("units", [])}
-        ub = {u.get("character_id") for u in b["participant"].get("units", [])}
-        if ua and ub:
-            overlaps.append(len(ua & ub) / len(ua | ub))
-    if overlaps:
+    overlaps = _unit_overlaps(games)
+    if len(overlaps) >= 3:
         ov = statistics.mean(overlaps)
         tags.append({
             "id": "flexibility",
-            "label": "Flexible" if ov < 0.30 else "Forcer" if ov > 0.5 else "Balanced",
+            "label": "Flexible" if ov < 0.30 else "Specialist" if ov > 0.5 else "Balanced",
             "tone": "good" if ov < 0.30 else "neutral",
-            "detail": f"{ov*100:.0f}% of your units carry over between consecutive games",
-            "criteria": "Flexible under 30% overlap, Forcer over 50%",
+            "detail": f"Your units overlapped by {ov*100:.0f}% on average between consecutive games in the same set",
+            "criteria": "Flexible under 30% overlap, Specialist over 50%",
         })
 
-    elims = [g["participant"].get("players_eliminated") or 0 for g in games]
-    if elims:
+    elims = [g["participant"]["players_eliminated"] for g in games
+             if g["participant"].get("players_eliminated") is not None]
+    if len(elims) >= 3:
         e = statistics.mean(elims)
         tags.append({
             "id": "aggression",
-            "label": "Pacifist" if e < 0.8 else "Executioner" if e > 1.4 else "Balanced",
+            "label": "Few Eliminations" if e < 0.8 else "Frequent Eliminations" if e > 1.4 else "Balanced",
             "tone": "neutral",
             "detail": f"You eliminate {e:.1f} players per game",
-            "criteria": "Pacifist under 0.8, Executioner over 1.4",
+            "criteria": "Few Eliminations under 0.8, Frequent Eliminations over 1.4",
         })
 
-    mid = sum(1 for g in games if 3 <= g["placement"] <= 6) / n
+    places = [g["placement"] for g in games]
+    spread = max(places) - min(places)
     tags.append({
         "id": "variance",
-        "label": "Consistent" if mid > 0.6 else "Swingy" if mid < 0.35 else "Balanced",
+        "label": "Close Finishes" if spread <= 2 else "Placement Range",
         "tone": "neutral",
-        "detail": f"You placed 3rd–6th in {round(mid*n)} of {n} games",
-        "criteria": "Consistent over 60% of games in 3rd–6th",
+        "detail": f"Best finish #{min(places)} · Lowest finish #{max(places)} across {n} games",
+        "criteria": "Close finishes span at most two places from best to worst",
     })
 
-    golds = [g["gold_left"] or 0 for g in games]
-    if golds:
+    golds = [g["gold_left"] for g in _loss_golds(games)]
+    if len(golds) >= 3:
         gl = statistics.mean(golds)
         tags.append({
             "id": "economy",
-            "label": "Spends Down" if gl < 12 else "Hoarder" if gl > 25 else "Balanced",
+            "label": "Spends Down" if gl < 12 else "High Reserve" if gl > 25 else "Balanced",
             "tone": "good" if gl < 12 else "bad" if gl > 25 else "neutral",
-            "detail": f"You die holding {gl:.0f} gold on average",
-            "criteria": "Spends Down under 12 gold, Hoarder over 25",
+            "detail": f"You averaged {gl:.0f} gold left in {len(golds)} bottom-four finishes",
+            "criteria": "Spends Down under 12 gold, High Reserve over 25",
         })
 
     # The trait you actually main, by units fielded rather than by comps played
@@ -815,11 +704,12 @@ def player_tags(games: list[dict], stats: dict) -> list[dict]:
                 trait_units[t["name"]] += t.get("num_units", 0)
     if trait_units:
         top, units = trait_units.most_common(1)[0]
+        trait = stats.get("trait_names", {}).get(top) or prettify_id(top)
         tags.append({
             "id": "main_trait",
-            "label": stats.get("trait_names", {}).get(top, top),
+            "label": trait,
             "tone": "accent",
-            "detail": f"You field {units/n:.1f} {stats.get('trait_names', {}).get(top, top)} units per game",
+            "detail": f"You field {units/n:.1f} {trait} units per game",
             "criteria": "Most-played trait by unit count across all games",
         })
 
@@ -832,19 +722,14 @@ def playstyle_axes(games: list[dict]) -> list[dict]:
     doesn't return, and inventing them from unit names would be a guess."""
     axes = []
 
-    overlaps = []
-    for a, b in zip(games, games[1:]):
-        ua = {u.get("character_id") for u in a["participant"].get("units", [])}
-        ub = {u.get("character_id") for u in b["participant"].get("units", [])}
-        if ua and ub:
-            overlaps.append(len(ua & ub) / len(ua | ub))
-    if overlaps:
-        axes.append({"id": "flex", "left": "Flexible", "right": "Forcer",
+    overlaps = _unit_overlaps(games)
+    if len(overlaps) >= 3:
+        axes.append({"id": "flex", "left": "Flexible", "right": "Specialist",
                      "value": round(min(max(statistics.mean(overlaps) / 0.7, 0), 1), 3)})
 
-    golds = [g["gold_left"] or 0 for g in games]
-    if golds:
-        axes.append({"id": "econ", "left": "Spends Down", "right": "Hoards",
+    golds = [g["gold_left"] for g in _loss_golds(games)]
+    if len(golds) >= 3:
+        axes.append({"id": "econ", "left": "Spends Down", "right": "Saves",
                      "value": round(min(max(statistics.mean(golds) / 45, 0), 1), 3)})
 
     return axes
@@ -852,128 +737,166 @@ def playstyle_axes(games: list[dict]) -> list[dict]:
 
 # --- advice ---------------------------------------------------------------
 
-# What to actually do about each leak, phrased as a habit you can hold in your
-# head for one game rather than a principle. The second entry in each pair is
-# used when the player's own tags say the generic advice would push them the
-# wrong way -- telling a Hoarder to "save through the loss streak" is worse
-# than saying nothing.
+# Each exercise has an observable check. The order breaks ties between
+# equally severe patterns, prioritising more directly observed decisions.
 FIXES = {
-    "itemisation": (
-        "Before you queue, open the Units tab and read the top item set for the two "
-        "carries you play most. Slam toward that set instead of holding for perfect.",
-        None,
-    ),
-    "board_strength": (
-        "Pick one round -- 4-1 is the usual one -- and make a rule that you leave it "
-        "with an empty bench and no more than 20 gold. Board first, econ second.",
-        ("economy", "Hoarder",
-         "You bank more than most players and it isn't converting. Spend to 30 at 4-1 "
-         "rather than rolling from 50 at 4-5, when the units that would fix your board "
-         "are already gone from the pool."),
-    ),
-    "augment_fit": (
-        "Read your 2-1 augment as a commitment, then use the Advisor tab to see which "
-        "comps it actually supports before you start buying units for a different one.",
-        None,
-    ),
-    "comp_skill_gap": (
-        "You have a comp you play often and place badly in. Open it in Comps, compare "
-        "its levelling curve and item priority against how you actually play it, and "
-        "fix the one that differs most.",
-        None,
-    ),
-    "contested": (
-        "Scout at 2-1 and again at 3-2. If two other boards are on your units, the comp "
-        "is not available to you at the price you want to pay -- take the open line.",
-        ("flexibility", "Forcer",
-         "You repeat the same units game to game, which makes being contested much more "
-         "expensive for you than for the lobby. Learn a second line off the same early "
-         "units so scouting has somewhere to send you."),
-    ),
-    "star_tempo": (
-        "Buy the units in front of you rather than rolling for the ones you want. A "
-        "2-star off-comp unit beats a 1-star on-comp one in every fight that matters.",
-        None,
-    ),
     "gold_hoarding": (
-        "Set a floor: if you are below 50 HP, you are not saving. Roll it down that "
-        "round rather than the next one.",
-        None,
+        "Before a fight that could knock you out, identify one upgrade you can field immediately. "
+        "Spend only if it improves the board.",
+        "Track how often you finish bottom four with 25+ gold over your next five games.",
     ),
     "empty_slots": (
-        "Slam your components by 3-2 unless you are one component from a clear BiS. "
-        "The placement you lose from a wrong item is smaller than the one you lose "
-        "from an empty slot.",
-        None,
+        "Before splitting components between units, check whether the pair makes an item "
+        "your carry or frontline can use.",
+        "At your next elimination, count the loose components still equipped.",
+    ),
+    "contested": (
+        "Scout for other players holding your carry before spending on rerolls. Pick a second "
+        "carry that can use the same items.",
+        "Write down one alternative before you roll and whether you needed it.",
+    ),
+    "star_tempo": (
+        "Before buying XP, compare your closest two-star upgrade with what another slot would add.",
+        "Count upgraded units on your final board and compare them with opponents exiting nearby.",
+    ),
+    "itemisation": (
+        "Compare your carry’s final items with a common build and plan one alternative craft.",
+        "After the next game, check which components would actually have allowed that swap.",
+    ),
+    "comp_skill_gap": (
+        "Compare the final lineup to the comp guide and identify one unit or item to prioritise.",
+        "Track that change and your next three finishes on the same comp.",
     ),
     "level_tempo": (
-        "Fix your level checkpoints. Write down the level you intend to be at 3-2, 4-1 "
-        "and 4-5 for the comp you play most, then hold to them for a set of games.",
-        None,
-    ),
-    "comp_flexibility": (
-        "Play the augments and the units the game gives you for ten games. Your "
-        "placement will drop before it rises; you are buying the ability to take "
-        "whatever is open.",
-        None,
+        "Before rerolling, name the unit you would add at the next level. Buy XP if that "
+        "addition is worth more than pursuing another upgrade.",
+        "Record the level you reached and whether the extra unit made it onto your board.",
     ),
     "exit_timing": (
-        "Your bad games end early, so the fix is early. Buy a stronger 2-1 and 2-5 "
-        "board even off-comp, and stop taking the greedy econ option on a lose streak "
-        "you are not committed to.",
-        None,
+        "At stage 3-2, check your frontline and strongest available craft before saving for a late carry.",
+        "Track which of your next bottom-four games end by round 26.",
+    ),
+    "augment_fit": (
+        "Compare the next augment’s effect with your current units and one alternative lineup.",
+        "Check how many units on the final board benefited from the effect.",
+    ),
+    "comp_flexibility": (
+        "Try naming a second comp that shares an early item before committing to your usual carry.",
+        "After the game, note which units made the first or second option easier to play.",
     ),
 }
 
 
-def improvement_plan(leaks: list[dict], tag_labels: dict[str, str]) -> list[dict]:
-    """The two or three things worth changing, in order, tailored by playstyle.
+def _exercise(key, title, evidence, action=None):
+    default, check = FIXES[key]
+    return {"title": title, "evidence": evidence, "do": action or default, "check": check}
 
-    Ordered by the leak severity rather than by what's easy to say, and capped
-    at three: a list of eleven things to fix is a list of nothing to fix. Leaks
-    already reading "ok" are excluded entirely -- there is no advice to give
-    about something that isn't happening.
-    """
+
+def improvement_plan(leaks: list[dict], tag_labels: dict[str, str]) -> list[dict]:
+    """Choose up to three distinct experiments from supported observations."""
     plan = []
     for leak in leaks:
-        if leak["severity"] == "ok" or leak["id"] not in FIXES:
+        key = leak["id"]
+        if leak["severity"] == "ok" or key not in FIXES:
             continue
-        generic, override = FIXES[leak["id"]]
-        text = generic
-        tailored = False
-        if override:
-            tag_id, label, alt = override
-            if tag_labels.get(tag_id) == label:
-                text, tailored = alt, True
-        plan.append({
-            "leak": leak["id"],
-            "title": leak["title"],
-            "severity": leak["severity"],
-            "metric": leak["metric"],
-            "do": text,
-            "tailored": tailored,
-        })
+        action = None
+        if key == "itemisation" and leak["builds"]:
+            row = leak["builds"][0]
+            action = (f"On {row['carry']}, compare your items with {', '.join(row['best'])} "
+                      f"({row['best_n']:,} ranked observations). Check which swap your drops allow.")
+        elif key == "comp_skill_gap":
+            comp = leak["table"][0]["comp"]
+            action = f"Open {comp} in Team Comps and compare your carry’s items with the recorded holders."
+        elif key == "contested" and tag_labels.get("flexibility") == "Specialist":
+            action = ("Your recent boards share many units. Pick a second carry for your usual items "
+                      "and scout for rivals before rerolling.")
+        evidence = leak["detail"] if key in ("contested", "comp_skill_gap", "comp_flexibility") else leak["metric"]
+        if key == "itemisation":
+            evidence = f"Your item sets vs. the ranked examples averaged {leak['metric']}. Lower is better."
+        plan.append({**_exercise(key, leak["title"], evidence, action),
+                     "leak": key, "severity": leak["severity"], "metric": leak["metric"],
+                     "tailored": bool(action)})
         if len(plan) == 3:
             break
     return plan
 
 
+def _game_coaching(game, stats):
+    """One testable idea even when there are too few games for a pattern."""
+    if not game["lobby_comparable"]:
+        return None
+    if game["placement"] >= 5:
+        gold = game["gold_left"]
+        if gold is not None and gold >= GOLD_HOARD_THRESHOLD:
+            return _exercise("gold_hoarding", "Check Your Spending Window",
+                             f"You finished {game['placement']}th with {gold} gold left.")
+        components = _components(game)
+        if len(components) >= 2:
+            return _exercise("empty_slots", "Check Your Component Pairs",
+                             f"Your final board had {len(components)} single components equipped.")
+        rivals = _rivals(game)
+        if rivals:
+            return _exercise("contested", "Prepare a Backup Carry",
+                             f"Other final boards with your main trait and estimated carry · {rivals}.")
+        peers = [p for p in _peers(game) if board_value(p)]
+        if len(peers) >= MIN_PEERS and board_value(game["participant"]):
+            mine = _upgrade_count(game["participant"])
+            avg = statistics.mean(_upgrade_count(p) for p in peers)
+            if avg - mine >= 1:
+                return _exercise("star_tempo", "Check Your Upgrades",
+                                 f"You had {mine} upgraded units. The {len(peers)} boards finishing "
+                                 f"within one round of yours averaged {avg:.1f}.")
+    if _field_game(game, stats):
+        comparison = _build_comparison(game, stats)
+        if comparison:
+            name = comparison["carry"]
+            same = sorted(comparison["yours"]) == sorted(comparison["best"])
+            observed = comparison["your_n"]
+            evidence = (f"{name} held {', '.join(comparison['yours'])}. "
+                        + (f"The selected sample records this set {observed:,} times."
+                           if observed else "This exact set has no published sample."))
+            action = ("Pick a backup item that uses one of the same components in case your drops change."
+                      if same else f"Compare with {', '.join(comparison['best'])} "
+                      f"({comparison['best_n']:,} observations) if your components allow it.")
+            return _exercise("itemisation", f"Review {name}’s Items", evidence, action)
+    lineup = f" with {comp_label(game['sig'], stats)}" if game["sig"] != "NoTraits" else ""
+    if game["placement"] <= 4:
+        return {"title": "Keep a Repeatable Choice",
+                "evidence": f"You reached the top four{lineup}.",
+                "do": "Identify one early item or unit you could use again with a different shop.",
+                "check": "In the next game, note whether that choice still fit the board you found."}
+    return _exercise("exit_timing", "Plan a Board Check",
+                     f"You finished {game['placement']}th{lineup}.")
+
+
 # --- orchestration --------------------------------------------------------
+
 
 def _split(puuid: str, matches: list[dict]) -> tuple[list[dict], list[dict]]:
     """Flatten raw matches into this player's games, plus the queue breakdown."""
     all_games = []
+    seen = set()
     for m in matches:
         me = _me(m, puuid)
-        if not me:
+        if not me or me.get("placement") not in range(1, 9):
             continue
+        mid = m.get("metadata", {}).get("match_id")
+        if mid and mid in seen:
+            continue
+        seen.add(mid)
         info = m.get("info", {})
         q = info.get("queue_id")
+        if q is None:
+            q = -1
+        patch, source = _patch(info)
         all_games.append({
-            "match_id": m.get("metadata", {}).get("match_id"),
+            "match_id": mid,
+            "tft_set": info.get("tft_set_number"),
+            "patch": patch, "patch_source": source,
+            "lobby_comparable": _solo(q, info.get("tft_game_type")),
             "puuid": puuid,
             "placement": me.get("placement"),
-            "level": me.get("level", 0),
+            "level": me.get("level") or None,
             "last_round": me.get("last_round"),
             "gold_left": me.get("gold_left"),
             "played_at": info.get("game_datetime"),
@@ -995,11 +918,15 @@ def _split(puuid: str, matches: list[dict]) -> tuple[list[dict], list[dict]]:
     # Counts cover everything fetched, which is a window rather than the whole
     # account -- labelled as such by the client so "3 Double Up" doesn't read as
     # a lifetime total.
-    queue_counts = Counter((g["queue_id"], g["queue"], g["game_type"]) for g in all_games)
-    queues = [{"id": qid, "label": label, "games": n, "game_type": gt,
-               "field_comparable": qid in FIELD_COMPARABLE,
-               "lobby_comparable": gt in LOBBY_COMPARABLE_TYPES}
-              for (qid, label, gt), n in sorted(queue_counts.items(), key=lambda kv: -kv[1])]
+    queues = []
+    for qid, n in Counter(g["queue_id"] for g in all_games).most_common():
+        rows = [g for g in all_games if g["queue_id"] == qid]
+        solo = all(g["lobby_comparable"] for g in rows)
+        queues.append({"id": qid, "label": rows[0]["queue"], "games": n,
+                       "game_type": rows[0]["game_type"], "lobby_comparable": solo,
+                       "field_comparable": solo and qid in FIELD_COMPARABLE})
+    for i, g in enumerate(all_games):
+        g["recent_index"] = i
 
     return all_games, queues
 
@@ -1021,9 +948,9 @@ def analyse(puuid: str, matches: list[dict], stats: dict,
         # Aggregating only `standard` keeps the 1-8 scale meaning one thing,
         # and uses the game type the match reports rather than an id list that
         # would miss every new limited-time mode.
-        games = [g for g in all_games if g["game_type"] in ("standard", None)]
+        games = [g for g in all_games if g["lobby_comparable"]]
     else:
-        games = [g for g in all_games if g["queue_id"] in (queue, None)]
+        games = [g for g in all_games if g["queue_id"] == queue]
 
     view = _queue_view(games, stats, queue)
     if view is None:
@@ -1035,6 +962,7 @@ def analyse(puuid: str, matches: list[dict], stats: dict,
         **view,
         "recent": _recent(all_games, stats),
         "patch": stats.get("patch"),
+        "slice_id": stats.get("slice_id"),
         "compared_against": stats.get("slice_label", "published stats"),
         "queues": queues,
         "examined": len(all_games),
@@ -1052,18 +980,19 @@ def analyse_all(puuid: str, matches: list[dict], stats: dict) -> dict:
     """
     all_games, queues = _split(puuid, matches)
     views = {}
-    std = [g for g in all_games if g["game_type"] in ("standard", None)]
+    std = [g for g in all_games if g["lobby_comparable"]]
     v = _queue_view(std, stats, None)
     if v:
         views["all"] = v
     for q in {g["queue_id"] for g in all_games}:
-        v = _queue_view([g for g in all_games if g["queue_id"] in (q, None)], stats, q)
+        v = _queue_view([g for g in all_games if g["queue_id"] == q], stats, q)
         if v:
             views[str(q)] = v
     return {
         "views": views,
         "recent": _recent(all_games, stats),
         "patch": stats.get("patch"),
+        "slice_id": stats.get("slice_id"),
         "compared_against": stats.get("slice_label", "published stats"),
         "queues": queues,
         "examined": len(all_games),
@@ -1108,47 +1037,39 @@ def _queue_view(games: list[dict], stats: dict, queue: int | None) -> dict | Non
     # aggregate view never makes it -- it spans normals and limited-time modes
     # the tier list was not built from. Lobby-relative checks still hold there,
     # because the comparison population is inside each match.
-    field_ok = queue in FIELD_COMPARABLE
-    lobby_ok = games[0]["game_type"] in LOBBY_COMPARABLE_TYPES
-
+    lobby_ok = all(g["lobby_comparable"] for g in games)
+    field_games = [g for g in games if _field_game(g, stats)] if queue in FIELD_COMPARABLE else []
+    field_ok = len(field_games) == len(games)
     detectors = []
-    if field_ok:
-        detectors += [
-            leak_itemisation(games, stats),
-            leak_augment_fit(games, stats),
-            leak_comp_skill_gap(games, stats),
-        ]
+    if field_games:
+        detectors.extend((leak_itemisation(field_games, stats),
+                          leak_augment_fit(field_games, stats),
+                          leak_comp_skill_gap(field_games, stats)))
     if lobby_ok:
-        detectors += [
-            leak_board_strength(games),
-            leak_contested(games, stats),
-            leak_star_tempo(games),
-            leak_level_tempo(games),
-        ]
-    # Self-referential: these read only your own boards, so they hold in any
-    # queue that has placements at all.
-    detectors += [
-        leak_gold_hoarding(games),
-        leak_empty_slots(games),
-        leak_comp_flexibility(games, stats),
-        leak_exit_timing(games),
-    ]
+        detectors.extend((leak_board_strength(games), leak_contested(games, stats),
+                          leak_star_tempo(games), leak_level_tempo(games),
+                          leak_gold_hoarding(games), leak_empty_slots(games),
+                          leak_comp_flexibility(games, stats), leak_exit_timing(games)))
     leaks = [d for d in detectors if d]
+    priority = list(FIXES) + ["board_strength"]
     order = {"high": 0, "medium": 1, "ok": 2}
-    leaks.sort(key=lambda d: order.get(d["severity"], 3))
+    leaks.sort(key=lambda d: (order[d["severity"]], priority.index(d["id"])))
 
-    tags = player_tags(games, stats)
+    profile_ok = lobby_ok and len(games) >= MIN_GAMES // 2
+    tags = player_tags(games, stats) if profile_ok else []
     names = {t["id"]: t["label"] for t in tags}
 
     return {
         "summary": summary,
         "leaks": leaks,
         "tags": tags,
-        "axes": playstyle_axes(games),
+        "axes": playstyle_axes(games) if profile_ok else [],
         "plan": improvement_plan(leaks, names),
         "queue": queue,
         "queue_label": games[0]["queue"] if queue is not None else "All 8-Player Queues",
         "field_comparable": field_ok,
+        "field_games": len(field_games),
+        "recent_indices": [g["recent_index"] for g in games],
         "lobby_comparable": lobby_ok,
     }
 
@@ -1158,12 +1079,16 @@ def _recent(all_games: list[dict], stats: dict) -> list[dict]:
     return [
         {"placement": g["placement"], "comp": comp_label(g["sig"], stats),
          "queue": g["queue"], "queue_id": g["queue_id"],
+         "tft_set": g["tft_set"], "patch": g["patch"], "patch_source": g["patch_source"],
+         "lobby_comparable": g["lobby_comparable"], "field_comparable": _field_game(g, stats),
+         "comp_sig": g["sig"] if _field_game(g, stats) and g["sig"] in stats["comps"] else None,
+         "coaching": _game_coaching(g, stats),
          "level": g["level"], "round": g["last_round"], "gold": g["gold_left"],
          "played_at": g["played_at"],
-         "board_value": round(board_value(g["participant"])),
+         "board_value": round(board_value(g["participant"])) or None,
          "eliminations": g["participant"].get("players_eliminated"),
          "damage": g["participant"].get("total_damage_to_players"),
-         "augments": [stats["augment_names"].get(a, a) for a in g["augments"]],
+         "augments": [stats.get("augment_names", {}).get(a, a) for a in g["augments"]],
          "traits": [
              # `style` comes straight from the match, which is Riot's own value
              # for the tier the board reached -- more authoritative than
@@ -1185,7 +1110,7 @@ def _recent(all_games: list[dict], stats: dict) -> list[dict]:
               "item_icons": [stats.get("item_icons", {}).get(i) for i in (u.get("itemNames") or [])]}
              for u in sorted(g["participant"].get("units", []),
                              key=lambda u: -(RARITY_COST.get(u.get("rarity")) or 0))
-             if RARITY_COST.get(u.get("rarity")) is not None
+             if u.get("character_id") and RARITY_COST.get(u.get("rarity")) is not None
          ],
         }
         for g in all_games
@@ -1219,9 +1144,12 @@ def main() -> None:
     result = analyse(puuid, matches, stats)
     Path(args.out).write_text(json.dumps(result, indent=2))
 
+    if result.get("error"):
+        raise SystemExit(result["error"])
     s = result["summary"]
     print(f"\n{args.riot_id} -- last {s['games']} ranked games")
-    print(f"  avg placement {s['avg_placement']}  (field {s['field_avg']})")
+    benchmark = f"  (field {s['field_avg']})" if result["field_comparable"] else ""
+    print(f"  avg placement {s['avg_placement']}{benchmark}")
     print(f"  top 4 {s['top4_rate']*100:.0f}%   firsts {s['win_rate']*100:.0f}%\n")
     for leak in result["leaks"]:
         mark = {"high": "!!", "medium": "! ", "ok": "  "}[leak["severity"]]

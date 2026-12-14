@@ -109,6 +109,9 @@ function Guide({ onClose, stats, label, region }) {
         <p>Build Advisor combines the Item Planner and comp matches. Choose components to compare recipes, or search for a finished item. Select a recipe to see its holders and what would be left over. Use Components moves it to Built Items. Undo restores your previous inventory, recipe, search and comp selection.</p>
         <p>Ready recipes with a reported holder come first. All Comps sorts these by average placement. Choose a comp to prioritise its carry, then other holders in that lineup, by number of copies. Select an item in a match to see the holder data. Comp placements cover all sampled boards and don’t measure an augment’s effect.</p>
         <p>Why This Pick explains the selected build. Check Risks for contested units or item gaps, then Pivot for a transfer example. Where available, AI Brief selects a short summary from the same build facts. {staticMode ? "It runs on your device with an installed browser model." : "It sends those facts to the configured model when you ask."}</p>
+        <h3>Post-Game Coaching</h3>
+        <p>In Match Review, log a comp and placement. Add optional details to tailor the advice. Personal patterns use up to ten games ending with the match you select. Ranked comparisons use the sample selected above. A final board can suggest a practice goal, but it can’t tell us what caused a loss.</p>
+        <p>Practice This starts a three-game goal. When you log another match, answer the optional check-in. Only Yes or No counts towards the three games. Your journal stays in this browser.</p>
         <h3>Item Flexibility</h3>
         <p>Most Flexible ranks recipes by how many comps have a reported holder in their sampled lineup. Add four or more components to compare combinations. Each pivot count shows how many other comps with a different roster can fit the full set.</p>
         <p>View Pivots shows which items stay on champions you keep and which can move to a new holder. Choose Fewest Changes to minimise additions and drops, or New Carry to move away from a contested carry. In a guide, Reuse Items checks the carry’s recorded build.</p>
@@ -318,7 +321,7 @@ export default function App() {
               {tab === "items" && <ItemsTab stats={stats} {...catalogs} />}
               {tab === "traits" && <TraitsTab stats={stats} {...catalogs} />}
               {tab === "trends" && <TrendsTab stats={stats} {...source} traitMeta={traits.data} itemMeta={items.data} />}
-              {tab === "review" && <Review stats={stats} {...source} traitMeta={traits.data} />}
+              {tab === "review" && <Review stats={stats} {...source} {...catalogs} onOpenComp={changeComp} />}
             </ListingVisit>}
           </main>
           <footer className="site-footer">

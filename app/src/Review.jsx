@@ -1,13 +1,14 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  Search, AlertTriangle, AlertCircle, CheckCircle2, Loader2, Target, Sparkles,
+  Search, AlertTriangle, AlertCircle, CheckCircle2, Loader2, Target, ArrowUpRight, ChevronDown,
 } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { sampleLabel } from "./feed.js";
 import LocalReview from "./LocalReview.jsx";
-import { SegmentedToggle, COST_COLORS, num } from "./table.jsx";
+import { COST_COLORS, num } from "./table.jsx";
+import "./review-api.css";
 
 const PLATFORMS = [
   ["na1","NA"],["euw1","EUW"],["eun1","EUNE"],["kr","KR"],["jp1","JP"],["br1","BR"],
@@ -23,9 +24,6 @@ const SEV = {
 
 const TONE = { good: "var(--signal)", bad: "var(--danger)", accent: "var(--accent)", neutral: "var(--dim)" };
 
-const P_MIN = 1, P_MAX = 8;
-const axisPct = (p) => ((p - P_MIN) / (P_MAX - P_MIN)) * 100;
-
 const STAR_COLOR = { 1: "#9FB0C4", 2: "#C9A227", 3: "#F0B429", 4: "#8FE3D2" };
 
 function timeAgo(ms) {
@@ -37,27 +35,17 @@ function timeAgo(ms) {
   return d < 30 ? `${d}d ago` : `${Math.floor(d / 30)}mo ago`;
 }
 
-/**
- * One unit on a finished board: star level, cost-tinted portrait, its items.
- *
- * Star level is the single most important thing about a unit -- a 3-star
- * 1-cost beats a 1-star 4-cost in most fights -- and it was being drawn at 9px
- * in a monospace font, smaller than the item icons underneath it. It now sits
- * on the portrait the way the game does, at a size you can read across a row,
- * with a dark backing so gold stars stay legible over bright splash art.
- */
-function BoardUnit({ unit }) {
+function BoardUnit({ unit, matchingSet }) {
   const color = COST_COLORS[unit.cost] || "var(--line)";
-  const stars = Math.min(unit.star || 1, 4);
-  const label = `${unit.name}${unit.cost ? ` · ${unit.cost}-cost` : ""} · ${stars}★`;
+  const stars = Math.min(unit.star || 0, 4);
+  const label = `${unit.name}${unit.cost ? ` · ${unit.cost}-cost` : ""}${stars ? ` · ${stars}★` : ""}`;
+  const portrait = <ChampionIcon src={unit.icon} name={unit.name} size={38} className="!rounded-md" />;
   return (
     <span className="flex flex-col items-center gap-[3px] shrink-0">
       <span className="sr-only">{label}</span>
       <span className="relative">
         <span className="flex rounded-md p-[1.5px]" style={{ border: `1.5px solid ${color}` }}>
-          <ChampionButton unitId={unit.id} name={unit.name}>
-            <ChampionIcon src={unit.icon} name={unit.name} size={38} className="!rounded-md" />
-          </ChampionButton>
+          {matchingSet ? <ChampionButton unitId={unit.id} name={unit.name}>{portrait}</ChampionButton> : portrait}
         </span>
         {/* 1-star is the default state, so drawing a single star on every
             unpaired unit is noise -- only upgrades are called out. */}
@@ -72,9 +60,9 @@ function BoardUnit({ unit }) {
           </span>
         )}
       </span>
-      <span className="flex gap-[2px] h-[15px]">
-        {unit.item_icons?.map((src, i) => (
-          <ItemIcon key={i} src={src} name={unit.items?.[i]} size={14} />
+      <span className="flex gap-[2px] h-[17px]" title={!matchingSet ? unit.items?.join(", ") : undefined}>
+        {unit.items?.map((item, i) => (
+          <ItemIcon key={i} src={unit.item_icons?.[i]} name={item} size={17} plain={!matchingSet} />
         ))}
       </span>
     </span>
@@ -89,6 +77,7 @@ function AxisBar({ axis }) {
         {axis.left}
       </span>
       <span className="relative flex-1 h-[3px] rounded" style={{ background: "var(--faint)" }}>
+        <span className="sr-only">{Math.round(axis.value * 100)}% towards {axis.right}</span>
         <span className="absolute w-[11px] h-[11px] rounded-full -top-1 -translate-x-1/2"
               style={{ left: `${axis.value * 100}%`, background: "var(--accent)" }} />
       </span>
@@ -109,56 +98,34 @@ function LeakCard({ leak }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline justify-between gap-3 flex-wrap">
             <span className="display text-[13px]">{leak.title}</span>
-            <span className="mono text-[11.5px] shrink-0" style={{ color: cfg.color }}>{leak.metric}</span>
+            <span className="mono text-[12px]" style={{ color: cfg.color }}>{leak.metric}</span>
           </div>
           <p className="text-[12px] mt-1 leading-relaxed" style={{ color: "var(--dim)" }}>{leak.detail}</p>
-
-          {/* Itemisation is the one leak that names its own fix, so it gets a
-              side-by-side rather than a sentence. */}
-          {leak.builds?.length > 0 && (
-            <div className="mt-2.5 space-y-1.5">
-              {leak.builds.map((b, i) => (
-                <div key={i} className="flex items-center gap-2.5 flex-wrap rounded border px-2.5 py-1.5"
-                     style={{ borderColor: "var(--line)" }}>
-                  <span className="text-[11.5px] w-24 shrink-0 truncate">{b.carry}</span>
-                  <span className="flex items-center gap-1">
-                    {b.yours_icons?.map((src, j) => (
-                      <ItemIcon key={j} src={src} name={b.yours[j]} size={20} />
-                    ))}
-                  </span>
-                  <span className="text-[11px]" style={{ color: "var(--muted)" }}>→</span>
-                  <span className="flex items-center gap-1">
-                    {(b.best_icons?.length ? b.best_icons : b.best).map((src, j) => (
-                      <ItemIcon key={j} src={b.best_icons?.length ? src : null} name={b.best[j]} size={20} />
-                    ))}
-                  </span>
-                  <span className="mono text-[11px] ml-auto shrink-0"
-                        style={{ color: b.gap == null ? "var(--muted)" : "var(--danger)" }}>
-                    {b.gap == null ? "No Measured Sample" : `+${b.gap}`}
-                  </span>
-                </div>
-              ))}
+          {leak.builds?.map((b, i) => (
+            <div className="review-items" key={i}>
+              <strong>{b.carry} · {ordinal(b.placement)} Place</strong>
+              {[
+                ["Your Items", b.yours, b.yours_icons, b.your_n, b.your_place],
+                ["Ranked Example", b.best, b.best_icons, b.best_n, b.best_place],
+              ].map(([label, items, icons, n, avg]) =>
+                <div key={label}>
+                  <span>{label}</span>
+                  <span className="flex gap-1.5 flex-wrap">{items?.map((item, j) =>
+                    <ItemIcon key={j} src={icons?.[j]} name={item} size={23} />)}</span>
+                  <span>{n > 0 && Number.isFinite(avg)
+                    ? avg.toFixed(2) + " avg. · " + num(n) + " boards"
+                    : "No ranked sample"}</span>
+                </div>)}
             </div>
-          )}
-
-          {leak.table && (
-            <div className="mt-2.5 space-y-1">
-              {leak.table.map((r) => (
-                <div key={r.comp} className="flex items-center justify-between gap-3 text-[11px]">
-                  <span className="truncate">{r.comp}
-                    <span className="mono ml-1.5" style={{ color: "var(--muted)" }}>{r.games}g</span>
-                  </span>
-                  <span className="mono shrink-0" style={{ color: "var(--dim)" }}>
-                    {r.your_avg} vs {r.field_avg}
-                    <span className="ml-2" style={{ color: r.gap > 0 ? "var(--danger)" : "var(--signal)" }}>
-                      {r.gap > 0 ? "+" : ""}{r.gap}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
+          ))}
+          {leak.table?.length > 0 && <div className="review-comps">
+            <div><span>Comp · Games</span><span>You</span><span>Ranked</span></div>
+            {leak.table.map(r => <div key={r.comp}>
+              <span>{r.comp} · {r.games}</span>
+              <b style={{ color: r.gap > 0 ? "var(--warn)" : "var(--signal)" }}>{r.your_avg}</b>
+              <span>{r.field_avg}</span>
+            </div>)}
+          </div>}
           {leak.examples?.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {leak.examples.map((ex, i) => (
@@ -172,7 +139,7 @@ function LeakCard({ leak }) {
           )}
 
           {leak.caveat && (
-            <p className="text-[10px] mt-2 leading-snug" style={{ color: "var(--muted)" }}>{leak.caveat}</p>
+            <p className="text-[11.5px] mt-2 leading-snug" style={{ color: "var(--muted)" }}>{leak.caveat}</p>
           )}
         </div>
       </div>
@@ -180,410 +147,259 @@ function LeakCard({ leak }) {
   );
 }
 
-/**
- * Personal review.
- *
- * The tier-list tabs answer "what is strong". This answers "what are YOU doing
- * wrong", which is the only question on the site whose answer differs per
- * person -- and the reason to build this rather than read someone else's.
- *
- * Everything here is derived from end-of-game state plus lobby comparison.
- * match-v1 has no round timeline, so nothing on this page claims to know what
- * happened during a game; it reports the state you ended in and how that
- * compares with the players who ended alongside you.
- */
-export default function Review({ apiBase, sliceId, staticMode, stats, traitMeta = {} }) {
-  if (staticMode) return <LocalReview key={stats?.tft_set} stats={stats} />;
-  return <ServerReview apiBase={apiBase} sliceId={sliceId} traitMeta={traitMeta} />;
+function Options({ label, options, value, choose }) {
+  return <div className="review-options" role="group" aria-label={label}>
+    {options.map(([id, text]) => <button key={id} type="button" aria-pressed={value === id}
+      onClick={() => choose(id)}>{text}</button>)}
+  </div>;
 }
 
-function ServerReview({ apiBase, sliceId, traitMeta }) {
+const ordinal = n => n ? n + (["", "st", "nd", "rd"][n] || "th") : "—";
+const pct = value => Number.isFinite(value) ? Math.round(value * 100) + "%" : "—";
+const gamesLabel = n => n + (n === 1 ? " game" : " games");
+
+function Results({ data, view }) {
+  const { summary: s, lobby_comparable: solo, field_comparable, field_games } = view;
+  const sample = [sampleLabel(data.compared_against), data.patch && "Patch " + data.patch].filter(Boolean).join(" · ");
+  const peak = Math.max(1, ...Object.values(s.placement_counts || {}));
+  const metrics = [["Games", s.games], ["Avg. Place", s.avg_placement?.toFixed(2) ?? "—"]];
+  if (solo) metrics.push(["Top 4", pct(s.top4_rate)], ["Win Rate", pct(s.win_rate)]);
+  return <section className="review-block" aria-label="Queue Results">
+    <dl className="review-metrics">
+      {metrics.map(([title, value]) => <div key={title}><dt>{title}</dt><dd>{value}</dd></div>)}
+    </dl>
+    <div className="review-context">
+      {s.low_sample && <p className="review-small">Small sample. Treat these suggestions as ideas to test.</p>}
+      {field_comparable
+        ? <p>{sample}{Number.isFinite(s.field_avg) && (s.field_avg_measured
+            ? " · Ranked avg. " : " · Lobby midpoint ") + s.field_avg.toFixed(2)}. Lower placement is better.</p>
+        : field_games > 0
+          ? <p>Ranked comparisons use {field_games} of {s.games} games that match this set and patch. {sample}.</p>
+          : <p>{solo ? "These totals cover your own matches. Comparisons use the Ranked tab and games from this set and patch."
+                     : "This mode uses a different lobby format. Only your results are shown."}</p>}
+    </div>
+    {solo && s.placement_counts && <details className="review-chart">
+      <summary>Placement Breakdown <ChevronDown size={15} /></summary>
+      <ol>{Object.entries(s.placement_counts).map(([place, n]) =>
+        <li key={place} aria-label={ordinal(+place) + " place, " + gamesLabel(n)}>
+          <strong>{n || ""}</strong>
+          <span style={{ height: (n / peak) * 48 }} />
+          {ordinal(+place)}
+        </li>)}</ol>
+    </details>}
+  </section>;
+}
+
+function Practice({ tip, children }) {
+  return <article className="review-block review-practice">
+    <span><Target size={16} aria-hidden />Next Game</span>
+    {children || <h3>{tip.title}</h3>}
+    {tip.evidence || tip.metric ? <p>{tip.evidence || tip.metric}</p> : null}
+    <p className="review-step">{tip.do}</p>
+    {tip.check && <p className="review-check"><CheckCircle2 size={16} aria-hidden />{tip.check}</p>}
+  </article>;
+}
+
+function Plan({ view, latest }) {
+  const [selected, select] = useState(0);
+  const plan = view.plan || [];
+  const tip = plan[selected] || latest?.coaching;
+  const checks = view.leaks || [];
+  const current = checks.find(c => c.id === tip?.leak);
+  const ordered = current ? [current, ...checks.filter(c => c !== current)] : checks;
+  return <section className="review-stack" aria-label="Personal Coaching">
+    {tip ? <Practice tip={tip}>
+      {plan.length > 1 && <select aria-label="Practice Focus" value={selected} onChange={e => select(Number(e.target.value))}>
+        {plan.map((p, i) => <option key={p.leak} value={i}>{p.title}</option>)}
+      </select>}
+    </Practice> : <p className="review-block">
+      {view.lobby_comparable
+        ? "There’s no clear pattern to practise yet. Compare your items and upgrades in Recent Games, then pick one decision to test next game."
+        : "Open Recent Games to review your boards. Practice suggestions are available for standard solo matches."}
+    </p>}
+    {!!ordered.length && <details className="review-more">
+      <summary>Match Evidence ({ordered.length}) <ChevronDown size={15} /></summary>
+      <div className="review-stack">{ordered.map(c => <LeakCard key={c.id} leak={c} />)}</div>
+    </details>}
+  </section>;
+}
+
+function RecentGames({ games, stats, traitMeta, onOpenComp }) {
+  const [selected, select] = useState(0);
+  const g = games[selected];
+  if (!g) return <p className="review-block">No boards are available for this queue.</p>;
+  const guide = g.field_comparable && g.comp_sig && stats.comps?.[g.comp_sig];
+  const matchingSet = g.tft_set && String(g.tft_set) === String(stats.tft_set);
+  return <section className="review-stack" aria-label="Recent Games">
+    <label className="review-picker">
+      Match to Review
+      <select value={selected} onChange={e => select(Number(e.target.value))}>
+        {games.map((game, i) => <option key={i} value={i}>
+          {[i === 0 ? "Latest" : "Game " + (i + 1), ordinal(game.placement), game.comp, timeAgo(game.played_at)].filter(Boolean).join(" · ")}
+        </option>)}
+      </select>
+    </label>
+    <div className="review-block review-board">
+      <div>
+        <div>
+          <h3>{ordinal(g.placement)} · {g.comp || "Final Board"}</h3>
+          <p>{[g.queue, g.tft_set && "Set " + g.tft_set, g.patch && (g.patch_source === "calendar" ? "Est. Patch " : "Patch ") + g.patch,
+            timeAgo(g.played_at)].filter(Boolean).join(" · ")}</p>
+        </div>
+        {guide && onOpenComp && <button type="button" className="review-link" aria-haspopup="dialog"
+          onClick={() => onOpenComp({ sig: g.comp_sig, name: stats.comp_names?.[g.comp_sig] || g.comp, initialLevel: g.level })}>
+          Open Build Guide <ArrowUpRight size={15} aria-hidden />
+        </button>}
+      </div>
+      <p>{[g.level > 0 && "Level " + g.level, Number.isFinite(g.gold) && g.gold + " gold left",
+        Number.isFinite(g.board_value) && "Board value " + num(g.board_value)].filter(Boolean).join(" · ")}</p>
+      {!!g.traits?.length && <div className="flex flex-wrap gap-1.5">
+        {g.traits.map(t => <TraitBadge key={t.name} name={t.label || t.name} units={t.units}
+          meta={(matchingSet && traitMeta[t.name]) || { name: t.label, icon: t.icon }}
+          style={t.style} showName={false} size={17} plain={!matchingSet} />)}
+      </div>}
+      {!!g.units?.length && <div className="flex flex-wrap gap-x-2 gap-y-3">
+        {g.units.map((u, i) => <BoardUnit key={i} unit={u} matchingSet={matchingSet} />)}
+      </div>}
+    </div>
+    {g.coaching && <Practice tip={g.coaching} />}
+  </section>;
+}
+
+function Report({ data, ...props }) {
+  const { views } = data;
+  const [queue, select] = useState(views["1100"] ? "1100" : Object.keys(views)[0]);
+  const [tab, open] = useState("coach");
+  const view = views[queue];
+  if (!view) return <p className="review-block" role="status">No recent matches found. Try the manual journal to log a game.</p>;
+  // Use the server’s exact queue membership. Aggregates exclude non-solo
+  // queues and may contain fewer boards than the complete lookup.
+  const games = view.recent_indices
+    ? view.recent_indices.map(i => data.recent[i]).filter(Boolean)
+    : data.recent.filter(g => queue === "all"
+      ? data.queues?.some(q => q.id === g.queue_id && q.lobby_comparable)
+      : String(g.queue_id) === queue);
+  const queueOptions = Object.entries(views).map(([id, v]) =>
+    [id, (id === "all" ? "All Solo" : v.queue_label) + " · " + v.summary.games]);
+  return <div className="review-stack">
+    <Options label="Queue" options={queueOptions} value={queue} choose={select} />
+    <Results key={"results-" + queue} data={data} view={view} />
+    <Options label="Review Sections" options={[["coach", "Coaching"], ["matches", "Recent Games"], ["style", "Playstyle"]]}
+      value={tab} choose={open} />
+    {tab === "coach" && <Plan key={queue} view={view} latest={games[0]} />}
+    {tab === "matches" && <RecentGames key={queue} games={games} {...props} />}
+    {tab === "style" && <section className="review-stack" aria-label="Playstyle">
+      {!!view.axes?.length && <div className="review-stack review-block">
+        {view.axes.map(a => <AxisBar key={a.id} axis={a} />)}
+      </div>}
+      {view.tags?.map(t => <div className="review-block review-style" key={t.id}>
+        <strong style={{ color: TONE[t.tone] }}>{t.label}</strong>
+        <p>{t.detail}</p>
+        <small>{t.criteria}</small>
+      </div>)}
+      {!view.tags?.length && !view.axes?.length && <p className="review-block">There aren’t enough comparable games to show your playstyle.</p>}
+    </section>}
+    <p className="review-footnote">These are your final boards. They show how each game ended, but can’t tell us when you rolled or which items you passed up.</p>
+  </div>;
+}
+
+function ServerReview({ apiBase, sliceId, stats, active, ...props }) {
   const [riotId, setRiotId] = useState("");
   const [platform, setPlatform] = useState("na1");
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [view, setView] = useState("fixes");
-  const [queue, setQueue] = useState("1100");
+  const [lookup, setLookup] = useState(null);
+  const [result, setResult] = useState(null);
+  const [invalid, setInvalid] = useState(false);
+  const sample = sliceId + ":" + stats.tft_set + ":" + stats.patch;
+  const current = lookup && result?.lookup === lookup && result?.sample === sample;
+  const loading = lookup && !current;
 
-  const run = async () => {
-    if (!riotId.includes("#")) { setError("Enter your Riot ID as GameName#TAG"); return; }
-    setLoading(true); setError(null);
-    try {
-      const r = await fetch(
-        `${apiBase}/review?riot_id=${encodeURIComponent(riotId)}&platform=${platform}`
-        + `&slice=${sliceId || "global-all"}`
-      );
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-      setData(j);
-      setQueue(j.views?.["1100"] ? "1100" : Object.keys(j.views || {})[0] || "all");
-    } catch (e) {
-      setError(String(e.message || e)); setData(null);
-    } finally { setLoading(false); }
-  };
+  // A draft, a changed account or a hidden tab must not trigger a lookup.
+  // Only a submitted account can refresh against another ranked sample.
+  useEffect(() => {
+    if (!active || !lookup || current) return;
+    const controller = new AbortController();
+    const finish = payload => setResult({ lookup, sample, ...payload });
+    const timeout = setTimeout(() => {
+      controller.abort();
+      finish({ error: "The lookup timed out. Try again or use the manual journal." });
+    }, 150000);
+    const params = new URLSearchParams({ riot_id: lookup.id, platform: lookup.platform, slice: sliceId });
+    async function load() {
+      try {
+        const response = await fetch(apiBase + "/review?" + params, { signal: controller.signal, cache: "no-store" });
+        if (controller.signal.aborted) return;
+        if (!response.ok) {
+          const error = response.status === 429 ? "Too many lookups. Wait a few minutes before retrying."
+            : "Couldn’t load your history. Check your Riot ID and region, or use the manual journal.";
+          finish({ error });
+          return;
+        }
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        if ((data.slice_id && data.slice_id !== sliceId) || (data.patch && stats.patch && data.patch !== stats.patch)) {
+          finish({ error: "The review sample has changed. Refresh the ranked data before trying again." });
+        } else if (data.views && Array.isArray(data.recent)) finish({ data });
+        else finish({ error: "No match data returned. Try the manual journal." });
+      } catch {
+        if (!controller.signal.aborted) finish({ error: "Unable to reach Match Review. Try again or use the manual journal." });
+      } finally { clearTimeout(timeout); }
+    }
+    load();
+    return () => { clearTimeout(timeout); controller.abort(); };
+  }, [active, apiBase, lookup, current, sample, sliceId, stats.patch]);
 
-  // Every queue's analysis arrives in one response, so switching tabs is a
-  // local lookup rather than another Riot round-trip -- which under a
-  // development key's rate limit took about a minute per tab.
-  const qview = data?.views?.[queue] || null;
-  const s = qview?.summary;
+  function reset() {
+    setLookup(null);
+    setResult(null);
+    setInvalid(false);
+  }
 
-  const noKey = error && error.toLowerCase().includes("api key");
+  function submit(e) {
+    e.preventDefault();
+    if (loading) return;
+    const parts = riotId.split("#").map(s => s.trim());
+    if (parts.length !== 2 || !parts.every(Boolean)) { setInvalid(true); return; }
+    setLookup({ id: parts.join("#"), platform });
+  }
 
-  return (
-    <div className="max-w-[900px]">
-      <div className="rounded-lg border p-4 mb-5"
-           style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-        <h2 className="display text-[13px] mb-1">Review Your Recent Games</h2>
-        <p className="text-[12px] leading-relaxed mb-3" style={{ color: "var(--dim)" }}>
-          Compares your last 20 ranked games against the aggregate to find the mistakes you
-          repeat. A tier list tells you what's strong; this tells you what you're doing wrong.
-        </p>
-        <div className="flex gap-2 flex-wrap">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search size={12} className="absolute left-2.5 top-[10px]" style={{ color: "var(--dim)" }} />
-            <input value={riotId} onChange={(e) => setRiotId(e.target.value)}
-                   onKeyDown={(e) => e.key === "Enter" && run()}
-                   placeholder="YourName#TAG"
-                   className="w-full rounded pl-7 pr-2 py-2 text-[12.5px] border outline-none focus:border-[var(--accent)] transition-colors"
-                   style={{ background: "var(--bg)", borderColor: "var(--line)", color: "var(--text)" }} />
-          </div>
-          <select value={platform} onChange={(e) => setPlatform(e.target.value)}
-                  className="rounded px-2 py-2 text-[12.5px] border outline-none"
-                  style={{ background: "var(--bg)", borderColor: "var(--line)", color: "var(--text)" }}>
-            {PLATFORMS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-          <button onClick={() => run()} disabled={loading}
-                  className="display text-[12.5px] px-4 py-2 rounded flex items-center gap-1.5 disabled:opacity-50"
-                  style={{ background: "var(--accent)", color: "var(--bg)" }}>
-            {loading && <Loader2 size={12} className="animate-spin" />}
-            {loading ? "Reading" : "Review"}
-          </button>
-        </div>
-
-        {error && (
-          <div className="mt-3 rounded border px-3 py-2.5 text-[11.5px] leading-relaxed"
-               style={{ borderColor: "var(--danger)33", background: "color-mix(in srgb, var(--danger) 8%, transparent)", color: "var(--danger)" }}>
-            {error}
-            {noKey && (
-              <div className="mt-2 pt-2 border-t" style={{ borderColor: "var(--line)", color: "var(--dim)" }}>
-                <p className="mb-1.5">The server needs a Riot API key. Stop it (Ctrl+C), then restart with:</p>
-                <code className="mono text-[10.5px] block rounded p-2" style={{ background: "var(--bg)", color: "var(--signal)" }}>
-                  export RIOT_API_KEY=RGAPI-...<br />../.venv/bin/python server.py
-                </code>
-                <p className="mt-1.5">Development keys expire every 24 hours.</p>
-              </div>
-            )}
-          </div>
-        )}
+  return <div className="review-api review-stack">
+    <form className={"review-block review-lookup" + (current && result.data ? " has-report" : "")} onSubmit={submit}>
+      {!(current && result.data) && <>
+        <h2>Review Your Recent Games</h2>
+        <p>Enter your own Riot ID to review up to 20 ranked games. You can also review other modes in the same match history.</p>
+      </>}
+      <div>
+        <label>
+          <Search size={16} aria-hidden />
+          <input value={riotId} aria-label="Riot ID" placeholder="GameName#TAG" autoComplete="off"
+            onChange={e => { reset(); setRiotId(e.target.value); }} />
+        </label>
+        <select value={platform} onChange={e => { reset(); setPlatform(e.target.value); }} aria-label="Riot Region">
+          {PLATFORMS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        {loading ? <button key="cancel" type="button" className="review-submit" onClick={reset}>
+          <Loader2 size={15} className="animate-spin" />Cancel
+        </button> : <button type="submit" className="review-submit">Review</button>}
       </div>
+      {loading && <p role="status">Reading your recent matches…</p>}
+      {(invalid || (current && result.error)) && <p role="alert">
+        {invalid ? "Enter your Riot ID as GameName#TAG." : result.error}
+      </p>}
+    </form>
+    {current && result.data && <Report data={result.data} stats={stats} {...props} />}
+  </div>;
+}
 
-      {/* Queue tabs. Rendered from the breakdown the server returns, so
-          limited-time modes appear on their own without a client-side list to
-          keep up to date. */}
-      {data?.queues?.length > 0 && (
-        <div className="flex items-center gap-1 flex-wrap mb-4 border-b pb-2"
-             style={{ borderColor: "var(--line)" }}>
-          {[{ id: "all", label: "All Queues", games: data.examined },
-            ...data.queues.map((q) => ({ ...q, id: String(q.id) }))].map((q) => (
-            <button key={q.id} onClick={() => setQueue(q.id)}
-                    className="display text-[12.5px] px-3 py-1.5 rounded-t border-b-2 whitespace-nowrap transition-colors disabled:opacity-50"
-                    style={{
-                      borderColor: queue === q.id ? "var(--accent)" : "transparent",
-                      color: queue === q.id ? "var(--text)" : "var(--dim)",
-                    }}>
-              {q.label}
-              <span className="mono text-[10.5px] ml-1.5" style={{ color: "var(--muted)" }}>
-                {q.games}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* A queue with no games is a normal outcome once tabs exist, not an
-          error worth the red treatment. */}
-      {data?.error && !data?.views && (
-        <p className="text-[12px] rounded-lg border px-4 py-3 mb-4"
-           style={{ borderColor: "var(--line)", color: "var(--dim)" }}>
-          {data.error}
-        </p>
-      )}
-
-      {s && (
-        <>
-          {/* What the selected queue can and can't be measured against. The
-              published stats are built from ranked only, so "vs. the field" is
-              a ranked claim -- saying so beats quietly showing fewer cards. */}
-          {!qview.field_comparable && (
-            <div className="flex items-start gap-2 text-[11.5px] rounded px-3 py-2 border mb-4"
-                 style={{ color: "var(--dim)", borderColor: "var(--line)" }}>
-              <AlertCircle size={13} className="mt-[2px] shrink-0" />
-              <span>
-                {qview.queue_label} isn't compared against the tier list — the published stats
-                are built from ranked games only.{" "}
-                {qview.lobby_comparable
-                  ? "Checks that compare you against your own lobby still apply."
-                  : "Only checks that read your own boards apply here."}
-              </span>
-            </div>
-          )}
-
-          {s.low_sample && (
-            <div className="flex items-start gap-2 text-[11.5px] rounded px-3 py-2 border mb-4"
-                 style={{ color: "var(--warn)", borderColor: "var(--warn)33", background: "color-mix(in srgb, var(--warn) 8%, transparent)" }}>
-              <AlertTriangle size={13} className="mt-[2px] shrink-0" />
-              <span>Only {s.games} game{s.games === 1 ? "" : "s"} found. Patterns below are suggestive, not conclusive.</span>
-            </div>
-          )}
-
-          <div className="rounded-lg border p-4 mb-4" style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-            <div className="flex items-baseline justify-between mb-3 gap-4 flex-wrap">
-              <span className="display text-[13px]">Your Average Placement</span>
-              <span className="flex items-baseline gap-2">
-                <span className="mono text-[26px]"
-                      style={{ color: !qview.field_comparable ? "var(--text)"
-                                    : s.avg_placement < s.field_avg ? "var(--signal)" : "var(--danger)" }}>
-                  {s.avg_placement.toFixed(2)}
-                </span>
-                {qview.field_comparable && (
-                  <span className="mono text-[11px]" style={{ color: "var(--dim)" }}>
-                    {/* An unfiltered slice averages 4.50 because every lobby
-                        contributes placements 1..8 once -- an identity, not a
-                        measurement, and it does not change between slices.
-                        Only tier-filtered slices measure anything here. */}
-                    {s.field_avg_measured
-                      ? `${sampleLabel(data.compared_against)} Avg ${s.field_avg.toFixed(2)}`
-                      : `Average ${s.field_avg.toFixed(2)}`}
-                  </span>
-                )}
-              </span>
-            </div>
-
-            <div className="relative h-4 mb-1">
-              {[1,2,3,4,5,6,7,8].map((t) => (
-                <span key={t} className="absolute mono text-[9.5px] -translate-x-1/2"
-                      style={{ left: `${axisPct(t)}%`, color: "var(--muted)" }}>{t}</span>
-              ))}
-            </div>
-            <div className="relative h-6">
-              <div className="absolute left-0 right-0 top-[11px] h-px" style={{ background: "var(--line)" }} />
-              {qview.field_comparable && (
-                <div className="absolute top-[4px] h-[15px] w-px"
-                     style={{ left: `${axisPct(s.field_avg)}%`, background: "var(--dim)" }} />
-              )}
-              <div className="absolute top-[4px] transition-all duration-500"
-                   style={{ left: `${axisPct(s.avg_placement)}%`, transform: "translateX(-50%)" }}>
-                <div className="w-[15px] h-[15px] rotate-45 rounded-[3px]"
-                     style={{ background: !qview.field_comparable ? "var(--dim)"
-                                       : s.avg_placement < s.field_avg ? "var(--signal)" : "var(--danger)" }} />
-              </div>
-            </div>
-
-            {/* The bar's percentage height needs a parent with a definite
-                height to resolve against. The column is auto-height (its own
-                content), so the bar gets its own flex-1 track -- without it
-                every bar collapses to its 3px minimum. */}
-            <div className="flex gap-1 h-20 mt-4">
-              {Object.entries(s.placement_counts).map(([place, n]) => {
-                const max = Math.max(...Object.values(s.placement_counts), 1);
-                return (
-                  <div key={place} className="flex-1 flex flex-col items-center gap-1">
-                    <span className="mono text-[9.5px]" style={{ color: "var(--dim)" }}>{n || ""}</span>
-                    <div className="w-full flex-1 flex items-end">
-                      <div className="w-full rounded-t-[2px] transition-all"
-                           style={{ height: `${(n / max) * 100}%`, minHeight: n ? 3 : 0,
-                                    background: Number(place) <= 4 ? "var(--signal)" : "var(--faint)" }} />
-                    </div>
-                    <span className="mono text-[9.5px]" style={{ color: "var(--dim)" }}>{place}</span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex gap-5 mt-3 pt-3 border-t" style={{ borderColor: "var(--line)" }}>
-              {[["Top 4", `${(s.top4_rate*100).toFixed(0)}%`, "50% is even"],
-                ["Firsts", `${(s.win_rate*100).toFixed(0)}%`, "12.5% is even"],
-                ["Games", s.games, data.patch ? `Patch ${data.patch}` : ""]].map(([l,v,sub]) => (
-                <div key={l}>
-                  <p className="text-[9.5px] tracking-wider" style={{ color: "var(--dim)" }}>{l}</p>
-                  <p className="mono text-[15px]">{v}</p>
-                  <p className="text-[9.5px]" style={{ color: "var(--muted)" }}>{sub}</p>
-                </div>
-              ))}
-            </div>
-
-            {qview.tags?.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t" style={{ borderColor: "var(--line)" }}>
-                {qview.tags.map((t) => (
-                  <span key={t.id} title={`${t.detail} · ${t.criteria}`}
-                        className="text-[11.5px] rounded-full border px-2.5 py-1"
-                        style={{ color: TONE[t.tone] || "var(--dim)",
-                                 borderColor: `color-mix(in srgb, ${TONE[t.tone] || "var(--dim)"} 45%, transparent)` }}>
-                    {t.label}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="mb-3">
-            <SegmentedToggle value={view} onChange={setView}
-                             options={[["fixes", "Fix List"], ["tags", "Playstyle"],
-                                       ["games", `Recent Games (${data.recent.length})`]]} />
-          </div>
-
-          {view === "fixes" && (
-            <>
-              {qview.plan?.length > 0 ? (
-                <div className="rounded-lg border p-4 mb-4"
-                     style={{ background: "var(--surface)", borderColor: "var(--accent)33" }}>
-                  <p className="display text-[13px] mb-0.5 flex items-center gap-1.5">
-                    <Target size={14} style={{ color: "var(--accent)" }} />
-                    Change These, in This Order
-                  </p>
-                  <p className="text-[11px] mb-3" style={{ color: "var(--muted)" }}>
-                    Ordered by what's costing you most. Three at a time — a list of eleven
-                    things to fix is a list of nothing to fix.
-                  </p>
-                  <ol className="space-y-2.5">
-                    {qview.plan.map((p, i) => (
-                      <li key={p.leak} className="flex gap-3">
-                        <span className="mono text-[13px] shrink-0" style={{ color: "var(--accent)" }}>{i + 1}</span>
-                        <div className="min-w-0">
-                          <p className="text-[12.5px] leading-relaxed">{p.do}</p>
-                          <p className="text-[10.5px] mt-1 flex items-center gap-1.5 flex-wrap"
-                             style={{ color: "var(--muted)" }}>
-                            <span>{p.title} · {p.metric}</span>
-                            {p.tailored && (
-                              <span className="flex items-center gap-1" style={{ color: "var(--accent)" }}>
-                                <Sparkles size={9} /> Tailored to Your Playstyle
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              ) : (
-                <p className="text-[12px] rounded-lg border px-4 py-3 mb-4"
-                   style={{ borderColor: "var(--signal)33", color: "var(--signal)" }}>
-                  Nothing measured here is costing you placements. At that point the gains are in
-                  positioning and combat reads, which end-of-game data can't see.
-                </p>
-              )}
-
-              <h3 className="display text-[13px] mb-2.5">Performance Metrics</h3>
-              <div className="space-y-2">
-                {qview.leaks.map((leak) => <LeakCard key={leak.id} leak={leak} />)}
-              </div>
-            </>
-          )}
-
-          {view === "tags" && (
-            <div className="space-y-2">
-              {qview.axes?.length > 0 && (
-                <div className="rounded-lg border p-4 space-y-3"
-                     style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-                  {qview.axes.map((a) => <AxisBar key={a.id} axis={a} />)}
-                  <p className="text-[10px] leading-snug pt-1" style={{ color: "var(--muted)" }}>
-                    Two axes rather than the four an in-game overlay shows: damage type and board
-                    role need per-unit combat data that match-v1 doesn't return, and deriving them
-                    from unit names would be a guess dressed as a measurement.
-                  </p>
-                </div>
-              )}
-              {qview.tags?.map((t) => (
-                <div key={t.id} className="rounded-lg border px-4 py-3 flex items-start gap-3 flex-wrap"
-                     style={{ background: "var(--surface)", borderColor: "var(--line)" }}>
-                  <span className="text-[12px] rounded-full border px-2.5 py-1 shrink-0"
-                        style={{ color: TONE[t.tone] || "var(--dim)",
-                                 borderColor: `color-mix(in srgb, ${TONE[t.tone] || "var(--dim)"} 45%, transparent)` }}>
-                    {t.label}
-                  </span>
-                  <span className="text-[12.5px] flex-1 min-w-[200px]">{t.detail}</span>
-                  <span className="text-[10.5px] italic shrink-0" style={{ color: "var(--muted)" }}>
-                    {t.criteria}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {view === "games" && (
-            <div className="space-y-1.5">
-              {data.recent.map((g, i) => (
-                <div key={i} className="rounded-lg border px-3 py-2.5 flex items-start gap-3 flex-wrap"
-                     style={{ background: "var(--surface)", borderColor: "var(--line)",
-                              borderLeftWidth: 2,
-                              borderLeftColor: g.placement === 1 ? "var(--accent)"
-                                             : g.placement <= 4 ? "var(--signal)" : "var(--line)" }}>
-                  <div className="w-[104px] shrink-0">
-                    <p className="mono text-[19px] leading-none"
-                       style={{ color: g.placement <= 4 ? "var(--signal)" : "var(--dim)" }}>
-                      {g.placement}
-                      <span className="text-[10px] ml-1" style={{ color: "var(--muted)" }}>
-                        {["st","nd","rd"][g.placement - 1] || "th"}
-                      </span>
-                    </p>
-                    <p className="text-[11px] mt-1 truncate" title={g.comp}>{g.comp}</p>
-                    <p className="mono text-[10px] mt-0.5" style={{ color: "var(--muted)" }}>
-                      {timeAgo(g.played_at)}
-                    </p>
-                    {g.queue && (
-                      <p className="text-[10px] mt-0.5 truncate" style={{ color: "var(--dim)" }}>
-                        {g.queue}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="w-[92px] shrink-0 mono text-[10.5px] leading-relaxed"
-                       style={{ color: "var(--dim)" }}>
-                    <div>Lv {g.level}</div>
-                    <div>{g.gold}g left</div>
-                    <div title="Gold-equivalent value of the board you finished with">
-                      {num(g.board_value)} board
-                    </div>
-                  </div>
-
-                  <div className="flex-1 min-w-[260px]">
-                    <div className="flex flex-wrap gap-1 mb-1.5">
-                      {/* traitMeta covers the published set only, so older-set
-                          games fall back to the name and icon the server
-                          resolved. `style` comes from the match either way,
-                          which is more authoritative than deriving it. */}
-                      {g.traits?.map((t) => (
-                        <TraitBadge key={t.name} name={t.label || t.name} units={t.units}
-                                    meta={traitMeta[t.name] || { name: t.label, icon: t.icon }}
-                                    style={t.style} showName={false} size={17} />
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {g.units?.map((u, j) => <BoardUnit key={j} unit={u} />)}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <p className="text-[10px] mt-5 leading-relaxed" style={{ color: "var(--muted)" }}>
-            Post-game analysis of your own match history, compared against {sampleLabel(data.compared_against)}.
-            Riot's TFT policy encourages this; it does not permit looking up opponents during a
-            game, which this deliberately can't do.
-          </p>
-        </>
-      )}
-
-      {!s && !loading && !error && (
-        <div className="rounded-lg border border-dashed py-14 text-center" style={{ borderColor: "var(--line)" }}>
-          <p className="text-[12px]" style={{ color: "var(--dim)" }}>
-            Enter your Riot ID to see what's costing you placements.
-          </p>
-        </div>
-      )}
+export default function Review({ staticMode, stats, traitMeta = {}, itemMeta, championMeta, onOpenComp, ...source }) {
+  const [mode, choose] = useState("riot");
+  const journal = <LocalReview key={stats?.tft_set} {...{ stats, itemMeta, championMeta, traitMeta, onOpenComp }} />;
+  if (staticMode) return journal;
+  return <>
+    <Options label="Review Source" options={[["riot", "Riot Lookup"], ["manual", "Manual Journal"]]}
+      value={mode} choose={choose} />
+    <div hidden={mode !== "riot"}>
+      <ServerReview active={mode === "riot"} {...source} {...{ stats, traitMeta, onOpenComp }} />
     </div>
-  );
+    <div hidden={mode !== "manual"}>{journal}</div>
+  </>;
 }
