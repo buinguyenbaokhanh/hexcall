@@ -3,7 +3,7 @@ import { Check, Copy, Link2 } from "lucide-react";
 import Dialog from "./Dialog.jsx";
 import { compLink } from "./Navigation.jsx";
 
-function CopyAction({ value, label, field, help, icon: Icon, compact }) {
+function CopyAction({ value, label, field, help, icon: Icon, compact, onCopied }) {
   const [status, setStatus] = useState("");
   const timer = useRef();
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -15,6 +15,7 @@ function CopyAction({ value, label, field, help, icon: Icon, compact }) {
     try {
       await navigator.clipboard.writeText(value);
       setStatus("Copied");
+      onCopied?.(field);
       timer.current = setTimeout(() => setStatus(""), 1800);
     } catch {
       setStatus("manual");
@@ -26,7 +27,7 @@ function CopyAction({ value, label, field, help, icon: Icon, compact }) {
             onClick={copy} title={label} aria-label={copied ? "Copied" : label} data-copied={copied}>
       {copied ? <Check size={16} /> : <Icon size={16} />}
       {!compact && <span>{copied ? "Copied" : label}</span>}
-      {compact && <span className="sr-only" role="status">{copied && field + " Copied"}</span>}
+      {compact && !onCopied && <span className="sr-only" role="status">{copied && field + " Copied"}</span>}
     </button>
     {status === "manual" && <Dialog title={label} onClose={() => setStatus("")}>
       <p className="text-sm mb-3">{help}</p>
@@ -36,23 +37,23 @@ function CopyAction({ value, label, field, help, icon: Icon, compact }) {
   </>;
 }
 
-export function TeamCodeButton({ code, compact = false }) {
-  return <CopyAction compact={compact} value={code} field="Team Code" label="Copy Team Code" icon={Copy}
+export function TeamCodeButton({ code, compact = false, onCopied }) {
+  return <CopyAction compact={compact} onCopied={onCopied} value={code} field="Team Code" label="Copy Team Code" icon={Copy}
                      help="Select and copy this code, then paste it into the TFT Team Planner." />;
 }
 
 export function BoardCodeButton({ code }) {
-  return <CopyAction value={code} field="Board Code" label="Copy Board Code" icon={Copy}
+  return <CopyAction key={code} value={code} field="Board Code" label="Copy Board Code" icon={Copy}
                      help="Paste this code into the TFT Team Planner to import the champions on the positioning board." />;
 }
 
-export function CompCopyActions({ comp, sliceId, compact = false, linkOnly = false }) {
+export function CompCopyActions({ comp, sliceId, compact = false, linkOnly = false, onCopied }) {
   const code = comp.lineup_code || comp.team_code;
   return <>
-    <CopyAction compact={compact} value={compLink(comp.sig, sliceId)} field="Comp Link"
+    <CopyAction compact={compact} onCopied={onCopied} value={compLink(comp.sig, sliceId)} field="Comp Link"
                 label="Copy Comp Link" icon={Link2} help="Copy this link to open the same comp guide and ranked sample." />
-    {linkOnly ? null : code ? <TeamCodeButton compact={compact} code={code} /> :
-      <CopyAction compact={compact} value={comp.board?.map((u) => u.name).filter(Boolean).join(", ")}
+    {linkOnly ? null : code ? <TeamCodeButton compact={compact} onCopied={onCopied} code={code} /> :
+      <CopyAction compact={compact} onCopied={onCopied} value={comp.board?.map((u) => u.name).filter(Boolean).join(", ")}
                   field="Champion Names" label="Copy Champion Names" icon={Copy}
                   help="A Team Planner code is unavailable for this lineup. You can copy the champion names here." />}
   </>;

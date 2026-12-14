@@ -1,0 +1,94 @@
+/* Keep movement off the scroll container, sticky filters and tooltip anchors.
+   All final states come from the controls, independent of these effects. */
+@keyframes hc-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes hc-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hc-confirm {
+  from { background-color: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
+}
+@keyframes hc-pop {
+  from { scale: .78; }
+  58% { scale: 1.09; }
+  to { scale: 1; }
+}
+@keyframes hc-rail-in {
+  from { opacity: 0; scale: 1 .35; }
+}
+@keyframes hc-sheet {
+  from { opacity: .15; translate: 0 20px; }
+}
+@keyframes hc-loading {
+  from { background-position: 108% 0; }
+  to { background-position: -8% 0; }
+}
+@keyframes hc-dialog {
+  from { opacity: .12; translate: 0 7px; scale: .992; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-header[data-refreshing=true]::after, .loading-boards::before {
+    animation: hc-loading 1.45s ease-in-out infinite;
+  }
+  :where(.icon-btn, .hc-control, .jump-trigger, .nav-destination, .nav-guide, .sample-select,
+    .mobile-nav button, .jump-results button, .roster-search, .filter-chips button, .leader-list button,
+    .tier-group button, .comp-tabs button, .tile-save, .tier-tile, .comp-metric small) {
+    transition: background-color var(--motion-fast), color var(--motion-fast),
+                border-color var(--motion-fast), box-shadow var(--motion-fast);
+  }
+  :where(.icon-btn, .hc-control, .nav-destination, .mobile-nav button, .nav-guide, .filter-chips button,
+    .tier-group button, .comp-tabs button, .tile-save):active:not(:disabled) > svg,
+  .nav-destination:active .nav-symbol > svg { scale: .9; }
+  .nav-symbol > svg, .nav-guide > svg, .view-comp svg, .comp-sort button svg, .icon-btn:not(.copy-action) svg {
+    transition: transform var(--motion-enter) var(--ease-out), scale var(--motion-fast), color var(--motion-fast);
+  }
+  :is(.comp-actions, .tier-tile) [aria-pressed=true] svg, .copy-action[data-copied=true] svg,
+  .comp-check svg, .nav-symbol b { animation: hc-pop var(--motion-enter) var(--ease-out); }
+  .nav-destination[aria-current]::before, .mobile-nav button[data-selected]::before {
+    animation: hc-rail-in var(--motion-enter) var(--ease-out);
+  }
+  .workspace-shell[data-focus=false] .hero-copy { animation: hc-enter var(--motion-enter) var(--ease-out); }
+  .hc-dialog[open], .site-search[open] { animation: hc-dialog var(--motion-enter) var(--ease-out); }
+  .site-navigation .hc-dialog[open] { animation-name: hc-sheet; }
+  .hc-dialog[open]::backdrop, .site-search[open]::backdrop, .hc-tooltip, .peek-card {
+    animation: hc-fade-in var(--motion-fast) ease-out;
+  }
+  .workspace-shell[data-focus=false] :is(.comp-entry[data-open=true] .comp-detail, .comp-options[data-open=true],
+    .compare-bar, .comp-empty, .comp-results, .comp-entry[data-open=true] .unit-name) {
+    animation: hc-fade-in var(--motion-fast) ease-out;
+  }
+  .comp-entry[data-selected=true] .comp-summary { animation: hc-confirm var(--motion-enter) ease-out; }
+  @media (hover: hover) {
+    .nav-destination:hover .nav-symbol svg, .nav-guide:hover svg { scale: 1.08; }
+  }
+}
+
+/* Stop infinite loading spinners too. Shortening their duration only makes
+   them spin faster. Preserve the static status text and all focus styles. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Fade the first few entries in place. Moving a scroll anchor during
+   history restoration would change where the player resumes reading. */
+@keyframes hc-row {
+  from { opacity: .55; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-shell[data-focus=false] .comp-browser[data-layout=rows] .comp-entry:nth-child(-n+5),
+  .workspace-shell[data-focus=false] .comp-browser[data-layout=cards] .comp-entry:nth-child(-n+5),
+  .workspace-shell[data-focus=false] .tier-overview section:first-child {
+    animation: hc-row 155ms var(--ease-out) backwards;
+  }
+  .workspace-shell .comp-list > .comp-entry:nth-child(2) { animation-delay: 12ms; }
+  .workspace-shell .comp-list > .comp-entry:nth-child(3) { animation-delay: 24ms; }
+  .workspace-shell .comp-list > .comp-entry:nth-child(4) { animation-delay: 36ms; }
+  .workspace-shell .comp-list > .comp-entry:nth-child(5) { animation-delay: 48ms; }
+}

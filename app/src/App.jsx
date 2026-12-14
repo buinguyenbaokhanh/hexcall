@@ -64,7 +64,7 @@ function PageHero({ tab, page, stats, setNumber, patch, demo, region }) {
   const showSample = stats && !["trends", "augments"].includes(tab);
   return (
     <header className="page-hero" data-set={setNumber} data-page={tab}>
-      <div className="hero-copy">
+      <div key={tab} className="hero-copy">
         <p className="hero-set">
           {demo && <>Demo Data<span className="diamond" /></>}
           <span className="set-label">{setNumber ? `Set ${setNumber}` : "Teamfight Tactics"}</span>
@@ -85,6 +85,19 @@ function PageHero({ tab, page, stats, setNumber, patch, demo, region }) {
       </div>
     </header>
   );
+}
+
+function LoadingBoards({ tab }) {
+  return <div className="loading-boards" role="status">
+    <span className="loading-caption">Loading Ranked Boards…</span>
+    {tab === "comps" && <div aria-hidden="true" className="loading-lineups">
+      {[0, 1, 2, 3].map(i => <div key={i}>
+        <span /><b />
+        <div>{Array.from({ length: 9 }, (_, j) => <i key={j} />)}</div>
+        <b />
+      </div>)}
+    </div>}
+  </div>;
 }
 
 function Guide({ onClose, stats, label, region }) {
@@ -251,7 +264,7 @@ export default function App() {
     <PairingProvider stats={stats} {...catalogs}>
     <ChampionProvider stats={stats} sliceId={sliceId} {...catalogs}>
       <button className="skip-nav" onClick={() => mainRef.current?.focus()}>Skip to Page Content</button>
-      <header className="site-header" data-compact={compactNav || focusMode}>
+      <header className="site-header" data-compact={compactNav || focusMode} data-refreshing={busy && !!stats}>
         <div className="header-inner">
           <div className="brand">
             <a href="#/comps" className="wordmark" aria-label="HexCall home">
@@ -304,9 +317,8 @@ export default function App() {
               {stats ? "Refresh failed. Showing the previous sample." : "Ranked data is unavailable. Check your connection and try again."}
               <button onClick={retryFeed}>Retry</button>
             </div>}
-            {busy && !stats && <div role="status" className="feed-loading">
-              <RefreshCw size={19} className="animate-spin" />Loading Ranked Boards…
-            </div>}
+            {busy && !stats && <LoadingBoards tab={tab} />}
+            {busy && stats && <span role="status" className="sr-only">Refreshing ranked data…</span>}
             {failedCatalogs.length > 0 && <div role="alert" className="feed-message">
               <AlertTriangle size={18} />Some reference data couldn’t load.
               <button onClick={() => failedCatalogs.forEach((c) => c.retry())}>Retry</button>

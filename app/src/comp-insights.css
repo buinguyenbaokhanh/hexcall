@@ -16,7 +16,9 @@
 .ci-line { grid-template-columns: minmax(0, 1fr) 18% 19% 15px; }
 .ci-line > :first-child, .ci-row > :first-child { text-align: left; }
 .ci-pick { min-height: 49px; font-weight: 550; }
-.ci-pick > svg { color: var(--muted); }
+.ci-pick, .ci-page button { transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast); }
+.ci-pick > svg { color: var(--muted); transition: transform var(--motion-fast) var(--ease-out); }
+.ci-pick:is(:hover,:focus-visible) > svg { transform: translateX(2px); }
 .ci-pick:hover { background: var(--raised); }
 .ci-pick[aria-pressed=true], .ci-row[aria-current=true] {
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 4%, transparent));
@@ -64,6 +66,12 @@
 .ci-hist { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); align-items: end; gap: 5px; text-align: center; }
 .ci-hist div { display: grid; gap: 6px; color: var(--dim); font-size: 12px; }
 .ci-hist i { background: var(--faint); border-radius: 5px 5px 1px 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ci-hist i { transform-origin: bottom; animation: ci-rise var(--motion-enter) var(--ease-out); }
+  .ci-stats .ci-track > span { transform-origin: left; animation: ci-grow var(--motion-enter) var(--ease-out); }
+}
+@keyframes ci-rise { from { transform: scaleY(.4); } }
+@keyframes ci-grow { from { transform: scaleX(.4); } }
 .ci-hist [data-top=true] i { background: linear-gradient(var(--accent), #299585); }
 .ci-hist [data-top=true] strong { color: var(--accent); }
 .ci-stats .ci-note { margin-top: auto; padding: 12px 0 0; border-top: 1px solid var(--line); }

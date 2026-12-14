@@ -8,6 +8,7 @@
 .match-details .match-toggle { width: 100%; min-height: 44px; color: var(--text); }
 .match-details small { color: var(--muted); font-weight: 500; }
 .match-details .match-toggle small { margin-left: auto; }
+.match-details .match-toggle[aria-expanded=true] { color: var(--accent); }
 .match-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
 .match-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .match-numbers input, .match-numbers select {
@@ -49,6 +50,13 @@
 .match-options button > :last-child, .match-equipped button svg { margin-left: auto; }
 .match-options button:disabled { cursor: default; opacity: .7; }
 .match-options button:enabled:hover { background: var(--raised); }
+@media (prefers-reduced-motion: no-preference) {
+  .match-toggle svg { transition: transform var(--motion-enter) var(--ease-out); }
+  .match-toggle[aria-expanded=true] + div, .match-flags button[aria-pressed=true] svg {
+    animation: hc-fade-in var(--motion-fast) var(--ease-out);
+  }
+  .match-equipped button { animation: hc-confirm var(--motion-enter) var(--ease-out); }
+}
 @container (max-width: 290px) {
   .match-details .match-flags button { padding-inline: 5px; font-size: 11.5px; gap: 3px; }
   .match-numbers label { font-size: 11px; }

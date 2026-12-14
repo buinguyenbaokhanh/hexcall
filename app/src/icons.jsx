@@ -121,7 +121,7 @@ export function ItemIcon({ src, name, size = 20, className = "", meta = null, it
   );
 
   if (plain || !name && !meta && !itemId) return img;
-  return <ItemHover className="inline-flex item-hover" {...{ itemId, src, name, meta }}>{img}</ItemHover>;
+  return <ItemHover className="inline-flex item-hover" data-initial={name?.[0]} {...{ itemId, src, name, meta }}>{img}</ItemHover>;
 }
 
 function AugmentArt({ src, name, size = 24, className = "" }) {
