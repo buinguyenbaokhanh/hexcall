@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  adjustCounts, componentIndex, countsOf, inventoryReducer, inventoryView, missingFrom, restoreInventory,
+  adjustCounts, componentIndex, countsOf, craftCombination, inventoryReducer, inventoryView, missingFrom, restoreInventory,
 } from "../src/inventory.js";
 
 const tear = { id: "DA_Component_TearOfTheGoddess", name: "Tear Of The Goddess" };
@@ -39,6 +39,45 @@ test("one inventory preserves duplicates, non-recipe items and leftovers when cr
   assert.deepEqual(adjustCounts(have, buff.recipe, -1), { [sword.id]: 1 });
   assert.deepEqual(adjustCounts(built, [buff], 1), { DA_BlueBuff: 3, DA_Artifact: 1 });
   assert.deepEqual(counts, { ...have, ...built });
+});
+
+test("a combination spends each copy once and preserves leftovers and existing items", () => {
+  const [buff, shojin] = recipes;
+  const have = Object.freeze({ [tear.id]: 5, [sword.id]: 2 });
+  const built = Object.freeze({ DA_BlueBuff: 1, DA_Artifact: 1 });
+  const expected = {
+    have: { [sword.id]: 1 },
+    built: { DA_BlueBuff: 3, DA_Artifact: 1, DA_Shojin: 1 },
+  };
+  assert.deepEqual(craftCombination(have, built, [buff, shojin, buff]), expected);
+  assert.deepEqual(craftCombination(have, built, [buff, buff, shojin]), expected);
+});
+
+test("unavailable and malformed combinations fail without spending any components", () => {
+  const [buff, shojin] = recipes;
+  const have = Object.freeze({ [tear.id]: 2, [sword.id]: 1 });
+  const built = Object.freeze({ DA_Artifact: 1 });
+  for (const plan of [
+    [], null, [buff, shojin], [shojin, buff], [buff, buff], [shojin, null],
+    [{ id: "bad", recipe: [tear] }], [{ id: "bad", recipe: "xx" }],
+    [{ recipe: [tear, tear] }], [{ id: tear.id, recipe: [tear, sword] }],
+    [{ id: "bad", recipe: [tear, { id: "unknown" }] }],
+  ]) assert.equal(craftCombination(have, built, plan), null);
+  assert.equal(craftCombination({ [tear.id]: "2" }, built, [buff]), null);
+  assert.equal(craftCombination(have, null, [buff]), null);
+});
+
+test("one undo after reload restores the entire pre-combination inventory and comparison", () => {
+  const have = { [tear.id]: 3, [sword.id]: 1 };
+  const built = { DA_Artifact: 1 };
+  const original = { counts: { ...have, ...built }, view: choice, previous: null };
+  const result = craftCombination(have, built, recipes);
+  const crafted = inventoryReducer(original, { type: "commit", ...result, nextView: clean });
+  const restored = reload(crafted);
+  assert.deepEqual(restored.counts, { DA_Artifact: 1, DA_BlueBuff: 1, DA_Shojin: 1 });
+  const undone = inventoryReducer(restored, { type: "undo" });
+  assert.deepEqual(undone, original);
+  assert.equal(inventoryReducer(undone, { type: "undo" }), undone);
 });
 
 test("legacy planner and advisor drafts merge once per set, even after clearing and reloading", () => {

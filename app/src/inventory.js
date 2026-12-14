@@ -54,6 +54,26 @@ export function adjustCounts(counts, parts, delta) {
   return next;
 }
 
+// Spend from a single pool so a later recipe can't reuse an earlier one's
+// parts. The caller can commit the whole result as one undoable edit.
+export function craftCombination(have, built, recipes) {
+  const validId = id => typeof id === "string" && id && !(id in Object.prototype);
+  const validCounts = counts => counts && typeof counts === "object" && !Array.isArray(counts)
+    && Object.entries(counts).every(([id, n]) => validId(id) && Number.isSafeInteger(n) && n > 0);
+  if (!Array.isArray(recipes) || !recipes.length || !validCounts(have) || !validCounts(built)) return null;
+  const remaining = { ...have };
+  const finished = { ...built };
+  for (const row of recipes) {
+    if (!validId(row?.id) || !Array.isArray(row.recipe) || !isRecipe(row.id, row)) return null;
+    for (const part of row.recipe) {
+      if (!validId(part?.id) || !remaining[part.id]) return null;
+      if (--remaining[part.id] === 0) delete remaining[part.id];
+    }
+    finished[row.id] = (finished[row.id] || 0) + 1;
+  }
+  return { have: remaining, built: finished };
+}
+
 // Persist counts independently of recipes. A catalogue can be missing while
 // loading or a regional sample can lack a previously selected item.
 export function countsOf(items) {
@@ -74,10 +94,13 @@ function restoredCounts(value) {
 }
 
 function plannerView(view) {
+  const planKey = typeof view?.planKey === "string" && view.planKey;
   return {
     selected: typeof view?.selected === "string" && view.selected ? view.selected : null,
     tab: ["all", "ready", "close"].includes(view?.tab) ? view.tab : null,
     query: typeof view?.query === "string" ? view.query : "",
+    ...(planKey ? { planKey } : {}),
+    ...(view?.applied === true && planKey ? { applied: true } : {}),
     compare: typeof view?.compare === "string" ? view.compare : "",
   };
 }
@@ -112,7 +135,7 @@ export function inventoryReducer(draft, action) {
     case "view": {
       // Browsing or typing after a craft should not consume its Undo.
       const next = typeof action.next === "function" ? action.next(view) : action.next;
-      return { ...draft, view: plannerView({ ...view, ...next }) };
+      return { ...draft, view: plannerView({ ...view, planKey: null, applied: false, ...next }) };
     }
     case "undo":
       return previous ? { ...draft, ...previous, previous: null } : draft;

@@ -38,7 +38,7 @@ export function useInventory(stats, itemMeta) {
   const undo = useCallback(() => dispatch({ type: "undo" }), []);
 
   return { ...index, ...inventory, view: draft.view, setView, replaceItems, commit, undo, canUndo: !!draft.previous,
-    storageKey: "hexcall:planner:" + scope };
+    previousCounts: draft.previous?.counts, storageKey: "hexcall:planner:" + scope };
 }
 
 export default useInventory;

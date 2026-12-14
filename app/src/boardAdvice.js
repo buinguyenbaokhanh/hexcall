@@ -45,15 +45,29 @@ export function lineupHolder(comp, itemId, preferCarry = false) {
   return holders.sort((a, b) => b.n - a.n || a.id.localeCompare(b.id, "en"))[0];
 }
 
-function slotsNeeded(id, meta) {
+export function slotsNeeded(id, meta) {
   // Current and radiant Thief's Gloves can have empty descriptions.
   return /thiefs?gloves/i.test(id) || /thief['’]?s gloves/i.test(meta?.name)
     || /consumes 3 item slots/i.test(meta?.description) ? 3 : 1;
 }
 
+export function holderScore(comp, item, holder) {
+  // Rank by how often the holder uses this item per board AND how much of
+  // the item's usage belongs to that holder. Discount small counts so a
+  // lone copy with 100% share doesn't outrank well-supported pairings.
+  // These smoothing weights only affect sorting, never the displayed data.
+  const perBoard = Math.min(1, holder.n / ((comp.n || item.n) + 100));
+  const share = holder.n / (item.n + 20);
+  const carryBonus = holder.id === carryOf(comp) ? holder.n / (holder.n + 20) : 0;
+  // Use placement to distinguish similarly supported holders. Shrink
+  // towards lobby average (4.5) and cap its influence for rare pairings.
+  const placement = Number.isFinite(holder.avg)
+    ? Math.max(-1.5, Math.min(1.5, 4.5 - holder.avg)) * holder.n / (holder.n + 100) : 0;
+  return 3 * perBoard + 2 * share + carryBonus + 0.4 * placement;
+}
+
 function itemPlan(comp, inventory, itemMeta, focusId, targetSig) {
   const { counts, components } = inventory;
-  const carry = carryOf(comp);
   const available = [];
   for (const [id, item] of Object.entries(comp.item_uses || {})) {
     if (components.has(id) || !(item?.n > 0)) continue;
@@ -63,20 +77,8 @@ function itemPlan(comp, inventory, itemMeta, focusId, targetSig) {
     if (!held && ((focusId !== undefined && id !== focusId) || !canCraft(itemMeta[id]?.recipe, counts))) continue;
     const holder = lineupHolder(comp, id, id === focusId && !!targetSig && comp.sig === targetSig);
     if (!holder) continue;
-    // Rank by how often the holder uses this item per board AND how much of
-    // the item's usage belongs to that holder. Discount small counts so a
-    // lone copy with 100% share doesn't outrank well-supported pairings.
-    // These smoothing weights only affect sorting, never the displayed data.
-    const perBoard = Math.min(1, holder.n / ((comp.n || item.n) + 100));
-    const share = holder.n / (item.n + 20);
-    const carryBonus = holder.id === carry ? holder.n / (holder.n + 20) : 0;
-    // Use placement to distinguish similarly supported holders. Shrink
-    // towards lobby average (4.5) and cap its influence for rare pairings.
-    const placement = Number.isFinite(holder.avg)
-      ? Math.max(-1.5, Math.min(1.5, 4.5 - holder.avg)) * holder.n / (holder.n + 100) : 0;
     // Confirming a selected craft changes the inventory, not its fit.
-    const value = (3 * perBoard + 2 * share + carryBonus + 0.4 * placement)
-      * (held || id === focusId ? 1 : 0.65);
+    const value = holderScore(comp, item, holder) * (held || id === focusId ? 1 : 0.65);
     available.push({ id, holder, held, copies: counts.get(id) || 1, value, n: item.n });
   }
   // One row per item type, even with duplicate copies. A single proposed
