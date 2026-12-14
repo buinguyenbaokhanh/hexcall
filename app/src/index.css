@@ -115,12 +115,14 @@ select option { color: var(--text); background: var(--raised); }
 .set-label { display: inline-flex; align-items: center; color: var(--accent); background: #43efcd12; border: 1px solid #43efcd44; border-radius: 5px; padding: 3px 7px; font-size: 11px; font-weight: 750; letter-spacing: .025em; line-height: 1.25; }
 .diamond { width: 5px; height: 5px; background: currentColor; transform: rotate(45deg); }
 .page-hero h1 { font: 800 clamp(32px, 3vw, 46px)/1.1 var(--display-font); letter-spacing: -.045em; margin: 7px 0 13px; }
+.page-hero[data-page="comps"] .hero-copy { padding-block: 12px; }
+.page-hero[data-page="comps"] h1 { font-size: clamp(28px, 2.4vw, 38px); margin-block: 4px 8px; }
 .hero-description, .dataset-line { color: #dce6f4; line-height: 1.5; font-size: 13px; }
 .hero-description { max-width: min(52%, 56ch); }
-.dataset-line { flex-wrap: wrap; gap: 6px 0; font-size: 12px; font-weight: 500; }
+.dataset-line { flex-wrap: wrap; gap: 6px 0; font-size: 12px; font-weight: 500; text-shadow: 0 1px 3px #08111c; }
 .dataset-line > span { gap: 6px; }
 .dataset-line svg { color: #b0c5de; flex-shrink: 0; }
-.dataset-line > span + span::before { content: ""; height: 12px; width: 1px; background: #ffffff38; margin: 0 8px 0 14px; }
+.dataset-line > span + span::before { content: ""; height: 12px; width: 1px; background: #ffffff38; margin: 0 5px 0 11px; }
 .dataset-line .historical, .historical svg { color: #ffda9c; }
 
 .feed-message, .feed-loading { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--dim); padding: 32px; font-size: 14px; }
@@ -224,7 +226,7 @@ select option { color: var(--text); background: var(--raised); }
   .wordmark { font-size: 22px; gap: 8px; }
   .site-navigation { padding-inline: 10px; }
   .nav-group a { font-size: 13px; }
-  .page-hero::after { background: linear-gradient(90deg,#122335 18%,#16233b 29%,#16233bf0 35%,#16233b94 56%,transparent 75%),linear-gradient(0deg,#10111fa8,transparent 64%); }
+  .page-hero::after { background: linear-gradient(90deg,#122335 18%,#16233b 29%,#16233bf0 35%,#16233b94 56%,transparent 75%),linear-gradient(0deg,#10111fd9,transparent 64%); }
   .jump-trigger { width: 35vw; }
 }
 @media (max-width: 900px) {
@@ -272,25 +274,25 @@ select option { color: var(--text); background: var(--raised); }
   .hero-set { font-size: 11px; gap: 7px; }
   .set-label { font-size: 10px; padding: 2px 5px; }
   .page-hero h1 { font-size: clamp(25px, 7.5vw, 32px); margin-block: 6px 10px; max-width: 84%; text-wrap: balance; }
+  .page-hero[data-page="comps"] .hero-copy { display: flex; align-items: center; gap: 7px 10px; flex-wrap: wrap; padding: 10px 12px; }
+  .page-hero[data-page="comps"] h1 { order: -1; margin: 0; font-size: 24px; }
+  .page-hero[data-page="comps"] .hero-set .set-name { display: none; }
+  .page-hero[data-page="comps"] .dataset-line { flex-basis: 100%; }
   .hero-description { max-width: 76%; font-size: 12px; }
   .page-hero::before { left: 31%; background-size: auto 210%; }
   .page-hero[data-set="18"]::before { background-position: 44% 7%; }
   .page-hero[data-set="19"]::before { background-position: 38% 54%; }
   .page-hero::after { background: linear-gradient(90deg,#112337 6%,#16233b 33%,#16233b99 61%,transparent 80%),linear-gradient(0deg,#10111fef,transparent 58%); }
-  .dataset-line { font-size: 11px; gap: 5px 0; }
+  .dataset-line { display: grid; grid-template-columns: max-content 1fr; font-size: 11px; gap: 3px 13px; }
   .dataset-line > span { gap: 4px; }
-  .dataset-line > span + span::before { margin: 0 4px 0 8px; height: 10px; }
+  .dataset-line > span + span::before { display: none; }
   .dataset-line svg { width: 12px; }
-  .dataset-line .date-prefix { display: none; }
   .dialog-inner > header { gap: 6px; padding: 12px; }
   .dialog-inner h2 { font-size: 17px; }
   .dialog-body { padding: 13px; }
   .site-footer { font-size: 10.5px; }
 }
 @media (max-width: 369px) {
-  .dataset-line > span:last-child { width: 100%; }
-  .dataset-line > span:last-child::before { display: none; }
-  .dataset-line .date-prefix { display: inline; }
   .wordmark { font-size: 19px; }
 }
 .sample-portrait > .champion-trigger > :first-child { width: 100% !important; height: 100% !important; border-radius: 7px; }

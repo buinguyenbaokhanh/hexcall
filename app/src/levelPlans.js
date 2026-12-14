@@ -1,3 +1,5 @@
+import { rerollCost } from "./compRanking.js";
+
 // These are illustrative progressions. Ranked data gives a final lineup and
 // individual champion frequencies, never the sequence of shops or rounds.
 // Stage labels are planning checkpoints, not sampled levelling timings.
@@ -102,15 +104,16 @@ function alternatives(team, plan) {
 }
 
 function nextMove(team, plan, holder) {
-  const { carry, level, rollLevel } = plan;
+  const { carry, level, rollLevel, rollTargets, fallback } = plan;
   const tank = team.find(u => u.tank);
-  const upgrades = team.filter(u => u.reroll && u.cost + 4 === level)
-    .sort((a, b) => b.rate - a.rate).slice(0, 2).map(u => u.name);
+  const upgrades = plan.targets.filter(u => team.includes(u) && u.cost + 4 === level)
+    .slice(0, 2).map(u => u.name);
   if (upgrades.length && rollLevel === level)
-    return "Roll spare gold for " + upgrades.join(" and ") + " if you already have several copies.";
+    return "Roll spare gold for " + upgrades.join(" and ") + " if you have several copies. If contested, stop at two stars and buy XP.";
   if (level === 4 && tank && holder && tank !== holder)
     return "Start " + tank.name + " in front. Use " + holder.name + " for damage.";
-  if (level === 5 && rollLevel > level) return "Save gold and hold extra copies of your reroll targets.";
+  if (level === 5 && rollLevel > level)
+    return `Keep copies of ${rollTargets} and save gold to roll at level ${rollLevel}.`;
   if (level === 6 && tank) return "If you’re losing fights, upgrade " + tank.name + " before buying more XP.";
   if (carry && holder && holder !== carry && !carry.tank) {
     if (carry.cost > 5 && level >= 8)
@@ -119,16 +122,41 @@ function nextMove(team, plan, holder) {
       return "Let " + holder.name + " hold damage items until you find " + carry.name + ".";
     return "Use " + holder.name + " for damage. Keep flexible components for " + carry.name + ".";
   }
-  if (carry && !plan.previous.includes(carry) && team.includes(carry))
-    return "Bring in " + carry.name + " once you can move the items safely.";
   if (level > plan.sampleLevel) {
     const extra = team.find(u => !plan.previous.includes(u));
     if (extra) return "Add " + extra.name + " as a flex slot once the core is upgraded.";
   }
-  if (level >= 9) return "Keep upgraded units in play until the replacement improves your board.";
+  if (carry && holder === carry) {
+    if (rollLevel && level > rollLevel) {
+      const pivot = fallback && carry.cost >= 4
+        ? `play ${fallback.name} while you level for ${carry.name}`
+        : "stop at two stars and buy XP for another frontline slot";
+      return `Roll for ${rollTargets} at level ${rollLevel} if uncontested. If copies are scarce, ${pivot}.`;
+    }
+    if (fallback && level === 10)
+      return `Stay with ${fallback.name} if you’re losing HP. Push level 10 for ${carry.name} only if you’ll have gold left to roll.`;
+    if (fallback)
+      return `Keep a two-star ${fallback.name} until ${carry.name} is ready. If you’re losing fights, upgrade ${tank && tank !== carry ? tank.name : "your frontline"} before buying XP.`;
+  }
   if (level === 7 && rollLevel && rollLevel < level)
     return "Keep your upgraded reroll units. Level up again if the next slot strengthens the team.";
   return "Buy XP if you’re winning fights. Otherwise spend on two-star upgrades first.";
+}
+
+// Three checkpoints from the suggested lineups. Avoid claiming that ranked
+// players followed this route, or that every interim champion shares items.
+export function carryPath(plans, carryId) {
+  const finish = plans.find(p => p.observed);
+  if (!carryId || !finish?.ids.includes(carryId)) return [];
+  const early = plans.find(p => p.level <= 5 && p.level < finish.level && p.holder);
+  if (!early) return [];
+  const mid = plans.findLast(p => p.level < finish.level && p.level >= 6 && p.level <= 8
+    && p.holder && p.holder !== carryId);
+  const path = [];
+  if (early.holder !== carryId) path.push({ id: early.holder, label: early.compatible ? "Early Holder" : "Early Carry" });
+  if (mid && mid.holder !== early.holder) path.push({ id: mid.holder, label: "Mid Carry" });
+  path.push({ id: carryId, label: path.length ? "Final Carry" : "Carry Throughout" });
+  return path;
 }
 
 function describe(team, plan, observed) {
@@ -142,6 +170,7 @@ function describe(team, plan, observed) {
   const holder = team.includes(carry) ? carry : best(damage.filter(u => fit(u) === topFit), [], plan);
   return {
     ids: team.map(u => u.id), observed, holder: holder?.id,
+    compatible: !!holder && (holder.sharedItems || holder.type === carry?.type),
     add: team.filter(u => !previous.includes(u)).map(u => u.id),
     drop: previous.filter(u => !team.includes(u)).map(u => u.id),
     advice: nextMove(team, plan, holder),
@@ -158,13 +187,21 @@ export function levelPlans({ comp = {}, view = {}, championMeta = {} } = {}) {
   const carry = roster.find(u => u.id === carryId);
   const sampled = target.map(id => roster.find(u => u.id === id));
   const hasSample = target.length === sampleLevel && new Set(target).size === sampleLevel;
-  const roll = roster.filter(u => u.reroll && u.cost <= 3).sort((a, b) => b.rate - a.rate)[0];
+  const cost = rerollCost(comp, championMeta);
+  // A flex unit can frequently reach three stars in a minority of boards.
+  // Don't tell players to chase it when the displayed end board drops it.
+  const targets = roster.filter(u => u.reroll && u.cost <= 3 && (!hasSample || u.core))
+    .sort((a, b) => Number(b === carry) - Number(a === carry)
+      || Number(b.cost === cost) - Number(a.cost === cost) || b.rate - a.rate);
+  const roll = targets[0];
   const rollLevel = roll ? roll.cost + 4 : 0;
+  const rollTargets = targets.filter(u => u.cost === roll?.cost).slice(0, 2).map(u => u.name).join(" and ");
   const plans = [];
   let previous = [];
+  let fallback;
   for (let level = 4; level <= 10; level++) {
     const available = level < sampleLevel ? roster.filter(u => u.cost <= 5) : roster;
-    const plan = { level, roster: available, carry, previous, sampleLevel, rollLevel };
+    const plan = { level, roster: available, carry, previous, sampleLevel, rollLevel, targets, rollTargets, fallback };
     const observed = hasSample && level === sampleLevel;
     const team = observed ? sampled : suggestedTeam(plan);
     if (!team.length) continue;
@@ -174,8 +211,10 @@ export function levelPlans({ comp = {}, view = {}, championMeta = {} } = {}) {
       return [{ level, stage: PACE[level - 4], ...entry, variants: [entry] }];
     }
     const main = describe(team, plan, observed);
+    if (main.holder && main.holder !== carryId && level <= 8)
+      fallback = team.find(u => u.id === main.holder);
     const variants = [main, ...alternatives(team, plan).map(t => describe(t, plan, false))];
-    const stage = rollLevel && level === rollLevel + 1 ? "After hits" : PACE[level - 4];
+    const stage = rollLevel && level === rollLevel + 1 ? "After rolls" : PACE[level - 4];
     plans.push({ level, stage, ...main, variants });
     previous = team;
   }

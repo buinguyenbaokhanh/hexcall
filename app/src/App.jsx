@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
-  AlertTriangle, CalendarDays, ChevronDown, CircleHelp, Database, Globe2,
-  RefreshCw, Search, WifiOff, Layers, History, PanelLeftClose, PanelLeftOpen, Monitor,
+  AlertTriangle, Clock3, ChevronDown, CircleHelp, Database, Globe2,
+  RefreshCw, Search, WifiOff, Layers, PanelLeftClose, PanelLeftOpen, Monitor,
 } from "lucide-react";
 import { ChampionProvider } from "./ChampionPeek.jsx";
 import { PairingProvider } from "./Pairings.jsx";
@@ -23,23 +23,51 @@ import ChatDock from "./ChatDock.jsx";
 import { FocusProvider } from "./focus.jsx";
 import Dialog from "./Dialog.jsx";
 import { apiBase, staticMode, sampleLabel, useCatalog, useStatsFeed } from "./feed.js";
+import { timeAgo } from "./table.jsx";
 
 const SETS = { 18: "Enchanted Wilds", 19: "Prismatic Tour" };
-const formatDate = (seconds) => seconds && new Date(seconds * 1000).toLocaleDateString(
-  "en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const exactTime = (seconds) => new Date(seconds * 1000).toLocaleString("en-US", {
+  month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+  second: "2-digit", timeZoneName: "short",
+});
 
-function PageHero({ tab, page, stats, setNumber, patch, demo }) {
-  const lastMatch = stats?.last_match_at;
-  const date = formatDate(lastMatch || stats?.generated_at);
-  const stale = Date.now() / 1000 - (lastMatch || stats?.generated_at) >= 7 * 86400;
+// Global covers the three platforms sampled by the hosted daily workflow.
+// A private API or a synthetic feed can be built with other regions.
+const REGIONS = {
+  global: { short: "NA · EUW · SG", long: "North America, EU West and Singapore (SG2)" },
+  na1: { short: "NA", long: "North America" },
+  euw1: { short: "EUW", long: "EU West" },
+  sg2: { short: "Singapore", long: "Singapore (SG2)" },
+  kr: { short: "KR", long: "Korea" },
+};
+
+function SampleTime({ lastMatch, published }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const stamp = lastMatch || published;
+  if (!stamp || !Number.isFinite(stamp)) return null;
+  const label = lastMatch ? "Latest Match" : "Published";
+  // Allow a daily collection and its catch-up run before flagging age.
+  const stale = now - stamp * 1000 >= 36 * 3600000;
+  const timestamp = exactTime(stamp);
+  return <span className={stale ? "historical" : ""} title={`${label} · ${timestamp}${stale ? " · Older sample" : ""}`}>
+    {stale ? <AlertTriangle size={14} aria-label="Older sample" /> : <Clock3 size={14} aria-hidden />}
+    <time dateTime={new Date(stamp * 1000).toISOString()}>{label} {timeAgo(stamp)}</time>
+  </span>;
+}
+
+function PageHero({ tab, page, stats, setNumber, patch, demo, region }) {
   const showSample = stats && !["trends", "augments"].includes(tab);
   return (
-    <header className="page-hero" data-set={setNumber}>
+    <header className="page-hero" data-set={setNumber} data-page={tab}>
       <div className="hero-copy">
         <p className="hero-set">
           {demo && <>Demo Data<span className="diamond" /></>}
           <span className="set-label">{setNumber ? `Set ${setNumber}` : "Teamfight Tactics"}</span>
-          {SETS[setNumber]}
+          {SETS[setNumber] && <span className="set-name">{SETS[setNumber]}</span>}
         </p>
         <h1 id="page-title">{page.title}</h1>
         {showSample ? (
@@ -48,12 +76,8 @@ function PageHero({ tab, page, stats, setNumber, patch, demo }) {
               <Layers size={14} />Patch {patch}
             </span>}
             <span><Database size={14} />{stats.sample_size.toLocaleString("en-US")} Boards</span>
-            {date && <span className={stale ? "historical" : ""}>
-              {stale ? <History size={14} /> : <CalendarDays size={14} />}
-              <time dateTime={new Date((lastMatch || stats.generated_at) * 1000).toISOString()}>
-                {lastMatch ? stale ? "Matches through " : <span className="date-prefix">Through </span> : "Published "}{date}
-              </time>
-            </span>}
+            {region && <span title={region.long}><Globe2 size={14} aria-hidden />{region.short}</span>}
+            <SampleTime lastMatch={stats.last_match_at} published={stats.generated_at} />
           </div>
         ) : <p className="hero-description">{tab === "review" && staticMode
           ? "Track your placements against ranked players on the same comps." : page.description}</p>}
@@ -62,7 +86,7 @@ function PageHero({ tab, page, stats, setNumber, patch, demo }) {
   );
 }
 
-function Guide({ onClose, stats, label }) {
+function Guide({ onClose, stats, label, region }) {
   const tiers = Object.keys(stats?.population?.tiers || {}).sort()
     .map((t) => t.charAt(0) + t.slice(1).toLowerCase()).join(" and ");
   return (
@@ -71,7 +95,8 @@ function Guide({ onClose, stats, label }) {
         <h3>Reading the Rankings</h3>
         <p>Average placement runs from 1st to 8th. Lower is better. Top 4 and win rate show how often a board finished in the top four or took first. Play rate is its share of the sample.</p>
         <p>Green marks stronger results, yellow is close to an even lobby and red marks weaker results. For Play Rate, deeper orange means the comp appears more often.</p>
-        <p>Tiers rank comps by average placement within the selected sample. S covers roughly the top 10%. Smaller samples can move more from game to game.</p>
+        <p>Rankings use final boards. A player who aimed for a comp but never reached it doesn’t count towards that comp’s win rate. This can make a rare Level 10 board look easier to win with than it is.</p>
+        <p>Tiers rank comps by average placement within the selected sample. S covers roughly the top 10%. Category filters describe results in that sample. Smaller samples can move more from game to game.</p>
         <p>Quick Start marks the lineup from a real match as a ranked example. Other lineups, stage timings and starting hexes are suggestions. Choose a level to view a lineup. Tap the chart beside the heading to see the levels where players finished.</p>
         <h3>Choosing Units and Items</h3>
         <p>Open Units &amp; Items in a comp to see frequent partners and their most common star levels. Pick an item to compare holders. Item counts include duplicate copies. Carousel Priority ranks the components used in the carry’s most frequent items.</p>
@@ -83,10 +108,11 @@ function Guide({ onClose, stats, label }) {
         <p>Build Advisor uses your stage, resources, champions, items and augment descriptions to suggest boards. When descriptions are missing, browse by carry, trait or style. Placements come from all sampled boards for each comp. They don’t measure an augment’s effect.</p>
         <h3>Data Coverage</h3>
         {stats && <p>{label} · {stats.sample_size.toLocaleString()} boards.
+          {region && ` Coverage includes ${region.long}.`}
           {tiers && ` The crawler starts from the ${tiers} ladders. The All Ranks option includes other players in those lobbies.`}
-          {stats.last_match_at && ` Latest ranked match on ${formatDate(stats.last_match_at)} UTC.`}
+          {stats.last_match_at && ` Latest ranked match on ${exactTime(stats.last_match_at)}.`}
           {stats.patch_source === "calendar" && " Patch labels are estimated from Riot’s release calendar."}</p>}
-        <p>Historical samples can reflect older balance changes. Trends uses its own date range. HexCall reads published data and never accesses your live game.</p>
+        <p>An amber timestamp marks a sample at least 36 hours old. Trends uses its own date range. HexCall reads published data and never accesses your live game.</p>
       </section>
     </Dialog>
   );
@@ -129,6 +155,8 @@ export default function App() {
   const setNumber = stats?.tft_set || manifest?.tft_set;
   const patch = stats?.patch_label || stats?.patch;
   const label = sampleLabel(manifest?.slices.find((s) => s.id === sliceId)?.label);
+  const platform = sliceId?.split("-")[0];
+  const region = manifest?.is_synthetic || (platform === "global" && !staticMode) ? null : REGIONS[platform];
   const comp = openComp && stats?.comps[openComp.sig];
   const catalogs = {
     itemMeta: items.data, championMeta: champions.data,
@@ -258,7 +286,7 @@ export default function App() {
         <Navigation active={tab} onInfo={() => setShowInfo(true)} />
         <div className="content-wrap">
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
-            <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch }} />
+            <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region }} />
             {missingComp && <div role="status" className="feed-message">
               <AlertTriangle size={18} />The shared comp is unavailable in the latest rankings.
               <button onClick={() => setMissingComp(false)}>Dismiss</button>
@@ -314,7 +342,7 @@ export default function App() {
                    compPairs={(stats.augment_comp_pairs || []).filter((p) => p.comp === openComp.sig)}
                    baseline={stats.baseline_placement} />
       </Dialog>}
-      {showInfo && <Guide onClose={() => setShowInfo(false)} stats={stats} label={label} />}
+      {showInfo && <Guide onClose={() => setShowInfo(false)} stats={stats} label={label} region={region} />}
     </ChampionProvider>
     </PairingProvider>
     </FocusProvider>

@@ -9,7 +9,7 @@ import { ChampionButton } from "./ChampionPeek.jsx";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { COST_COLORS, num, pct } from "./table.jsx";
 import { matchesSearch } from "./compRanking.js";
-import { levelPlans } from "./levelPlans.js";
+import { carryPath, levelPlans } from "./levelPlans.js";
 import { unitGuide } from "./unitGuide.js";
 import { codes } from "../../pipeline/reference/planner-set19.json";
 import "./quick-start.css";
@@ -105,6 +105,21 @@ function PriorityItems({ carry, itemMeta }) {
   </div>;
 }
 
+function CarryPath({ steps, championMeta }) {
+  return <div className="qs-path" role="group" aria-label="Suggested Carry Path">
+    {steps.map(({ id, label }, index) => {
+      const { name, icon } = championMeta[id];
+      return <React.Fragment key={id}>
+        {index > 0 && <ArrowRight size={14} aria-hidden />}
+        <ChampionButton unitId={id} name={name} className="qs-stop">
+          <ChampionIcon src={icon} name={name} size={28} />
+          <span><small>{label}</small><strong>{name}</strong></span>
+        </ChampionButton>
+      </React.Fragment>;
+    })}
+  </div>;
+}
+
 export default function QuickStart({ comp, view, stats, championMeta, itemMeta, traitMeta, boardCode, commonFinish,
   initialPlan, onPlan, onShowLevels, onCode }) {
   const plans = useMemo(() => levelPlans({comp, view, championMeta, itemMeta}), [comp,view,championMeta,itemMeta]);
@@ -151,9 +166,9 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
       advice: "Your lineup uses suggested positions. Copy the board to save these champions in Team Planner." };
     setCustom(edited); onPlan({level:plan.level,variant,custom:edited});
   }
-  const planTitle = observed && plan.level >= 10 ? "Level 10 Cap" : early ? "Opening Strategy" : "Next Move";
-  const advice = observed && plan.level === 10 && commonFinish?.level === 10 && commonFinish.pct === 1 ?
-    "Keep your upgraded carry in play. Save enough gold to roll after reaching level 10." : current.advice;
+  const path = !custom && !editing && holder === carry?.id && plan.level <= view.lineup?.level
+    ? carryPath(plans, carry?.id) : [];
+  const planTitle = custom ? "Custom Board" : path.length ? "Suggested Carry Path" : early ? "Opening Strategy" : "Next Move";
   const finish = commonFinish && (commonFinish.pct === 1 ? "All " + num(view.boards ?? comp.n) + " boards" : pct(commonFinish.pct) + " of boards")
     + " finished at Lv. " + commonFinish.level;
   return <div className="quick-start">
@@ -178,6 +193,12 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
             {editing ? <Check size={16} aria-hidden="true" /> : <Pencil size={14} aria-hidden="true" />}
             <span>{editing ? "Done" : "Custom"}</span></button>}
       </div>
+      {!editing && <div className="qs-call">
+        <h4><Sparkles size={14}/>{planTitle}
+          {!custom && holder && holder !== carry?.id && <span>{current.compatible ? "Item Holder" : "Damage Dealer"} · {name(holder)}</span>}</h4>
+        {!!path.length && <CarryPath steps={path} championMeta={championMeta} />}
+        <p>{current.advice}</p>
+      </div>}
       {editing ? <Customize current={current} change={replace} championMeta={championMeta}
         reset={() => choose(plan.level, variant)} /> :
         <div className="qs-boards">
@@ -196,15 +217,9 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
       {!!sharedTraits.length && <div className="qs-traits" aria-label="Shared Traits" aria-description="Champion counts before emblems or bonuses">
         {sharedTraits.map(([t,n]) => <EntryHover key={t} kind="traits" name={t} tabIndex={0}><b>{n}</b>{t}</EntryHover>)}
       </div>}
-      <div className="qs-call">
-        <h4><Sparkles size={14}/>{custom ? "Custom Board" : planTitle}
-          {!custom && holder && holder !== carry?.id && <span>Item Holder · {name(holder)}</span>}</h4>
-        <p>{advice}</p>
-        {!custom && !early && !!current.drop?.length && !!current.add?.length &&
-          <div className="qs-swap"><span>{current.drop.map(name).join(", ")}</span><ArrowRight size={14}/>
-            <span>{current.add.map(name).join(", ")}</span></div>}
-      </div>
-      {(!custom || ids.includes(carry?.id)) && <PriorityItems carry={carry} itemMeta={itemMeta} />}
+      {!editing && !custom && !early && !!current.drop?.length && !!current.add?.length &&
+        <div className="qs-swap"><span>{current.drop.map(name).join(", ")}</span><ArrowRight size={14}/>
+          <span>{current.add.map(name).join(", ")}</span></div>}
     </section>
     <div className="qs-right">
       <Positioning key={ids.join("-")} compact suggested={!observed} view={formation} boardCode={activeCode}
@@ -216,6 +231,7 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
           <b>Lv. {p.level}</b><span>{p.stage}</span>
         </button>)}</div>
       </div>
+      {(!custom || ids.includes(carry?.id)) && <PriorityItems carry={carry} itemMeta={itemMeta} />}
     </div>
   </div>;
 }
