@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 const BrowseContext = createContext(null);
 const listings = new Set(["comps", "items", "champions", "traits", "augments"]);
@@ -31,16 +31,11 @@ function fresh(page, key) {
 // permanent navigation can return to a specific list in this browser tab.
 export function useBrowseHistory(initialPage, sample) {
   const [visit, setVisit] = useState(() => fresh(initialPage, 0));
-  const recent = useRef(new Map());
+  // Build links from the active sample immediately. Clearing the old cache
+  // in an effect would leave the rendered links pointing at the previous list.
+  const recent = useMemo(() => new Map(), [sample]);
   const pending = useRef();
   const sequence = useRef(0);
-  const scope = useRef(sample);
-  useLayoutEffect(() => {
-    if (scope.current !== sample) {
-      recent.current.clear();
-      scope.current = sample;
-    }
-  }, [sample]);
   useLayoutEffect(() => {
     const prior = history.scrollRestoration;
     history.scrollRestoration = "manual";
@@ -51,25 +46,24 @@ export function useBrowseHistory(initialPage, sample) {
   }, [visit]);
 
   const leave = useCallback((next, oldURL) => {
-    const cache = recent.current;
-    const previous = pending.current || (oldURL && cache.get(history.state?.hexcallVisit));
+    const previous = oldURL && recent.get(pending.current ?? history.state?.hexcallVisit);
     pending.current = null;
     if (listings.has(visit.page) && oldURL) {
       const query = new URL(oldURL).hash.split("?")[1];
       const q = new URLSearchParams(query).get("q");
       const href = "#/" + visit.page + (q ? "?" + new URLSearchParams({ q }) : "");
-      cache.delete(visit.key);
-      cache.set(visit.key, { ...visit, href, y: window.scrollY });
-      if (cache.size > 32) cache.delete(cache.keys().next().value);
+      recent.delete(visit.key);
+      recent.set(visit.key, { ...visit, href, y: window.scrollY });
+      if (recent.size > 32) recent.delete(recent.keys().next().value);
     }
     const saved = previous?.page === next ? previous : null;
     // A new tab switch gets a copy so later edits do not rewrite Back history.
     const key = saved && history.state?.hexcallVisit === saved.key ? saved.key : ++sequence.current;
     setVisit(saved ? { ...saved, key, fields: new Map(saved.fields), restored: true } : fresh(next, key));
-  }, [visit]);
+  }, [visit, recent]);
 
   function link(page) {
-    const last = [...recent.current.values()].reverse().find(v => v.page === page);
+    const last = [...recent.values()].reverse().find(v => v.page === page);
     return {
       href: page !== visit.page && last ? last.href : "#/" + page,
       onClick(event) {
@@ -77,7 +71,7 @@ export function useBrowseHistory(initialPage, sample) {
         if (page === visit.page) {
           event.preventDefault();
           window.scrollTo({ top: 0, behavior: "instant" });
-        } else pending.current = last;
+        } else pending.current = last?.key;
       },
     };
   }

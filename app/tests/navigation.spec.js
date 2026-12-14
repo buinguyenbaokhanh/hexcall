@@ -83,3 +83,21 @@ test("mobile navigation keeps the primary tabs visible and labels the secondary 
   await expect(page.locator("h1")).toHaveText("Trait Breakpoints");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test("changing ranked samples retires links to old lists and keeps the inventory", async ({ page }) => {
+  await compSearch(page).fill("Ahri");
+  await button(page, "Tier A").click();
+  await link(page, "Build Advisor").click();
+  await button(page, "Add B.F. Sword").click();
+  const comps = link(page, "Team Comps");
+  await expect(comps).toHaveAttribute("href", "#/comps?q=Ahri");
+  const sample = page.getByLabel("Ranked Match Sample", { exact: true });
+  await sample.selectOption("global-apex");
+  await expect(sample).toHaveValue("global-apex");
+  await expect(comps).toHaveAttribute("href", "#/comps");
+  await comps.click();
+  await expect(compSearch(page)).toHaveValue("");
+  await expect(button(page, "All Tiers")).toHaveAttribute("aria-pressed", "true");
+  await link(page, "Build Advisor").click();
+  await expect(button(page, "Remove B.F. Sword")).toBeVisible();
+});
