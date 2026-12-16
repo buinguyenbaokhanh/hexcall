@@ -114,7 +114,7 @@
 
 .comp-grid {
   display: grid; align-items: center; column-gap: clamp(5px, .64cqw, 10px); padding-inline: 1.18cqw;
-  grid-template-columns: 37px minmax(154px,1.96fr) minmax(0,4.8fr) repeat(4,minmax(71px,.9fr)) 116px;
+  grid-template-columns: 37px minmax(154px,1.96fr) minmax(0,5.65fr) repeat(4,minmax(71px,.9fr)) 116px;
 }
 .comp-list { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); }
 .comp-entry {
@@ -131,7 +131,7 @@
   border-radius: 9px; color: #161315; font: 800 21px/1 var(--display-font);
   box-shadow: inset 0 1px 1px #ffffff69, 0 2px 6px #0002; }
 .comp-title { display: flex; flex-direction: column; gap: 6px; align-items: start; min-width: 0; }
-.comp-title button { text-align: left; font-size: clamp(14px, 1.4cqw, 17px); font-weight: 660; letter-spacing: -.022em; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; }
+.comp-title button { text-align: left; font-size: clamp(15px, 1.48cqw, 18px); font-weight: 660; letter-spacing: -.022em; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; }
 .comp-trait { color: var(--accent); }
 .comp-carry { color: #ffda8f; font-weight: 740; }
 .comp-title button:hover, .tile-guide:hover strong, .advisor-open:hover strong {
@@ -148,11 +148,11 @@
 .comp-playstyle svg { color: inherit; }
 .board-label { color: var(--muted); font-size: 11px; font-weight: 480; white-space: nowrap; }
 .board-label[data-sorted=true] { color: var(--accent); }
-@container (max-width: 170px) {
+@container (max-width: 150px) {
   .comp-playstyle { font-size: 12px; padding: 2px 4px; gap: 3px; }
   .board-label { font-size: 10px; }
 }
-.comp-lineup { display: grid; grid-template-columns: repeat(var(--slots,10),minmax(0,1fr)); gap: clamp(3px,.37cqw,6px); max-width: 515px; width: 100%; }
+.comp-lineup { display: grid; grid-template-columns: repeat(var(--slots,10),minmax(0,1fr)); gap: clamp(3px,.37cqw,6px); max-width: 560px; width: 100%; }
 .comp-face { position: relative; padding-block: 5px; min-width: 0; display: block; }
 .comp-frame {
   display: block; position: relative; aspect-ratio: .9; clip-path: var(--hex-frame);
@@ -232,7 +232,7 @@
 .comp-browser[data-layout="cards"] .comp-entry:hover { border-color: #5a7290; }
 .comp-browser[data-layout="cards"] .comp-entry[data-selected=true] { border-color: var(--accent); }
 @container (max-width: 1080px) {
-  .comp-grid { column-gap: 5px; grid-template-columns: 34px minmax(138px,1.8fr) minmax(0,4.65fr) repeat(4,66px) 108px; }
+  .comp-grid { column-gap: 5px; grid-template-columns: 34px minmax(138px,1.8fr) minmax(0,5.2fr) repeat(4,66px) 108px; }
   .comp-summary { --quick-width: 27px; }
   .comp-actions .icon-btn { width: 27px; }
   .comp-tools, .comp-options { gap: 7px; }
@@ -456,16 +456,15 @@
 .workspace-shell[data-focus=true] .comp-browser[data-layout=rows] .comp-summary { min-height: 74px; padding-block: 9px; }
 
 .comp-roster { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
-.comp-roster .lineup-traits { justify-content: center; }
+.comp-roster .lineup-traits { text-align: center; }
 .comp-browser[data-layout=cards] .comp-roster { grid-column: 1 / -1; gap: 12px; }
 @container (min-width: 891px) {
-  .comp-browser[data-layout=rows] .comp-roster .lineup-traits { justify-content: flex-start; }
+  .comp-browser[data-layout=rows] .comp-roster .lineup-traits:not(:has(> :nth-child(5))) { text-align: left; }
 }
 @container (max-width: 890px) {
   .comp-roster { grid-column: 1 / -1; }
   .comp-browser[data-layout=rows] .comp-lineup { padding-inline: 4px; }
 }
-.comp-entry[data-open=false] .comp-roster .lineup-trait { font-size: 11px; gap: 3px; padding-inline: 5px; }
-.tier-tile .lineup-traits { gap: 3px; margin-bottom: 5px; justify-content: center; }
-.tier-tile .lineup-trait, .tier-tile .lineup-more { gap: 2px; font-size: 11px; padding: 2px 4px; }
+.tier-tile .lineup-traits { align-self: stretch; margin-bottom: 5px; text-align: center; }
+.tier-tile .lineup-trait, .tier-tile .lineup-more { gap: 2px; font-size: 11px; padding: 2px; }
 .tier-tile .trait-label { display: none; }

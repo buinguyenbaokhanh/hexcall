@@ -74,6 +74,40 @@ test("tier and card views share traits with the full guide", async ({ page }) =>
   await expect(badge(overview, "K/DA").locator(".trait-count")).toHaveText("5");
 });
 
+test("trait labels fit their lineups and the toggle stays beside the last trait", async ({ page }) => {
+  const summary = page.locator(".comp-summary");
+  await summary.locator(".comp-title button").click();
+  const groups = page.locator('.comp-summary .lineup-traits, .qs-option[data-active="true"] .lineup-traits');
+  await expect(groups).toHaveCount(2);
+  for (const width of [320, 390, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const group of await groups.all()) {
+      const fits = await group.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        return [...el.querySelectorAll(".lineup-trait")].every(button => {
+          const box = button.getBoundingClientRect();
+          const label = button.querySelector(".trait-label");
+          return box.height >= 28 && box.left >= bounds.left - 1 && box.right <= bounds.right + 1
+            && label.clientWidth > 0 && label.scrollWidth <= label.clientWidth + 1;
+        });
+      });
+      expect(fits, `Trait labels at ${width}px`).toBe(true);
+    }
+  }
+  await summary.locator(".comp-title button").click();
+  await button(page, "Tier View").click();
+  const tile = page.locator(".tier-tile");
+  for (const name of ["Show 2 More Traits", "Show Fewer Traits"]) {
+    const toggle = button(tile, name);
+    const last = await tile.locator(".lineup-trait").last().boundingBox();
+    const control = await toggle.boundingBox();
+    expect(last.width).toBeGreaterThan(20);
+    expect(last.x + last.width).toBeLessThanOrEqual(control.x);
+    expect(Math.abs(last.y + last.height / 2 - control.y - control.height / 2)).toBeLessThan(1);
+    await toggle.click();
+  }
+});
+
 test("Quick Start traits follow the displayed level and custom swaps independently of the overview", async ({ page }) => {
   await page.locator(".comp-title button").click();
   const active = page.locator('.qs-option[data-active="true"]');

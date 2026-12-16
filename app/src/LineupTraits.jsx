@@ -35,28 +35,34 @@ export default function LineupTraits({ ids, championMeta = {}, traitMeta = {}, m
   // A list row has room for a fourth name in place of a solitary “+1”.
   const more = limit && shared.length > limit && !(limit === 3 && shared.length === 4);
   const visible = more && !expanded ? shared.slice(0, limit) : shared;
+  const badges = visible.map(({ name, names, main }, index) => {
+    const meta = traitMeta[name];
+    return <EntryHover key={name} as="button" type="button" className="lineup-trait" data-main={main}
+        name={name} meta={meta} kind="traits" tabIndex={index === 0 ? 0 : -1}
+        aria-label={names.length + " " + name + " Champions"}
+        detail={<Contributors name={name} names={names} description={meta?.description} onInspect={onInspect} />}>
+      <span className="trait-mark" aria-hidden="true">
+        {name[0]}
+        {meta?.icon && <img key={meta.icon} src={meta.icon} loading="lazy" alt=""
+          onError={e => { e.currentTarget.hidden = true; }} />}
+      </span>
+      <b className="trait-count">{names.length}</b>
+      <span className="trait-label">{name}</span>
+    </EntryHover>;
+  });
   return <div className="lineup-traits" role="group" aria-label={label || "Shared Traits"}
       aria-description="Champion counts before emblems or bonuses. Use left and right arrows to inspect traits."
       onKeyDown={moveBetweenTraits}>
-    {visible.map(({ name, names, main }, index) => {
-      const meta = traitMeta[name];
-      return <EntryHover key={name} as="button" type="button" className="lineup-trait" data-main={main}
-          name={name} meta={meta} kind="traits" tabIndex={index === 0 ? 0 : -1}
-          aria-label={names.length + " " + name + " Champions"}
-          detail={<Contributors name={name} names={names} description={meta?.description} onInspect={onInspect} />}>
-        <span className="trait-mark" aria-hidden="true">
-          {name[0]}
-          {meta?.icon && <img key={meta.icon} src={meta.icon} loading="lazy" alt=""
-            onError={e => { e.currentTarget.hidden = true; }} />}
-        </span>
-        <b className="trait-count">{names.length}</b>
-        <span className="trait-label">{name}</span>
-      </EntryHover>;
-    })}
-    {more && <button type="button" className="lineup-more" aria-expanded={expanded}
-        aria-label={expanded ? "Show Fewer Traits" : "Show " + (shared.length - limit) + " More Traits"}
-        onClick={() => setExpanded(!expanded)}>
-      {expanded ? <ChevronUp size={14} aria-hidden /> : "+" + (shared.length - limit)}
-    </button>}
+    {more ? <>
+      {badges.slice(0, -1)}
+      <span className="lineup-tail">
+        {badges.at(-1)}
+        <button type="button" className="lineup-more" aria-expanded={expanded}
+            aria-label={expanded ? "Show Fewer Traits" : "Show " + (shared.length - limit) + " More Traits"}
+            onClick={() => setExpanded(!expanded)}>
+          {expanded ? <ChevronUp size={16} aria-hidden /> : "+" + (shared.length - limit)}
+        </button>
+      </span>
+    </> : badges}
   </div>;
 }
