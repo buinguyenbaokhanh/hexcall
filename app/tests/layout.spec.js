@@ -135,6 +135,14 @@ test("ranking columns stay aligned and controls fit at each breakpoint", async (
             failures.push("crowded actions");
             break;
           }
+          const badge = team.querySelector(".comp-category");
+          const box = badge.getBoundingClientRect();
+          const toggle = team.querySelector(".view-comp").getBoundingClientRect();
+          if (box.height < 32 || badge.scrollWidth > badge.clientWidth + 1 ||
+              (box.left < toggle.right && box.right > toggle.left && box.top < toggle.bottom && box.bottom > toggle.top)) {
+            failures.push("crowded category " + badge.textContent);
+            break;
+          }
         }
         return failures;
       });
@@ -202,6 +210,8 @@ test("comp categories filter the sample and explain late-game results", async ({
   const rows = page.locator(".comp-entry");
   await button(page, "High Ceiling").click();
   await expect(rows).toHaveCount(1);
+  await expect(rows.locator(".board-label .sample-flag")).toHaveAttribute("title", /Small sample/);
+  await expect(rows.locator(".comp-category")).toHaveText("High Ceiling");
   await rows.locator(".comp-category").click();
   const guide = page.getByRole("dialog");
   await expect(guide).toContainText("All 293 boards finished at level 10");
@@ -211,6 +221,7 @@ test("comp categories filter the sample and explain late-game results", async ({
   await page.keyboard.press("Escape");
   await button(page, "Consistent").click();
   await expect(rows.locator(".comp-category")).toHaveText("Consistent");
+  await expect(rows.locator(".board-label .sample-flag")).toHaveCount(0);
   await button(page, "Consistent").click();
   await expect(rows).toHaveCount(2);
   await button(page, "How comp categories work").click();
