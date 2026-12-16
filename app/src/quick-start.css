@@ -266,9 +266,8 @@
 }
 .qs-pick small { display: block; margin-top: 4px; font-size: 10.5px; font-weight: 500; color: #e4b4b7; }
 .qs-frame[data-added=true] { box-shadow: 0 0 0 2px #0b181a, 0 0 0 3px var(--accent); }
-.qs-traits { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
-.qs-traits span { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 11px; border-radius: 5px; padding: 3px 7px; background: var(--raised); }
-.qs-traits b { color: #ffda93; }
+.qs-option .lineup-traits { grid-column: 2 / -1; }
 @container build (max-width: 565px) {
+  .qs-option .lineup-traits { grid-column: 1 / -1; }
   .qs-pick small { margin: 0 0 0 5px; }
 }

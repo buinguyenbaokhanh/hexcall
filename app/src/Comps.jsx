@@ -14,6 +14,7 @@ import { lineupProfile, lineupUnits, metricColor, metrics, normalize, playstyle,
 import { PivotComparison } from "./Pivots.jsx";
 import Dialog from "./Dialog.jsx";
 import CompDetail from "./CompDetail.jsx";
+import LineupTraits from "./LineupTraits.jsx";
 import { CategoryButton, CategoryFilters, CompName, Playstyle, RankingGuide } from "./CompLabels.jsx";
 import { CompCopyActions } from "./TeamCodeButton.jsx";
 import "./comps.css";
@@ -47,10 +48,11 @@ function useCompSet(setNumber, group) {
   return { saved, toggle, temporary };
 }
 
-function Portrait({ unit, meta, items, index, compact = false }) {
+function Portrait({ unit, meta, items, index, compact = false, trait }) {
   const { name, icon, carry } = unit;
   return (
     <ChampionButton className="comp-face" unitId={unit.id} unit={unit} name={name}
+                    data-contributor={trait ? !!meta?.traits?.includes(trait) : undefined}
                     tabIndex={index === 0 ? 0 : -1}>
       <span className="comp-frame" data-initial={name?.[0]} style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
         <ChampionIcon src={meta?.icon || icon} name={name} size={40} />
@@ -77,6 +79,19 @@ function moveAlongLineup(event) {
   if (index === -1) return;
   event.preventDefault();
   portraits[(index + (event.key === "ArrowRight" ? 1 : -1) + portraits.length) % portraits.length].focus();
+}
+
+function CompRoster({ comp, championMeta, itemMeta, traitMeta, condensed }) {
+  const [trait, inspect] = useState(null);
+  return <div className="comp-roster">
+    <div className="comp-lineup" style={{ "--slots": Math.max(comp.board.length, 8) }} role="group"
+         aria-label={`${comp.name} champions. Use left and right arrows to inspect.`} onKeyDown={moveAlongLineup}>
+      {comp.board.map((u, index) => <Portrait key={u.id} index={index} unit={u} meta={championMeta[u.id]}
+        items={itemMeta} trait={trait} />)}
+    </div>
+    <LineupTraits ids={comp.board.map(u => u.id)} championMeta={championMeta} traitMeta={traitMeta}
+      mainTrait={comp.main_trait?.name} limit={condensed ? 3 : undefined} onInspect={inspect} />
+  </div>;
 }
 
 function Comparison({ rows, onClose, onOpen, championMeta, itemMeta }) {
@@ -143,7 +158,7 @@ function CompNotice({ notice, dismiss, undo }) {
 
 // Keep the tier boundaries of the whole sample while sorting within each
 // tier. The overview always shows all matches, including lower tiers.
-function TierOverview({ explain, rows, championMeta, sort, saved, toggle, chosen, selecting, onOpen, onSelect, hidden, onHide }) {
+function TierOverview({ explain, rows, championMeta, traitMeta, sort, saved, toggle, chosen, selecting, onOpen, onSelect, hidden, onHide }) {
   const metric = metrics.find((m) => m.key === sort.key);
   return <div className="tier-overview">
     {TIERS.map((tier) => {
@@ -164,6 +179,8 @@ function TierOverview({ explain, rows, championMeta, sort, saved, toggle, chosen
                 <strong><CompName comp={c} /></strong>
                 <span style={{ color: metricColor(metric.key, c[metric.key]) }}>{metric.format(c[metric.key])} <small>{metric.label}</small></span>
               </button>
+              <LineupTraits ids={c.board.map(u => u.id)} championMeta={championMeta} traitMeta={traitMeta}
+                mainTrait={c.main_trait?.name} limit={2} />
               {!selecting && <CategoryButton comp={c} onClick={() => explain(c)} />}
               {!selecting && hidden.has(c.sig) && <button className="tile-restore" onClick={() => onHide(c.sig)}
                   aria-label={"Unhide " + c.name} title="Unhide Comp"><Eye size={14} /></button>}
@@ -181,7 +198,7 @@ function TierOverview({ explain, rows, championMeta, sort, saved, toggle, chosen
 }
 
 export default function Comps(props) {
-  const { stats, championMeta, itemMeta, onOpenComp, sliceId } = props;
+  const { stats, championMeta, itemMeta, traitMeta, onOpenComp, sliceId } = props;
   const firstTab = useRef(null);
   const tools = useRef(null);
   const openRow = useRef(null);
@@ -377,7 +394,7 @@ export default function Comps(props) {
       </div>}
       <div className="comp-hints">
         <div className="inspect-hint"><MousePointerClick size={14} aria-hidden />
-          <span className="with-pointer">Hover over champions for stats and items for recipes</span>
+          <span className="with-pointer">Hover for champion stats, item recipes or the champions behind each trait</span>
           <span className="with-touch">Tap a champion for class and stats</span>
         </div>
         {!hiddenCount && <span className="rank-basis">Tiers reflect final placement · {searchItem ? "Includes reported item holders" : "Open Quick Start for a game plan"}</span>}
@@ -388,7 +405,7 @@ export default function Comps(props) {
         </button>}
       </div>
       {filtered.length > 0 ? <>
-        {tiers ? <TierOverview explain={setGuide} rows={filtered} championMeta={championMeta} sort={sort} saved={saved}
+        {tiers ? <TierOverview explain={setGuide} rows={filtered} championMeta={championMeta} traitMeta={traitMeta} sort={sort} saved={saved}
                               toggle={toggle} chosen={chosen} selecting={!!selected} onOpen={openBuild}
                               onSelect={select} hidden={hidden} onHide={hide} /> : <>
         <div className="comp-list">
@@ -415,10 +432,7 @@ export default function Comps(props) {
                       <span className="board-label" data-sorted={sort.key === "n"}>{c.n.toLocaleString()} Boards</span>
                     </span>
                   </div>
-                  <div className="comp-lineup" style={{ "--slots": Math.max(c.board.length, 8) }} role="group" aria-label={`${c.name} champions. Use left and right arrows to inspect.`}
-                       onKeyDown={moveAlongLineup}>
-                    {c.board?.map((u, index) => <Portrait key={u.id} index={index} unit={u} meta={championMeta[u.id]} items={itemMeta} />)}
-                  </div>
+                  <CompRoster comp={c} {...{ championMeta, itemMeta, traitMeta }} condensed={!open && !cards} />
                   {metrics.filter((m) => m.key !== "n").map((m) => (
                     <span className={`comp-metric ${m.key}`} key={m.key} data-sorted={sort.key === m.key}>
                       <strong style={{ color: metricColor(m.key, c[m.key]) }}>{m.format(c[m.key])}</strong>

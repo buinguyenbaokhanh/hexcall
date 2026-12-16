@@ -6,6 +6,7 @@ import { ChampionButton } from "./ChampionPeek.jsx";
 import { CompPanels } from "./CompDetail.jsx";
 import { pct } from "./table.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
+import LineupTraits from "./LineupTraits.jsx";
 import { EntryHover } from "./Pairings.jsx";
 
 // Fallback label for an id with no resolved name. Set ids carry their set in
@@ -201,6 +202,8 @@ export default function CompBuild({
         </p>
       )}
 
+      <LineupTraits ids={view.lineup?.units} championMeta={championMeta} traitMeta={traitMeta}
+        mainTrait={comp.main_trait?.name} label="Ranked Lineup Traits" />
       <CompPanels key={lens} inGuide initialLevel={initialLevel} initialItem={initialItem} initialHolder={initialHolder} initialPlan={initialPlan} onCode={onCode}
                   initialPane={initialPane} augmentMeta={augmentMeta} sliceId={sliceId} boardCode={lens === "base" ? comp.lineup_code : null}
                   comp={planComp} stats={stats} onOpenComp={onOpenComp}
