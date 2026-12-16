@@ -1,4 +1,4 @@
-import { EntryHover } from "./Pairings.jsx";
+import LineupTraits from "./LineupTraits.jsx";
 import React, { useMemo, useState } from "react";
 import {
   ArrowRight, BarChart3, Check, ChevronRight, Coins, Crown, Pencil, RotateCcw,
@@ -22,9 +22,10 @@ export function planCode(ids, set) {
   return "02" + slots.map(n => n.toString(16).padStart(3, "0")).join("").padEnd(30, "0") + "TFTSet19";
 }
 
-function PlanPortrait({ id, meta, unit, carry, starred, highlight }) {
+function PlanPortrait({ id, meta, unit, carry, starred, highlight, trait }) {
   const name = meta?.name || unit?.name || id;
   return <ChampionButton unitId={id} name={name} className="qs-champ"
+      data-contributor={trait ? !!meta?.traits?.includes(trait) : undefined}
       style={{ "--cost": COST_COLORS[meta?.cost] || "var(--faint)" }}>
     <span className="qs-frame" data-added={!!highlight}><ChampionIcon src={meta?.icon || unit?.icon} name={name} size={46} /></span>
     {carry ? <Crown className="qs-crown" size={13} aria-label="Damage Dealer" /> :
@@ -34,7 +35,8 @@ function PlanPortrait({ id, meta, unit, carry, starred, highlight }) {
 }
 
 function PlanRow({ option, title, context, active, select, label, early, swapOut, swapIn }) {
-  const { championMeta, byId } = context;
+  const { championMeta, byId, traitMeta, mainTrait } = context;
+  const [trait, inspect] = useState(null);
   return <div className="qs-option" data-active={active} data-early={early}
       onClick={e => { if (!e.target.closest("button")) select(); }}>
     <button className="qs-pick" onClick={select} aria-pressed={active} aria-label={label}>
@@ -42,9 +44,11 @@ function PlanRow({ option, title, context, active, select, label, early, swapOut
       {active ? <Check size={15} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
     </button>
     <div className="qs-roster" style={{ "--slots": option.ids.length, "--half": Math.ceil(option.ids.length / 2) }}>
-      {option.ids.map(id => <PlanPortrait key={id} id={id} meta={championMeta[id]} unit={byId[id]}
+      {option.ids.map(id => <PlanPortrait key={id} id={id} meta={championMeta[id]} unit={byId[id]} trait={trait}
         highlight={id === swapIn} carry={id === option.holder} starred={!early && byId[id]?.stars?.[3]?.pct > .5} />)}
     </div>
+    <LineupTraits ids={option.ids} championMeta={championMeta} traitMeta={traitMeta}
+      mainTrait={mainTrait} label={label + " Traits"} onInspect={inspect} />
   </div>;
 }
 
@@ -141,13 +145,8 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
   const byId = Object.fromEntries(roster.map(u => [u.id,u]));
   const { ids, holder, observed } = current;
   const early = plan.level <= 6;
-  const context = { championMeta, byId };
+  const context = { championMeta, byId, traitMeta, mainTrait: comp.main_trait?.name };
   const name = id => championMeta[id]?.name || byId[id]?.name || id;
-  const counts = new Map();
-  for (const id of ids) for (const trait of championMeta[id]?.traits || []) {
-    counts.set(trait, (counts.get(trait) || 0) + 1);
-  }
-  const sharedTraits = [...counts].filter(([,n]) => n > 1).sort((a,b) => b[1]-a[1]).slice(0,5);
   const openings = plans.filter(p => p.level <= 6);
   const openingRange = openings.length > 1 ? openings[0].level + "–" + openings.at(-1).level : openings[0]?.level;
   const shown = early ? openings : plan.variants;
@@ -199,6 +198,8 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
         {!!path.length && <CarryPath steps={path} championMeta={championMeta} />}
         <p key={current.advice}>{current.advice}</p>
       </div>}
+      {editing && <LineupTraits ids={ids} championMeta={championMeta} traitMeta={traitMeta}
+        mainTrait={context.mainTrait} label="Custom Lineup Traits" />}
       {editing ? <Customize current={current} change={replace} championMeta={championMeta}
         reset={() => choose(plan.level, variant)} /> :
         <div className="qs-boards">
@@ -214,9 +215,6 @@ export default function QuickStart({ comp, view, stats, championMeta, itemMeta, 
               select={() => early ? choose(option.level) : choose(plan.level,i)} />;
           })}
         </div>}
-      {!!sharedTraits.length && <div className="qs-traits" aria-label="Shared Traits" aria-description="Champion counts before emblems or bonuses">
-        {sharedTraits.map(([t,n]) => <EntryHover key={t} kind="traits" name={t} tabIndex={0}><b>{n}</b>{t}</EntryHover>)}
-      </div>}
       {!editing && !custom && !early && !!current.drop?.length && !!current.add?.length &&
         <div className="qs-swap"><span>{current.drop.map(name).join(", ")}</span><ArrowRight size={14}/>
           <span>{current.add.map(name).join(", ")}</span></div>}

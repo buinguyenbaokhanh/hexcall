@@ -1,0 +1,62 @@
+import React, { useEffect, useState } from "react";
+import { ChevronUp } from "lucide-react";
+import { EntryHover } from "./Pairings.jsx";
+import { sharedTraits } from "./lineupTraits.js";
+import "./lineup-traits.css";
+
+function moveBetweenTraits(event) {
+  if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  const buttons = [...event.currentTarget.querySelectorAll(".lineup-trait")];
+  const index = buttons.indexOf(event.target);
+  if (index < 0) return;
+  event.preventDefault();
+  buttons[(index + (event.key === "ArrowLeft" ? -1 : 1) + buttons.length) % buttons.length].focus();
+}
+
+function Contributors({ name, names, description, onInspect }) {
+  // The preview owns the highlight so Escape, scrolling and outside taps
+  // clear it at the same time as the tooltip.
+  useEffect(() => {
+    if (!onInspect) return;
+    onInspect(name);
+    return () => onInspect(null);
+  }, [name, onInspect]);
+  return <>
+    <span className="lineup-members"><b>On This Board · {names.length}</b>{names.join(" · ")}</span>
+    {description && <span className="pair-effect">{description}</span>}
+    <span className="pair-note">Counts champions before emblems or bonuses.</span>
+  </>;
+}
+
+export default function LineupTraits({ ids, championMeta = {}, traitMeta = {}, mainTrait, limit, label, onInspect }) {
+  const [expanded, setExpanded] = useState(false);
+  const shared = sharedTraits(ids, championMeta, mainTrait);
+  if (!shared.length) return null;
+  // A list row has room for a fourth name in place of a solitary “+1”.
+  const more = limit && shared.length > limit && !(limit === 3 && shared.length === 4);
+  const visible = more && !expanded ? shared.slice(0, limit) : shared;
+  return <div className="lineup-traits" role="group" aria-label={label || "Shared Traits"}
+      aria-description="Champion counts before emblems or bonuses. Use left and right arrows to inspect traits."
+      onKeyDown={moveBetweenTraits}>
+    {visible.map(({ name, names, main }, index) => {
+      const meta = traitMeta[name];
+      return <EntryHover key={name} as="button" type="button" className="lineup-trait" data-main={main}
+          name={name} meta={meta} kind="traits" tabIndex={index === 0 ? 0 : -1}
+          aria-label={names.length + " " + name + " Champions"}
+          detail={<Contributors name={name} names={names} description={meta?.description} onInspect={onInspect} />}>
+        <span className="trait-mark" aria-hidden="true">
+          {name[0]}
+          {meta?.icon && <img key={meta.icon} src={meta.icon} loading="lazy" alt=""
+            onError={e => { e.currentTarget.hidden = true; }} />}
+        </span>
+        <b className="trait-count">{names.length}</b>
+        <span className="trait-label">{name}</span>
+      </EntryHover>;
+    })}
+    {more && <button type="button" className="lineup-more" aria-expanded={expanded}
+        aria-label={expanded ? "Show Fewer Traits" : "Show " + (shared.length - limit) + " More Traits"}
+        onClick={() => setExpanded(!expanded)}>
+      {expanded ? <ChevronUp size={14} aria-hidden /> : "+" + (shared.length - limit)}
+    </button>}
+  </div>;
+}

@@ -454,3 +454,18 @@
 }
 .workspace-shell[data-focus=true] .comp-list { gap: 5px; }
 .workspace-shell[data-focus=true] .comp-browser[data-layout=rows] .comp-summary { min-height: 74px; padding-block: 9px; }
+
+.comp-roster { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+.comp-roster .lineup-traits { justify-content: center; }
+.comp-browser[data-layout=cards] .comp-roster { grid-column: 1 / -1; gap: 12px; }
+@container (min-width: 891px) {
+  .comp-browser[data-layout=rows] .comp-roster .lineup-traits { justify-content: flex-start; }
+}
+@container (max-width: 890px) {
+  .comp-roster { grid-column: 1 / -1; }
+  .comp-browser[data-layout=rows] .comp-lineup { padding-inline: 4px; }
+}
+.comp-entry[data-open=false] .comp-roster .lineup-trait { font-size: 11px; gap: 3px; padding-inline: 5px; }
+.tier-tile .lineup-traits { gap: 3px; margin-bottom: 5px; justify-content: center; }
+.tier-tile .lineup-trait, .tier-tile .lineup-more { gap: 2px; font-size: 11px; padding: 2px 4px; }
+.tier-tile .trait-label { display: none; }
