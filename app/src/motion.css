@@ -35,7 +35,7 @@
   }
   :where(.icon-btn, .hc-control, .jump-trigger, .nav-destination, .nav-guide, .sample-select,
     .mobile-nav button, .jump-results button, .roster-search, .filter-chips button, .leader-list button,
-    .tier-group button, .comp-tabs button, .tile-save, .tier-tile, .comp-metric small) {
+    .tier-group button, .comp-tabs button, .comp-category, .tile-save, .tier-tile, .comp-metric small) {
     transition: background-color var(--motion-fast), color var(--motion-fast),
                 border-color var(--motion-fast), box-shadow var(--motion-fast);
   }

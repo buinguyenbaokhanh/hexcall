@@ -15,7 +15,7 @@ import { PivotComparison } from "./Pivots.jsx";
 import Dialog from "./Dialog.jsx";
 import CompDetail from "./CompDetail.jsx";
 import LineupTraits from "./LineupTraits.jsx";
-import { CategoryButton, CategoryFilters, CompName, Playstyle, RankingGuide } from "./CompLabels.jsx";
+import { CategoryButton, CategoryFilters, CompName, Playstyle, RankingGuide, SampleFlag } from "./CompLabels.jsx";
 import { CompCopyActions } from "./TeamCodeButton.jsx";
 import "./comps.css";
 
@@ -184,6 +184,7 @@ function TierOverview({ explain, rows, championMeta, traitMeta, sort, saved, tog
               {!selecting && <CategoryButton comp={c} onClick={() => explain(c)} />}
               {!selecting && hidden.has(c.sig) && <button className="tile-restore" onClick={() => onHide(c.sig)}
                   aria-label={"Unhide " + c.name} title="Unhide Comp"><Eye size={14} /></button>}
+              <SampleFlag caution={c.caution} />
               {selecting ? marked && <Check size={16} className="tile-check" /> :
                 <button className="tile-save" aria-label={(saved.has(c.sig) ? "Unsave " : "Save ") + c.name}
                         aria-pressed={saved.has(c.sig)} onClick={() => toggle(c.sig)}>
@@ -429,7 +430,9 @@ export default function Comps(props) {
                             aria-pressed={marked}><CompName comp={c} /></button>
                     <span className="comp-subtitle">
                       <Playstyle comp={c} />
-                      <span className="board-label" data-sorted={sort.key === "n"}>{c.n.toLocaleString()} Boards</span>
+                      <span className="board-label" data-sorted={sort.key === "n"}>
+                        {c.n.toLocaleString()} Boards<SampleFlag caution={c.caution} />
+                      </span>
                     </span>
                   </div>
                   <CompRoster comp={c} {...{ championMeta, itemMeta, traitMeta }} condensed={!open && !cards} />

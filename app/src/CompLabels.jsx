@@ -36,7 +36,7 @@ export function CategoryFilters({ value, choose, explain }) {
   return <div className="category-filters" role="group" aria-label="Filter by comp category">
     {Object.entries(categories).map(([label, description]) => {
       const Icon = icons[label];
-      return <button key={label} type="button" aria-pressed={value === label} title={description}
+      return <button key={label} type="button" data-category={label} aria-pressed={value === label} title={description}
         onClick={() => choose(value === label ? "" : label)}>
         <Icon size={15} aria-hidden />{label}
       </button>;
@@ -46,12 +46,18 @@ export function CategoryFilters({ value, choose, explain }) {
   </div>;
 }
 
+export function SampleFlag({ caution }) {
+  return caution ? <span className="sample-flag" title={caution} role="img" aria-label={caution}>
+    <AlertTriangle size={13} aria-hidden />
+  </span> : null;
+}
+
 export function CategoryButton({ comp, onClick }) {
-  const Icon = comp.caution ? AlertTriangle : icons[comp.category];
-  return <button type="button" className="comp-category" data-warning={!!comp.caution}
-    title={comp.caution || categories[comp.category]} aria-haspopup="dialog"
+  const Icon = icons[comp.category];
+  return <button type="button" className="comp-category" data-category={comp.category}
+    title={[categories[comp.category], comp.caution].filter(Boolean).join("\n")} aria-haspopup="dialog"
     aria-label={`${comp.category} · ${comp.name}${comp.caution ? " · Sample caution" : ""} · View evidence`}
-    onClick={onClick}><Icon size={13} aria-hidden />{comp.category}</button>;
+    onClick={onClick}><Icon size={17} strokeWidth={2.2} aria-hidden />{comp.category}</button>;
 }
 
 export function RankingGuide({ comp, onClose }) {
@@ -73,7 +79,7 @@ export function RankingGuide({ comp, onClose }) {
       <p>Tiers rank average placement on completed boards. Players who aimed for a comp but never built it are missing from its results.</p>
       <dl>{Object.entries(categories).map(([label, description]) => {
         const Icon = icons[label];
-        return <div key={label} data-active={comp?.category === label}>
+        return <div key={label} data-category={label} data-active={comp?.category === label}>
           <dt><Icon size={15} aria-hidden />{label}</dt><dd>{description}</dd>
         </div>;
       })}</dl>
