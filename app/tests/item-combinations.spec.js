@@ -18,6 +18,27 @@ async function expectXayahPlan(page, withTank = false) {
 
 test.beforeEach(async ({ page }) => {
   await page.route(/^https:\/\//, route => route.abort());
+  // Keep two ways to spend the same six components, even on a patch
+  // where neither carry has enough boards to appear in the rankings.
+  await page.route("**/data/global-all.json*", async route => {
+    const stats = await (await route.fetch()).json();
+    function team(carry, tank, items) {
+      const board = [
+        { id: carry, carry: true, items },
+        { id: tank, items: ["DA_GargoyleStoneplate"] },
+      ];
+      const item_uses = Object.fromEntries(board.flatMap(unit => unit.items.map(id =>
+        [id, { n: 100, holders: [{ id: unit.id, n: 80, avg: 4.1 }] }])));
+      return { n: 500, avg_placement: 4.1, top4_rate: .56, board, item_uses,
+        lineup_ids: [carry, tank], profile: { carry, finish_level: 9 } };
+    }
+    stats.comps = {
+      x: team("DA_Xayah19", "DA_Wukong19", ["DA_SpearOfShojin", "DA_LastWhisper"]),
+      m: team("DA_MissFortune19", "DA_DrMundo19", ["DA_GiantSlayer", "DA_HandOfJustice"]),
+    };
+    stats.comp_names = { x: "Gu Feng Xayah", m: "Jazz Miss Fortune" };
+    await route.fulfill({ json: stats });
+  });
   await page.goto("/#/advisor");
 });
 
