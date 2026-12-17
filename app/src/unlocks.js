@@ -73,8 +73,8 @@ rule("DA_Vladimir19", "Vladimir", 8, "Start combat with exactly 1 champion in th
 
 rule(BARON, "Baron Nashor", 0, "Collect all 5 ensemble members and deal 60,000 damage with your strongest Malzahar.",
   "Field and equip Malzahar early, buy his five different shop instruments and leave two team slots for Baron.", 3);
-rule("DA_Rakan19", "Rakan", 8, "Complete both streaks at Lv. 8 or higher. Win 4 in a row and lose 3 in a row.",
-  "Check both streaks in the quest panel. Keep a substitute if you can’t afford more losses.", 1);
+rule("DA_Rakan19", "Rakan", 8, "Track 4 straight wins and 3 straight losses.",
+  "After either streak, check Rakan’s in-game quest to see whether the other is still required. Keep your strongest board in play. Don’t lose rounds on purpose.", 1);
 rule(SMEECH, "Smeech", 9, "Activate at least 9 non-unique traits together.",
   "Use temporary multi-trait units to hit nine active traits before adding Smeech. Check the in-game trait panel for active bonuses.");
 rule(SONA, "Sona", 10, "Earn " + SONA_GOAL + " in player combat.",
