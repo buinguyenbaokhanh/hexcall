@@ -31,12 +31,17 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sqlite3
 import time
+from contextlib import closing
+from math import ceil
 from pathlib import Path
 
 from ingest import crawl
-from publish import publish
+from publish import (MIN_PATCH_MATCHES, assign_calendar_patches, calendar_patch,
+                     current_set, patch_counts, patch_filter, publish)
 from providers import PATCH_CALENDAR
+from riot_client import RateLimiter
 
 log = logging.getLogger("scheduler")
 LOCK = Path("scheduler.lock")
@@ -74,17 +79,72 @@ def save_state(s: dict) -> None:
     tmp.replace(STATE)
 
 
+def supplement_patch(db, calendar, limiters, lookback_days, players_per_tier, matches_per_player, deadline):
+    """Fill a new patch's initial gap from Master, only after the normal pass.
+
+    Never expand during rollout, on a cold store or once the regular sample
+    clears the switch threshold. All publication checks remain unchanged.
+    """
+    now = int(time.time())
+    patch = calendar_patch(now * 1000, calendar)
+    if not patch or not limiters or lookback_days < 1 or time.monotonic() >= deadline:
+        return
+    target = tuple(map(int, patch.split(".")))
+    with closing(sqlite3.connect(db)) as conn:
+        if current_set(conn) != target[0]:
+            return
+        assign_calendar_patches(conn, calendar)
+        counts = patch_counts(conn, target[0])
+        have = counts.get(target, 0)
+        if (not 0 < have < MIN_PATCH_MATCHES or max(counts) != target
+                or max(counts.values()) < MIN_PATCH_MATCHES):
+            return
+        sizes = dict(conn.execute(
+            "SELECT platform, COUNT(*) FROM matches WHERE queue_id=1100 AND tft_set=? "
+            "AND game_version LIKE ? GROUP BY platform", (target[0], patch_filter(patch))))
+
+    # Only look up IDs from the safe portion of this patch. The publisher
+    # still checks each game's version, set and queue independently.
+    since = now - now % 86400
+    while (since > now - lookback_days * 86400
+           and calendar_patch((since - 1) * 1000, calendar) == patch):
+        since -= 86400
+    # Divide the budget across healthy regions. Leave a small allowance for
+    # non-ranked games and missing IDs. No further fallback down the ladder.
+    budget = ceil((MIN_PATCH_MATCHES - have) * 1.15)
+    log.info("patch %s has %d ranked games, checking Master lobbies (up to %d new lookups total)",
+             patch, have, budget)
+    # Start with thinner regions and give unused lookups to the others.
+    for i, platform in enumerate(sorted(limiters, key=lambda p: sizes.get(p, 0))):
+        if budget <= 0 or time.monotonic() >= deadline:
+            break
+        cap = ceil(budget / (len(limiters) - i))
+        try:
+            budget -= crawl(platform, ["master"], min(500, 5 * players_per_tier),
+                            min(matches_per_player, 8), lookback_days, Path(db),
+                            limiter=limiters[platform], min_start=since, max_new=cap,
+                            deadline=deadline, allow_fallback=False)
+        except Exception:
+            budget -= cap
+            log.exception("Master backfill failed for %s, keeping collected games", platform)
+
+
 def cycle(platforms: list[str], tiers: list[str], players_per_tier: int,
           matches_per_player: int, lookback_days: int, db: str,
           tft_set: int | None, comp_names: dict | None, *, refresh_calendar: bool = False) -> int:
     """One crawl + publish pass. Returns how many platforms failed to crawl."""
     state = load_state()
+    # The Actions step has 150 minutes. Reserve time for aggregation.
+    deadline = time.monotonic() + 120 * 60
+    limiters = {}
 
     failed = 0
     for platform in platforms:
         try:
+            limiter = RateLimiter()
             crawl(platform, tiers, players_per_tier, matches_per_player,
-                  lookback_days, Path(db))
+                  lookback_days, Path(db), limiter=limiter)
+            limiters[platform] = limiter
         except Exception:
             # One region failing must not stop the others or block publishing.
             log.exception("crawl failed for %s -- continuing", platform)
@@ -100,6 +160,10 @@ def cycle(platforms: list[str], tiers: list[str], players_per_tier: int,
         state["calendar"] = extra
         calendar = {**extra, **PATCH_CALENDAR}
         save_state(state)
+        if (tft_set is None and set(tiers) == {"challenger", "grandmaster"}
+                and Path(db).is_file()):
+            supplement_patch(db, calendar, limiters, lookback_days, players_per_tier,
+                             matches_per_player, deadline)
 
     # A publication error must reach a one-shot caller, even if collection
     # succeeded. The service loop handles retries at its normal interval.

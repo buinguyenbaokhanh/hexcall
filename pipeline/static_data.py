@@ -844,6 +844,14 @@ def _complete_champions(roster: dict[str, dict], set_number: int | str | None,
     if not isinstance(rows, dict) or rows.keys() != roster.keys():
         return roster
 
+    # Only use a reviewed update with the exact baseline and roster. A later
+    # patch needs its own review, even if the set and all IDs are unchanged.
+    update = reference.get("base_stat_updates", {}).get(patch) or {}
+    changed = update.get("champions", {})
+    reviewed = bool(update.get("source") and update.get("from") == reference.get("patch")
+                    and isinstance(changed, dict) and changed.keys() <= rows.keys()
+                    and all(isinstance(stats, dict) for stats in changed.values()))
+
     for cid, entry in roster.items():
         row = rows[cid]
         if not isinstance(row, dict):
@@ -851,7 +859,7 @@ def _complete_champions(roster: dict[str, dict], set_number: int | str | None,
         for key in ("traits", "classes", "role", "role_group"):
             if not entry.get(key) and row.get(key) is not None:
                 entry[key] = row[key]
-        if not patch or patch != reference.get("patch"):
+        if not patch or (patch != reference.get("patch") and not reviewed):
             continue
         for key in ("starting_mana", "attack_range"):
             if entry.get(key) is None and row.get(key) is not None:
@@ -860,6 +868,8 @@ def _complete_champions(roster: dict[str, dict], set_number: int | str | None,
         stats = row.get("stats")
         if not isinstance(stats, dict):
             continue
+        if reviewed and cid in changed:
+            stats = {**stats, **changed[cid]}
         for key, value in stats.items():
             if entry["stats"].get(key) is None and value is not None:
                 entry["stats"][key] = value

@@ -4,12 +4,33 @@ import json
 import unittest
 from unittest.mock import patch
 
-from static_data import (CHAMPION_REFERENCE, NameResolver, build_augment_meta,
+from static_data import (CHAMPION_REFERENCE, NameResolver, _complete_champions, build_augment_meta,
                          build_champion_meta, build_trait_meta, team_planner_code,
                          team_planner_codes)
 
 
 class CatalogueTests(unittest.TestCase):
+    def test_reviewed_patch_stats_preserve_riot_values_and_stop_at_next_patch(self):
+        roster = json.loads(CHAMPION_REFERENCE.read_text())["champions"]
+        def fill(patch):
+            rows = {key: {"stats": {}} for key in roster}
+            rows["DA_19_Ahri"].update(stats={"AD": 44}, attack_range=3)
+            return _complete_champions(rows, 19, patch)
+
+        before, current = fill("19.1"), fill("19.2")
+        self.assertEqual((before["DA_Varus19"]["stats"]["Mana"], before["DA_Aphelios19"]["stats"]["AD"]),
+                         (70, 60))
+        self.assertEqual((current["DA_Varus19"]["starting_mana"], current["DA_Varus19"]["stats"]["Mana"]),
+                         (30, 65))
+        self.assertEqual(current["DA_Aphelios19"]["stats"]["AD"], 65)
+        mundo = current["DA_DrMundo19"]["stats"]
+        self.assertEqual((mundo["Armor"], mundo["MagicResist"]), (65, 65))
+        self.assertEqual(current["DA_19_Ahri"]["stats"]["AD"], 44)
+        self.assertEqual(current["DA_19_Ahri"]["attack_range"], 3)
+        self.assertEqual(current["DA_Sona19"]["stats_patch"], "19.2")
+        self.assertEqual(current["DA_Sona19"]["stats"]["Mana"], 240)
+        self.assertEqual(fill("19.3")["DA_DrMundo19"]["stats"], {})
+
     def setUp(self):
         self.resolver = NameResolver({
             "version": "16.24.1",

@@ -338,7 +338,8 @@ export default function App() {
             </div>}
             {stats && <ListingVisit key={setNumber + ":" + mountKey} visit={visit}>
               {listing && <CompsTab ranked={ranked.enabled ? ranked : null} stats={stats} {...catalogs} {...source}
-                onlySaved={tab === "saved"} {...{ bookmarks, hiddenComps, savedCount }} version={version} onOpenComp={changeComp} />}
+                onlySaved={tab === "saved"} canSwitchSample={manifest.slices.length > 1}
+                {...{ bookmarks, hiddenComps, savedCount }} version={version} onOpenComp={changeComp} />}
               {tab === "advisor" && <Advisor {...{ inventory, stats, storageKey, game, change }} {...catalogs} onOpenComp={changeComp}
                                              catalogLoading={augments.loading} onRetry={augments.retry}
                                              itemsLoading={items.loading} retryItems={items.retry} />}

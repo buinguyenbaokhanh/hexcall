@@ -408,9 +408,9 @@ export default function Comps(props) {
     <section className="comp-empty">
       <Bookmark size={28} aria-hidden />
       <h3>No Saved Comps in This Sample</h3>
-      <p>{saved.size
-        ? "Your bookmarks are still saved. Switch the ranked sample above to find them."
-        : "Use the bookmark icon on a team comp to save it here on this device."}</p>
+      <p>{!saved.size ? "Use the bookmark icon on a team comp to save it here on this device."
+        : props.canSwitchSample ? "Your bookmarks are still saved. Try another ranked sample above."
+        : "Your bookmarks are still saved. These comps will reappear when they have enough ranked boards."}</p>
       <button className="hc-control" onClick={() => switchView(false)}>Browse All Comps</button>
       {storageWarning}
       {feedback}

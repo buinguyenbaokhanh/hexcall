@@ -1,6 +1,17 @@
 {
   "set": 19,
   "patch": "19.1",
+  "base_stat_updates": {
+    "19.2": {
+      "from": "19.1",
+      "source": "https://teamfighttactics.leagueoflegends.com/en-us/news/game-updates/teamfight-tactics-patch-19-2/",
+      "champions": {
+        "DA_Varus19": {"Mana": 65},
+        "DA_Aphelios19": {"AD": 65},
+        "DA_DrMundo19": {"Armor": 65, "MagicResist": 65}
+      }
+    }
+  },
   "sources": [
     "https://support.riotgames.com/en-us/tft/events/teamfight-tactics-prismatic-tour-chapter-i",
     "https://teamfighttactics.leagueoflegends.com/en-us/news/media/tft-set-19-prismatic-tour-overview/",
