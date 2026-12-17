@@ -1,21 +1,26 @@
+import ActionButton from "./ActionButton.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import {
   AlertTriangle, Clock3, ChevronDown, Database, Globe2,
-  RefreshCw, Search, WifiOff, Layers, PanelLeftClose, PanelLeftOpen, Monitor,
+  RefreshCw, Search, WifiOff, Layers, PanelLeftClose, PanelLeftOpen, Gamepad2,
 } from "lucide-react";
 import { ChampionProvider } from "./ChampionPeek.jsx";
 import { PairingProvider } from "./Pairings.jsx";
 import SiteSearch from "./SiteSearch.jsx";
 import { ListingVisit, useBrowseHistory } from "./browse.jsx";
-import Navigation, { clearCompLink, currentPage, pageFor, sharedComp } from "./Navigation.jsx";
+import Navigation, { advisorLink, clearCompLink, currentPage, pageFor, sharedComp } from "./Navigation.jsx";
 import Review from "./Review.jsx";
 import CompBuild from "./CompBuild.jsx";
+import { LoadingBoards, LoadingReference } from "./Loading.jsx";
 import { CompName } from "./CompLabels.jsx";
 import useInventory from "./useInventory.js";
+import { withEmblemRecipes } from "./inventory.js";
 import Advisor from "./Advisor.jsx";
+import { useGame } from "./AdvisorBoard.jsx";
 import AugmentsTab from "./Augments.jsx";
 import ChampionsTab from "./Champions.jsx";
 import CompsTab from "./Comps.jsx";
+import { useCompSet } from "./useCompSet.js";
 import { CompCopyActions } from "./TeamCodeButton.jsx";
 import ItemsTab from "./Items.jsx";
 import TraitsTab from "./Traits.jsx";
@@ -25,6 +30,7 @@ import { FocusProvider } from "./focus.jsx";
 import Dialog from "./Dialog.jsx";
 import { apiBase, staticMode, sampleLabel, useCatalog, useStatsFeed } from "./feed.js";
 import { timeAgo } from "./table.jsx";
+import RankedMode, { PinTarget, useRankedMode } from "./RankedMode.jsx";
 
 const SETS = { 18: "Enchanted Wilds", 19: "Prismatic Tour" };
 const exactTime = (seconds) => new Date(seconds * 1000).toLocaleString("en-US", {
@@ -42,7 +48,7 @@ const REGIONS = {
   kr: { short: "KR", long: "Korea" },
 };
 
-function SampleTime({ lastMatch, published }) {
+function SampleTime({ lastMatch, published, warningOnly = false, patch }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
@@ -53,10 +59,15 @@ function SampleTime({ lastMatch, published }) {
   const label = lastMatch ? "Latest Match" : "Published";
   // Allow a daily collection and its catch-up run before flagging age.
   const stale = now - stamp * 1000 >= 36 * 3600000;
+  if (warningOnly && !stale) return null;
   const timestamp = exactTime(stamp);
-  return <span className={stale ? "historical" : ""} title={`${label} · ${timestamp}${stale ? " · Older sample" : ""}`}>
-    {stale ? <AlertTriangle size={14} aria-label="Older sample" /> : <Clock3 size={14} aria-hidden />}
-    <time dateTime={new Date(stamp * 1000).toISOString()}>{label} {timeAgo(stamp)}</time>
+  const title = `${label} · ${timestamp}${stale ? " · Older sample" : ""}`;
+  return <span className="sample-age" role="status" aria-atomic="true">
+    {stale ? <strong><AlertTriangle size={13} aria-hidden />Older Data</strong> : <Clock3 size={14} aria-hidden />}
+    {warningOnly && patch && <span>Patch {patch} ·</span>}
+    <time className={stale ? "historical" : ""} title={title} dateTime={new Date(stamp * 1000).toISOString()}>
+      <span className={stale ? "sr-only sm:not-sr-only" : undefined}>{label} </span>{timeAgo(stamp)}
+    </time>
   </span>;
 }
 
@@ -87,25 +98,14 @@ function PageHero({ tab, page, stats, setNumber, patch, demo, region }) {
   );
 }
 
-function LoadingBoards({ tab }) {
-  return <div className="loading-boards" role="status">
-    <span className="loading-caption">Loading Ranked Boards…</span>
-    {tab === "comps" && <div aria-hidden="true" className="loading-lineups">
-      {[0, 1, 2, 3].map(i => <div key={i}>
-        <span /><b />
-        <div>{Array.from({ length: 9 }, (_, j) => <i key={j} />)}</div>
-        <b />
-      </div>)}
-    </div>}
-  </div>;
-}
-
 function Guide({ onClose, stats, label, region }) {
   const tiers = Object.keys(stats?.population?.tiers || {}).sort()
     .map((t) => t.charAt(0) + t.slice(1).toLowerCase()).join(" and ");
   return (
     <Dialog title="How HexCall Works" onClose={onClose}>
       <section className="guide">
+        <h3>Ranked Mode</h3>
+        <p>Pin a comp to keep its items and suggested board on screen while you browse. A preview follows the first result until you pin a target. Tap Components to edit your inventory or Board to mirror the formation. Build Advisor uses the same inventory. Each ready item is a separate option and may use parts needed for another recipe.</p>
         <h3>Reading the Rankings</h3>
         <p>Average placement runs from 1st to 8th. Lower is better. Top 4 and win rate show how often a board finished in the top four or took first. Play rate is its share of the sample.</p>
         <p>Green marks stronger results, yellow is close to an even lobby and red marks weaker results. For Play Rate, deeper orange means the comp appears more often.</p>
@@ -134,7 +134,7 @@ function Guide({ onClose, stats, label, region }) {
           {tiers && ` The crawler starts from the ${tiers} ladders. The All Ranks option includes other players in those lobbies.`}
           {stats.last_match_at && ` Latest ranked match on ${exactTime(stats.last_match_at)}.`}
           {stats.patch_source === "calendar" && " Patch labels are estimated from Riot’s release calendar."}</p>}
-        <p>An amber timestamp marks a sample at least 36 hours old. Trends uses its own date range. HexCall reads published data and never accesses your live game.</p>
+        <p>Older Data means the latest match is at least 36 hours old. If match times are missing, we use the publication time. Check the patch before relying on these rankings. Trends uses its own date range. HexCall reads published data and never accesses your live game.</p>
       </section>
     </Dialog>
   );
@@ -145,8 +145,10 @@ export default function App() {
   const [missingComp, setMissingComp] = useState(false);
   const { manifest, stats, sliceId, busy, failed, refresh } = useStatsFeed(pendingComp?.sliceId);
   const version = manifest && (manifest.generated_at || "current");
+  const setNumber = stats?.tft_set || manifest?.tft_set;
   const items = useCatalog("item-meta", version);
-  const inventory = useInventory(stats, items.data);
+  const itemMeta = React.useMemo(() => withEmblemRecipes(items.data, setNumber), [items.data, setNumber]);
+  const inventory = useInventory(stats, itemMeta);
   const champions = useCatalog("champion-meta", version);
   const augments = useCatalog("augment-meta", version);
   const traits = useCatalog("trait-meta", version);
@@ -155,13 +157,6 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [guideCode, setGuideCode] = useState();
   const [openComp, setOpenComp] = useState(null);
-  const [focusMode, setFocusMode] = useState(() => {
-    try { return localStorage.getItem("hexcall:compact") === "1"; } catch { return false; }
-  });
-  function toggleFocus() {
-    setFocusMode(!focusMode);
-    try { localStorage.setItem("hexcall:compact", focusMode ? "0" : "1"); } catch { /* session only */ }
-  }
   const [showInfo, setShowInfo] = useState(false);
   const [compactNav, setCompactNav] = useState(() => {
     try {
@@ -176,14 +171,29 @@ export default function App() {
   }
   const mainRef = useRef(null);
   const page = pageFor(tab);
-  const setNumber = stats?.tft_set || manifest?.tft_set;
+  const storageKey = `hexcall:advisor:${setNumber || stats?.patch}`;
+  const { game, change } = useGame(storageKey, inventory);
+  const ranked = useRankedMode(setNumber);
+  const listing = tab === "comps" || tab === "saved";
+  const targetSig = ranked.enabled && ranked.pinned && Object.hasOwn(stats?.comps || {}, ranked.pinned)
+    ? ranked.pinned : "";
+  function navLink(page) {
+    const destination = link(page);
+    return page === "advisor" && tab !== page && targetSig
+      ? { ...destination, href: advisorLink(targetSig) } : destination;
+  }
+  const bookmarks = useCompSet(setNumber, "saved");
+  const hiddenComps = useCompSet(setNumber, "hidden");
+  const savedCount = [...bookmarks.saved].filter(sig => Object.hasOwn(stats?.comps || {}, sig)).length;
   const patch = stats?.patch_label || stats?.patch;
   const label = sampleLabel(manifest?.slices.find((s) => s.id === sliceId)?.label);
+  const shortSample = label.replace("All Regions, All Ranks", "All Ranks")
+    .replace("Challenger + GM", "GM+").replace(", All Ranks", " All");
   const platform = sliceId?.split("-")[0];
   const region = manifest?.is_synthetic || (platform === "global" && !staticMode) ? null : REGIONS[platform];
   const comp = openComp && stats?.comps[openComp.sig];
   const catalogs = {
-    itemMeta: items.data, championMeta: champions.data,
+    itemMeta, championMeta: champions.data,
     augmentMeta: augments.data, traitMeta: traits.data,
   };
   const source = { apiBase, staticMode, sliceId };
@@ -264,48 +274,51 @@ export default function App() {
     <PairingProvider stats={stats} {...catalogs}>
     <ChampionProvider stats={stats} sliceId={sliceId} {...catalogs}>
       <button className="skip-nav" onClick={() => mainRef.current?.focus()}>Skip to Page Content</button>
-      <header className="site-header" data-compact={compactNav || focusMode} data-refreshing={busy && !!stats}>
+      <header className="site-header" data-ranked={ranked.enabled} data-compact={compactNav || ranked.enabled} data-refreshing={busy && !!stats}>
         <div className="header-inner">
           <div className="brand">
             <a href="#/comps" className="wordmark" aria-label="HexCall home">
               <img src={`${import.meta.env.BASE_URL}hexcall.svg`} width="32" height="36" alt="" />
               <span>Hex<b>Call</b></span>
             </a>
-            {!focusMode && <button className="icon-btn rail-toggle" aria-controls="main-nav" aria-expanded={!compactNav}
+            {!ranked.enabled && <ActionButton className="icon-btn rail-toggle" aria-controls="main-nav" aria-expanded={!compactNav}
                     aria-label={compactNav ? "Expand Sidebar" : "Collapse Sidebar"}
-                    title={compactNav ? "Expand Sidebar" : "Collapse Sidebar"} onClick={toggleNav}>
+                    onClick={toggleNav}>
               {compactNav ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-            </button>}
+            </ActionButton>}
           </div>
-          <button className="jump-trigger" onClick={() => setSearchOpen(true)} aria-haspopup="dialog" aria-label="Search HexCall">
-            <Search size={17} /><span>Search Comps, Items, Champions…</span><span className="search-short">Search</span>
+          <button className="jump-trigger" onClick={() => setSearchOpen(true)} aria-haspopup="dialog"
+                  aria-label="Search HexCall" aria-keyshortcuts="Control+K Meta+K" title="Search HexCall">
+            <Search size={17} aria-hidden /><span>Search<span> HexCall</span></span>
             <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"} K</kbd>
           </button>
           <div className="header-tools">
-            <button className="icon-btn compact-toggle" aria-label="Compact Mode" aria-pressed={focusMode}
-                    onClick={toggleFocus} title={focusMode ? "Exit Compact Mode" : "Compact Mode for In-Game Use"}>
-              <Monitor size={17} /><span>Compact</span>
+            <button className="ranked-toggle" aria-label="Ranked Mode" aria-pressed={ranked.enabled}
+                    onClick={ranked.toggle} title={ranked.enabled ? "Exit Ranked Mode" : "Ranked Mode · Pin a comp and track components"}>
+              <Gamepad2 size={18} aria-hidden /><span>Ranked<span> Mode</span></span><i aria-hidden />
             </button>
-            {manifest && <label className="sample-select">
+            {manifest && <label className="sample-select" title={label}>
               <Globe2 size={16} />
-              <span aria-hidden="true">{{"global-all": "Global", "global-apex": "Apex", "sg2-all": "SEA"}[sliceId] || sliceId?.split("-")[0].toUpperCase()}</span>
+              <span aria-hidden="true">{shortSample}</span>
               <select aria-label="Ranked Match Sample" value={sliceId}
                       onChange={(e) => { changeComp(null); refresh(e.target.value); }}>
                 {manifest.slices.map((s) => <option key={s.id} value={s.id}>{sampleLabel(s.label)}</option>)}
               </select>
               <ChevronDown size={14} />
             </label>}
-            <button className="icon-btn" onClick={retryFeed} disabled={busy} title="Refresh Data" aria-label="Refresh Data">
+            <ActionButton className="icon-btn" onClick={retryFeed} disabled={busy} aria-label="Refresh Data">
               <RefreshCw size={17} className={busy ? "animate-spin" : ""} />
-            </button>
+            </ActionButton>
           </div>
         </div>
       </header>
 
-      <div className="workspace-shell" data-compact={compactNav || focusMode} data-focus={focusMode}>
-        <Navigation active={tab} link={link} count={inventory.items.length} onInfo={() => setShowInfo(true)}
-                    compact={focusMode} onCompact={toggleFocus} busy={busy} onRefresh={retryFeed} />
+      <div className="workspace-shell" data-compact={compactNav || ranked.enabled} data-focus={ranked.enabled}>
+        <Navigation active={tab} link={navLink} count={inventory.items.length} savedCount={savedCount} onInfo={() => setShowInfo(true)}
+                    ranked={ranked.enabled} onRanked={ranked.toggle} busy={busy} onRefresh={retryFeed} />
         <div className="content-wrap">
+          {ranked.enabled && busy && !stats && <LoadingReference listing={listing} />}
+          {ranked.enabled && stats && <RankedMode {...{ ranked, stats, listing, inventory, game }} {...catalogs} onOpenComp={changeComp} />}
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
             <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region }} />
             {missingComp && <div role="status" className="feed-message">
@@ -317,22 +330,23 @@ export default function App() {
               {stats ? "Refresh failed. Showing the previous sample." : "Ranked data is unavailable. Check your connection and try again."}
               <button onClick={retryFeed}>Retry</button>
             </div>}
-            {busy && !stats && <LoadingBoards tab={tab} />}
+            {busy && !stats && <LoadingBoards tab={tab} title={page.title} listing={listing} ranked={ranked.enabled} />}
             {busy && stats && <span role="status" className="sr-only">Refreshing ranked data…</span>}
             {failedCatalogs.length > 0 && <div role="alert" className="feed-message">
               <AlertTriangle size={18} />Some reference data couldn’t load.
               <button onClick={() => failedCatalogs.forEach((c) => c.retry())}>Retry</button>
             </div>}
             {stats && <ListingVisit key={setNumber + ":" + mountKey} visit={visit}>
-              {tab === "comps" && <CompsTab stats={stats} {...catalogs} {...source} version={version} onOpenComp={changeComp} />}
-              {tab === "advisor" && <Advisor inventory={inventory} stats={stats} {...catalogs} onOpenComp={changeComp}
+              {listing && <CompsTab ranked={ranked.enabled ? ranked : null} stats={stats} {...catalogs} {...source}
+                onlySaved={tab === "saved"} {...{ bookmarks, hiddenComps, savedCount }} version={version} onOpenComp={changeComp} />}
+              {tab === "advisor" && <Advisor {...{ inventory, stats, storageKey, game, change }} {...catalogs} onOpenComp={changeComp}
                                              catalogLoading={augments.loading} onRetry={augments.retry}
                                              itemsLoading={items.loading} retryItems={items.retry} />}
               {tab === "augments" && <AugmentsTab {...catalogs} catalogLoading={augments.loading} onRetry={augments.retry} />}
               {tab === "champions" && <ChampionsTab stats={stats} {...catalogs} />}
               {tab === "items" && <ItemsTab stats={stats} {...catalogs} />}
               {tab === "traits" && <TraitsTab stats={stats} {...catalogs} />}
-              {tab === "trends" && <TrendsTab stats={stats} {...source} traitMeta={traits.data} itemMeta={items.data} />}
+              {tab === "trends" && <TrendsTab stats={stats} {...source} traitMeta={traits.data} itemMeta={itemMeta} />}
               {tab === "review" && <Review stats={stats} {...source} {...catalogs} onOpenComp={changeComp} />}
             </ListingVisit>}
           </main>
@@ -352,9 +366,12 @@ export default function App() {
       </div>
 
       {!staticMode && stats && <ChatDock key={sliceId + ":" + version} {...source} datasetLabel={`Set ${setNumber} · Patch ${patch}`} tabLabel={page.navLabel || page.title} />}
-      {searchOpen && <SiteSearch onOpenComp={changeComp} onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
+      {searchOpen && <SiteSearch targetSig={targetSig} onOpenComp={changeComp} onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
       {comp && <Dialog title={<CompName comp={comp} name={openComp.name} />} onClose={() => changeComp(null)} wide
-                       actions={<CompCopyActions linkOnly={guideCode === null} comp={{ ...comp, lineup_code:guideCode ?? comp.lineup_code, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact />}>
+                       actions={<>
+                         {ranked.enabled && <PinTarget ranked={ranked} sig={openComp.sig} name={openComp.name} compact />}
+                         <CompCopyActions linkOnly={guideCode === null} comp={{ ...comp, lineup_code:guideCode ?? comp.lineup_code, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact /></>}>
+        <SampleTime warningOnly patch={patch} lastMatch={stats.last_match_at} published={stats.generated_at} />
         <CompBuild onCode={setGuideCode} key={openComp.sig} initialLevel={openComp.initialLevel} initialPlan={openComp.initialPlan} initialPane={openComp.initialPane}
                    initialItem={openComp.initialItem} initialHolder={openComp.initialHolder} {...source} {...catalogs} comp={{ ...comp, sig: openComp.sig, name: openComp.name }}
                    stats={stats} onOpenComp={changeComp} version={version} slug={stats.comp_slugs?.[openComp.sig]}

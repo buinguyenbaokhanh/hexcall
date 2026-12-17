@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown, Coins, Heart, LayoutGrid, Plus, Search, X } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { matchesSearch, normalize, searchTerm } from "./compRanking.js";
-import { emptyGame, hasGame, lineup, nextMove } from "./boardAdvice.js";
+import { buildUnlocks, emptyGame, hasGame, lineup, nextMove, otherAkali } from "./boardAdvice.js";
 
 function read(key) {
   try { return JSON.parse(sessionStorage.getItem(key)) || {}; }
@@ -11,20 +11,23 @@ function read(key) {
 
 export function useGame(storageKey, { items, replaceItems }) {
   const key = storageKey + ":game";
-  const [board, set] = useState(() => {
+  // The set is resolved asynchronously. Keep session state separate per set.
+  const initial = useMemo(() => {
     const previous = read(key);
     if (Object.keys(emptyGame).filter(k => k !== "items").every(k => Array.isArray(emptyGame[k])
       ? Array.isArray(previous[k]) && previous[k].every(id => typeof id === "string")
       : typeof previous[k] === "string")) return Object.fromEntries(Object.keys(emptyGame).filter(k => k !== "items").map(k => [k, previous[k]]));
     return emptyGame;
-  });
+  }, [key]);
+  const [boards, set] = useState({});
+  const board = boards[key] || initial;
   const game = useMemo(() => ({ ...board, items }), [board, items]);
   const change = ({ items: nextItems, ...update }, resetItems = false) => {
     if (nextItems) replaceItems(nextItems, resetItems);
     if (!Object.keys(update).length) return;
     const next = { ...board, ...update };
     delete next.items;
-    set(next);
+    set(boards => ({ ...boards, [key]: next }));
     try {
       if (hasGame(next)) sessionStorage.setItem(key, JSON.stringify(next));
       else sessionStorage.removeItem(key);
@@ -47,7 +50,8 @@ function PickField({ label, name, entries, game, change }) {
     .slice(0, 8);
   function choose(entry) {
     if (!entry) return;
-    change({ [name]: [...selected, entry.id] });
+    const replace = name === "owned" && otherAkali(entry.id);
+    change({ [name]: [...selected.filter(id => id !== replace), entry.id] });
     highlight(0);
     set("");
     show(false);
@@ -180,6 +184,7 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
 export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured, pivotFrom, onOpen }) {
   const { keep, blocked, gear, alternatives = [], unmatched = [] } = comp.match;
   const display = id => stats.champion_names?.[id] || id;
+  const locked = new Set(buildUnlocks(comp, game).map(rule => rule.id));
   const itemName = id => itemMeta[id]?.name || stats.item_names?.[id] || id;
   const inspect = entry => onOpen({ ...comp, initialItem: entry.id, initialHolder: entry.holder.id });
   const hasBoard = game.owned.length || game.contested.length || game.level || game.stage || game.gold || game.hp;
@@ -192,6 +197,7 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
     {!!blocked.length && <p className="ad-caution">Contested · {blocked.map(display).join(", ")}</p>}
     {!!gear.length && <button type="button" className="ad-inspect" onClick={() => inspect(gear[0])}>
       {gear[0].held ? "Equip" : "Craft"} {itemName(gear[0].id)} for {display(gear[0].holder.id)}
+      {locked.has(gear[0].holder.id) && " if unlocked"}
       <ArrowUpRight size={14} aria-hidden />
     </button>}
   </div>;
@@ -207,7 +213,7 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
         aria-label={"View " + name + " on " + display(holder.id) + " in Item Stats"}
         onClick={() => inspect({ id, holder })}>
         <ItemIcon src={item?.icon || stats.item_icons?.[id]} name={name} meta={item} size={22} />
-        <span>{held ? "Equip" : "Craft"} {name} for <b>{display(holder.id)}</b>{copies > 1 && " · " + copies + " owned"}</span>
+        <span>{held ? "Equip" : "Craft"} {name} for <b>{display(holder.id)}</b>{locked.has(holder.id) && " if unlocked"}{copies > 1 && " · " + copies + " owned"}</span>
         <small>{holder.n.toLocaleString()} of {n.toLocaleString()} copies
           {Number.isFinite(holder.avg) && <> · {holder.avg.toFixed(2)} Avg. on {display(holder.id)}</>}</small>
         <ArrowUpRight size={14} aria-hidden />

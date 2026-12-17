@@ -1,4 +1,5 @@
 import { levelPlans } from "./levelPlans.js";
+import { boardUnlocks, unlockFor } from "./unlocks.js";
 
 // Context affects recommendation order only. Never adjust reported placement,
 // top-four rates or the sample size with the player's inputs.
@@ -10,6 +11,40 @@ const finish = (c) => c.profile?.finish_level || c.lineup_level;
 export const pressured = (game) => game.hp !== "" && Number(game.hp) <= 35;
 const late = (game) => Number(game.stage.split("-")[0]) >= 4;
 export const shortOnGold = (game) => game.gold !== "" && Number(game.gold) < 20;
+
+const SERAPHINE = "DA_Seraphine19_Indie";
+const AKALIS = ["DA_AkaliKDA19", "DA_Akali_TrueDamage19"];
+export function otherAkali(id) {
+  return AKALIS.includes(id) ? AKALIS.find(form => form !== id) : null;
+}
+
+// Only ownership proves which form is available. A contested unit belongs
+// to another player and must not remove a form from our candidate pool.
+export function incompatibleAkali(comp, game) {
+  const blocked = otherAkali(game.owned.find(id => AKALIS.includes(id)));
+  return blocked && lineup(comp).includes(blocked) ? blocked : null;
+}
+
+// Limit requirements to the board being recommended. The item sample can
+// include extra holders from other variants. An owned unit is already usable.
+export function buildUnlocks(comp, game = emptyGame, holders = []) {
+  const ids = lineup(comp).filter(id => !game.owned.includes(id));
+  const blocked = incompatibleAkali(comp, game);
+  const timed = game.stage && ids.includes(SERAPHINE);
+  const priority = blocked || (timed && SERAPHINE)
+    || [carryOf(comp), ...holders].find(id => ids.includes(id) && unlockFor(id));
+  return boardUnlocks(ids, priority).map(rule => {
+    if (rule.id === blocked) return {
+      ...rule, blocked: true, requirement: "Unavailable because you own " + unlockFor(otherAkali(blocked)).name + ".",
+      hint: "Only one Akali form can unlock per game. Choose a different comp.",
+    };
+    if (game.stage >= "2-4" && rule.id === SERAPHINE) return {
+      ...rule, expired: true, requirement: "The 2-4 deadline has passed. If still locked, use a substitute.",
+      hint: "Seraphine required 4 shop rerolls before the Stage 2 carousel. Keep her if you met that goal.",
+    };
+    return rule;
+  });
+}
 
 function inventoryFor(items, itemMeta) {
   const counts = new Map();
@@ -113,7 +148,7 @@ function itemPlan(comp, inventory, itemMeta, focusId, targetSig) {
 export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
   if (!hasGame(game)) return comps;
   const inventory = game.items.length ? inventoryFor(game.items, itemMeta) : null;
-  return comps.map(comp => {
+  return comps.filter(comp => !incompatibleAkali(comp, game)).map(comp => {
     const core = lineup(comp);
     const carry = carryOf(comp);
     const keep = game.owned.filter(id => core.includes(id));
@@ -159,17 +194,28 @@ export function nextMove(comp, game, championMeta) {
   const target = finish(comp);
   const level = Number(game.level);
   const roll = comp.profile?.reroll;
+  const holders = (comp.match?.gear || []).map(item => item.holder.id);
+  const rules = buildUnlocks(comp, game, holders);
+  const urgent = rules.find(rule => rule.blocked || rule.expired);
+  if (urgent) return (pressured(game) ? "Protect HP with your strongest upgrades. " : "")
+    + urgent.name + " · " + urgent.requirement + " " + urgent.hint;
+  const gate = rules.find(rule => (game.stage && rule.id === SERAPHINE)
+    || rule.id === carryOf(comp) || holders.includes(rule.id));
   if (pressured(game)) {
+    if (gate) return `Protect HP with your strongest upgrades. If ${gate.name} is still locked, keep a temporary holder and avoid rolling for ${gate.name}.`;
     return shortOnGold(game)
       ? "Protect HP with your strongest upgraded units. Spend your last gold on immediate upgrades before buying XP."
       : "Stabilise before buying XP. Roll for upgrades you can field immediately, then reassess after combat.";
   }
+  if (gate) return `Check ${gate.name}’s unlock before spending gold. ${gate.requirement} ${gate.hint}`;
   if (shortOnGold(game)) return "Save toward your next interest threshold. Only buy upgrades that improve your active board.";
   if (level && target && level >= target) {
     return roll ? "Stay on this level while you finish your closest three-star upgrades."
       : "Prioritise upgrading your carry and frontline before buying more XP.";
   }
-  if (level >= 4) {
+  // Generic level examples assume the player hasn't completed quests yet.
+  const ownedGate = game.owned.some(id => (id === SERAPHINE || id === carryOf(comp)) && unlockFor(id) && lineup(comp).includes(id));
+  if (level >= 4 && !ownedGate) {
     const plan = levelPlans({ comp, championMeta }).find(p => p.level === level);
     if (plan?.advice && !plan.ids.some(id => game.contested.includes(id))) return plan.advice;
   }

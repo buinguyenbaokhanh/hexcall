@@ -8,9 +8,9 @@
 
 ## Find a board to play
 
-1. Search **Team Comps** by champion, trait, comp or item. Try **KDA** or **BB** for Blue Buff. Exact item searches open the holders for that item. Filter by tier, style or sample size. **Compact Mode** makes room for the board.
+1. In **Team Comps**, use **Filter Current Comps** to narrow the list by champion, trait, comp or item. Try **KDA** or **BB** for Blue Buff. Exact item searches open the holders for that item. Press **Esc** in the field to clear the text and keep your tier, style and sample filters. Switch on **Ranked Mode** to pin a comp while you play.
 2. Scan [Tier View](docs/hexcall-tiers.png) or compare two lineups. **Compare** highlights which champions to keep, add and drop, and which items can move to another holder. Bookmark a comp to revisit it. **Show Hidden** restores hidden comps.
-3. Open [Quick Start](docs/hexcall-positioning.png) for suggested level 4–10 boards, the ranked example, carousel components and levelling checkpoints. Each lineup shows the traits shared by at least two champions, counted before emblems and bonuses. Hover, tap or focus a trait to see its champions. Select a variant or use **Custom** to swap a unit. The positioning board and trait counts update with the roster. **Mirror Board** switches sides.
+3. Open **Quick Start** to see item priorities, the suggested carry path and levelling checkpoints. Hover, tap or focus an item for its recipe. Choose a level to see one board and its shared traits. On a phone, **Board** jumps to positioning. **Flex Swaps** previews one replacement at a time, and **Custom** lets you choose your own. Inspect a trait to highlight its champions. Counts use the selected lineup before emblems and bonuses. **Mirror Board** switches sides.
 4. Start with your components in **Build Advisor**. Add four or more to compare combinations. Choose **Compare For** to focus on one lineup. Craft a set in one click or use **Undo** to get your components back. Select **Plan Items** in a comp or **Plan This Item** in item details to work from a specific build. Add stage, HP, gold, champions and contested units to refine the suggestions.
 5. Log a comp and placement in **Match Review** for one next-game tip. **Match Details** lets you add carry items, star level, final level, gold left and challenges such as a contested carry. When there’s a supported backup comp, check where each item can go. Select **Practice This** to track three optional check-ins. Skipped answers don’t count.
 
@@ -22,9 +22,23 @@ Green indicates stronger results, yellow is near an even eight-player lobby (4.5
 
 In [Units & Items](docs/hexcall-units.png), compare stars, full item sets and the holders of each item. **Traits & Stats** explains final levels, placement, trait counts and how often other players shared your carry. **Augments & Tips** suggests effects and upgrade targets. **Matchups & Pivots** shows how often the comp finished ahead in shared lobbies. The sample has no round-by-round combat results, VODs or augment picks.
 
-Hover over any lineup portrait to see the champion’s **class, origin, role and stats**. Hover over an item icon or its name in the card to see [both crafting components](docs/hexcall-recipe.png). Click or tap the portrait to keep the card open, then select an item for its recipe. With a keyboard, tab to a lineup, move with **←** and **→**, press **Enter** to open and **Esc** to close. Search **Champions** by name, class, origin or role.
+Tap a portrait for **class, origin, role and stats**. Tap an item under the lineup to see [both crafting components](docs/hexcall-recipe.png). Pick another item to switch recipes, or tap the same item again to close. Each group names its holder. The first two groups prioritise the carry and a tank when they have items. Select **+** beside the items to reveal other holders. On desktop, hover to preview and click a portrait to pin its card.
 
-Use **Ctrl/⌘ + K** to open a comp guide without leaving your page. Search **BB** to see Blue Buff stats or jump straight to its recipe. Switching tabs keeps your place in the rankings. Tap the current tab to return to the top. On mobile, **More** includes Traits, Augments, Meta Trends, Match Review, Compact Mode and Refresh Data.
+With a keyboard, use **Tab** to move from portraits to items, **←** and **→** to browse, and **↑** to return to the item's holder. **Enter** opens the focused control and **Esc** closes the preview. Search **Champions** by name, class, origin or role.
+
+Use **Search HexCall** or **Ctrl/⌘ + K** from any page to find game data and open a comp guide without losing your place. Type **BB** to see Blue Buff stats or jump straight to its recipe. Closing search preserves the filters on your page.
+
+**Play** groups Team Comps, Build Advisor and Saved Comps. **Database** contains Champions, Items, Traits and Augments. **Insights** contains Meta Trends and Match Review. On mobile, open **More** for Saved Comps, Traits, Augments, Meta Trends, Match Review, Ranked Mode and Refresh Data. Switching pages keeps your place in the rankings. Tap the current navigation link to return to the top.
+
+## Use Ranked Mode between rounds
+
+Select **Ranked Mode** in the header or under **More** on mobile. The sidebar collapses, secondary filters move under **Filters** and animations stop. Turning it off restores your usual layout.
+
+1. **Pin your target.** The preview follows the first filtered result. Select the pin on any comp to keep it in view as you scroll, filter or visit another page. Bookmarks remain separate. If a different sample lacks that comp, switch back or unpin it.
+2. **Track your drops.** Add components as you get them. A teal outline marks an item you can build from your loose parts. A check marks a finished item in your inventory. Each option is evaluated separately. Open **Build Advisor** to choose combinations that use each part once.
+3. **Check positioning.** The board shows suggested starting hexes for the displayed lineup. Use **Mirror** to swap sides or tap any portrait for its champion details. On phones in portrait orientation, the first holder’s items, **Components** and **Board** stay above the bottom tabs. Tap an item for its recipe and most common pairings, then expand the list for more options.
+
+The target and inventory survive a refresh in the same browser tab when session storage is available. They are grouped by TFT set. Clear your items and unpin your target when you start a new game. HexCall never reads a live match.
 
 ## What the numbers mean
 
@@ -42,11 +56,17 @@ Use **Ctrl/⌘ + K** to open a comp guide without leaving your page. Search **BB
 
 HexCall groups boards by the strongest active trait and an estimated carry. It infers style from final levels and three-star units. The game data does not give the timing of level-ups. Small samples and boards that survive long enough to reach expensive units can skew the results.
 
+Select a comp’s category or the note under its results to see how many boards won or made Top 4. **Late-Game Sample** flags comps where at least 90% of boards finished at level 9 or higher, or at least 30% finished at level 10. **Small Sample** flags fewer than 300 boards. Finishing levels describe observed outcomes. Players who tried to build the comp and ended on a different one fall outside its win rate. Level shares use all matching boards, including those whose level had too few observations to publish.
+
+**Displayed Lineup** counts champions on the selected board before bonuses. **This Comp** includes every matching lineup. A trait’s active rate combines reported counts, while the percentage next to its most common count covers that count alone. Champion, item and trait previews label results across all comps in the selected ranked sample.
+
 The scheduled crawl starts from selected ranked ladders in North America, Europe West and Singapore. **All Ranks** includes the other players in those lobbies. **All Regions** combines the regions in the sample. The results describe those matches and may differ from a player's own rank or region.
 
 Hover an item, trait or augment to check pairings. On a phone, expand its catalogue row. **Frequently Paired** lists up to three partners per category by shared board count in the selected sample, with at least 25 boards per pair. Each final board counts once, across all active trait levels and all item holders. The win rate is the percentage of those shared boards that finished first. **Suggested Augments** and **Suggested Pairings** use effect descriptions, recipes and matching lineups when augment picks are missing. They have no measured win rate.
 
 ### Understanding a build
+
+**Item Priorities** ranks individual items by equipped copies on the carry and a tank from the selected lineup. If several tanks have item data, the tank with the most reported copies is shown. Players may have equipped the three options in different games. **Carousel Priority** counts ingredients across all reported items on the carry, including both ingredients in double recipes. Level timings and unit changes are suggestions. **Final Level Shares** shows where ranked boards actually finished.
 
 Add two compatible components in **Build Advisor**. When there’s a reported holder, **Recommended Build** shows who to equip, what you’ll have left and which comp to play. The average placement, Top 4 rate and board count describe that comp across the selected sample. Select the item and holder to see the recipe, or **View Build** for the full guide. **Compare Alternatives** lets you preview other recipes and check other lineups without using your components.
 

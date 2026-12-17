@@ -23,13 +23,8 @@
 .database-page .roster-search:focus-within { border-color: var(--signal); color: var(--signal); }
 .database-page .roster-role { font-size: 13px; }
 .database-page .roster-toolbar button { min-height: 34px; font-weight: 550; font-size: 12px; }
-.database-page .filter-chips button { border-radius: 8px; background: var(--surface) !important; }
-.database-page .roster-toolbar button:hover { background: var(--raised) !important; }
-.database-page .roster-toolbar button[aria-pressed=true] {
-  color: var(--signal) !important;
-  border-color: color-mix(in srgb, var(--signal) 40%, transparent) !important;
-  background: color-mix(in srgb, var(--signal) 11%, var(--surface)) !important;
-}
+.database-page .filter-chips button { border-radius: 8px; }
+.database-page .roster-toolbar button:hover:not([aria-pressed=true]) { background: var(--raised); }
 .database-page .reset-filters, .database-page .more-columns { color: var(--signal); }
 .db-summary {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -48,7 +43,7 @@
 .database-page .stat-grid-wrap .db-detail td { padding: 8px 18px 18px; }
 .database-page [data-column=tier] > span { margin: auto; }
 .database-page .row-toggle[aria-expanded=true], .database-page .row-toggle:hover { color: var(--signal); }
-.database-page .row-hover:has(.row-toggle[aria-expanded=true]) { box-shadow: inset 3px 0 var(--signal); }
+.database-page .row-hover:has(.row-toggle[aria-expanded=true]) { box-shadow: var(--selected-ring), inset 3px 0 var(--accent); }
 .db-identity, .db-name-line { display: flex; align-items: center; min-width: 0; gap: 11px; overflow-wrap: anywhere; }
 .db-identity > :first-child { flex: none; }
 .db-identity > :is(.rounded-full, .rounded), .db-identity > .inline-flex > .rounded,
@@ -74,7 +69,11 @@
   row-gap: 3px;
   width: 100%;
 }
-.db-champion .unit-portrait { grid-row: 1 / span 2; }
+.db-champion .unit-portrait { grid-row: 1 / span 2; position: relative; }
+.db-champion .db-lock {
+  position: absolute; bottom: -3px; right: -3px; width: 17px; height: 17px; padding: 2px;
+  border-radius: 5px; background: #25201b; color: #ffda87; pointer-events: none;
+}
 .db-role {
   padding: 1px 5px; border-radius: 4px; font-size: 11px; font-weight: 550;
   color: var(--role-color);
@@ -161,7 +160,7 @@
   .database-page .row-heading { gap: 3px; }
   .db-identity { gap: 6px; }
   .db-identity > :is(.rounded-full,.rounded), .db-identity > .inline-flex > .rounded,
-  .database-page .unit-portrait > * { width: 30px !important; height: 30px !important; }
+  .database-page .unit-portrait > :first-child { width: 30px !important; height: 30px !important; }
   .database-page .roster-toolbar .filter-chips:has(> span) button { padding-inline: 6px; }
   .db-holder { gap: 6px; padding-inline: 6px; }
   .db-holder > .mono > span { display: block; }

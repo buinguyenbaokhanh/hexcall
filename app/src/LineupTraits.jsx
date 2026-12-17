@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ChevronUp } from "lucide-react";
 import { EntryHover } from "./Pairings.jsx";
+import { modalTrait } from "./compEvidence.js";
 import { sharedTraits } from "./lineupTraits.js";
 import "./lineup-traits.css";
 
@@ -13,7 +14,10 @@ function moveBetweenTraits(event) {
   buttons[(index + (event.key === "ArrowLeft" ? -1 : 1) + buttons.length) % buttons.length].focus();
 }
 
-function Contributors({ name, names, description, onInspect }) {
+function Contributors({ name, names, description, onInspect, sample }) {
+  const total = sample?.boards ?? sample?.n;
+  const trait = sample?.traits?.find(t => (t.display || t.name) === name);
+  const modal = modalTrait(trait, total);
   // The preview owns the highlight so Escape, scrolling and outside taps
   // clear it at the same time as the tooltip.
   useEffect(() => {
@@ -22,15 +26,22 @@ function Contributors({ name, names, description, onInspect }) {
     return () => onInspect(null);
   }, [name, onInspect]);
   return <>
-    <span className="lineup-members"><b>On This Board · {names.length}</b>{names.join(" · ")}</span>
+    <span className="lineup-members">
+      <b>On This Board · {names.length}</b>{names.join(" · ")}
+      <small>{name === "K/DA" ? "This counts champions. K/DA unlocks songs from their combined stars, including Sona if you choose K/DA." :
+        "Champion count before emblems or bonuses."}</small>
+      {modal?.n > 0 && total >= modal.n && <span className="lineup-common">
+        <b>This Comp</b> · {modal.units}{name === "K/DA" && "★"} {name} was most common
+        <small>{modal.n.toLocaleString()} of {total.toLocaleString()} final boards ({(modal.pct * 100).toFixed(1)}%)</small>
+      </span>}
+    </span>
     {description && <span className="pair-effect">{description}</span>}
-    <span className="pair-note">Counts champions before emblems or bonuses.</span>
   </>;
 }
 
-export default function LineupTraits({ ids, championMeta = {}, traitMeta = {}, mainTrait, limit, label, onInspect }) {
+export default function LineupTraits({ ids, sample, championMeta = {}, traitMeta = {}, mainTrait, limit, label, onInspect, includeHeartsteel }) {
   const [expanded, setExpanded] = useState(false);
-  const shared = sharedTraits(ids, championMeta, mainTrait);
+  const shared = sharedTraits(ids, championMeta, mainTrait, includeHeartsteel);
   if (!shared.length) return null;
   // A list row has room for a fourth name in place of a solitary “+1”.
   const more = limit && shared.length > limit && !(limit === 3 && shared.length === 4);
@@ -39,8 +50,8 @@ export default function LineupTraits({ ids, championMeta = {}, traitMeta = {}, m
     const meta = traitMeta[name];
     return <EntryHover key={name} as="button" type="button" className="lineup-trait" data-main={main}
         name={name} meta={meta} kind="traits" tabIndex={index === 0 ? 0 : -1}
-        aria-label={names.length + " " + name + " Champions"}
-        detail={<Contributors name={name} names={names} description={meta?.description} onInspect={onInspect} />}>
+        aria-label={names.length + " " + name + (names.length === 1 ? " Champion" : " Champions")}
+        detail={<Contributors sample={sample} name={name} names={names} description={meta?.description} onInspect={onInspect} />}>
       <span className="trait-mark" aria-hidden="true">
         {name[0]}
         {meta?.icon && <img key={meta.icon} src={meta.icon} loading="lazy" alt=""

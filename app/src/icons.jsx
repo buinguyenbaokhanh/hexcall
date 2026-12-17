@@ -80,6 +80,7 @@ export function ItemHover({ itemId, name, src, meta, children, ...props }) {
   return (
     <EntryHover kind="items" name={name} id={itemId} src={src} meta={meta} {...props}
       detail={meta && <>
+          <ItemRecipe recipe={meta.recipe} />
           {meta.stats?.length > 0 && (
             <span className="flex flex-wrap gap-x-3 gap-y-1 my-2 pb-2 border-b" style={{ borderColor: "var(--line)" }}>
               {meta.stats.map((s) => (
@@ -93,8 +94,6 @@ export function ItemHover({ itemId, name, src, meta, children, ...props }) {
               {meta.description}
             </span>
           )}
-
-          <ItemRecipe recipe={meta.recipe} />
         </>}>
       {children}
     </EntryHover>
@@ -122,6 +121,16 @@ export function ItemIcon({ src, name, size = 20, className = "", meta = null, it
 
   if (plain || !name && !meta && !itemId) return img;
   return <ItemHover className="inline-flex item-hover" data-initial={name?.[0]} {...{ itemId, src, name, meta, tap }}>{img}</ItemHover>;
+}
+
+// For standalone inspection, keep the hit area separate from the image and
+// from any nearby champion, expandable table row or build action.
+export function ItemButton({ itemId, src, name, meta, size = 26, className = "", ...props }) {
+  return <ItemHover as="button" type="button" className={`item-hover item-button ${className}`}
+      aria-label={name} data-initial={name?.[0]} {...{ itemId, src, name, meta }}
+      onClick={event => event.stopPropagation()} {...props}>
+    <ItemIcon plain src={src} name={name} size={size} />
+  </ItemHover>;
 }
 
 function AugmentArt({ src, name, size = 24, className = "" }) {

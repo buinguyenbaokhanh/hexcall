@@ -100,3 +100,22 @@ test.describe("narrow phones", () => {
     await expect(page.locator(".champion-dialog h3")).toHaveText("Ahri");
   });
 });
+
+test.describe("touch item inspection", () => {
+  test.use({ hasTouch: true, viewport: { width: 820, height: 970 } });
+  test("inspecting a roster item keeps the selected champion and the holder filter unchanged", async ({ page }) => {
+    await page.route("**/data/item-meta.json*", route => route.fulfill({ json: {
+      helm: { name: "Adaptive Helm", recipe: [{ id: "tear", name: "Tear" }, { id: "cloak", name: "Cloak" }] },
+    } }));
+    const { detail, row } = await openUnits(page);
+    await row("Leona").getByRole("button", { name: "Adaptive Helm", exact: true }).tap();
+    await expect(page.getByRole("tooltip").locator(".recipe-part > span:last-child")).toHaveText(["Tear", "Cloak"]);
+    await expect(detail.locator("h4")).toHaveText("Sona");
+    await expect(row("Ahri")).toBeVisible();
+    await page.touchscreen.tap(2, 2);
+    // The item-holder control already shows recipes inline and has its own action.
+    await detail.getByRole("button", { name: "See Holders for Adaptive Helm" }).locator(".item-hover").first().tap();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await expect(row("Ahri")).toHaveCount(0);
+  });
+});

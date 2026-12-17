@@ -6,7 +6,7 @@ import {
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { matchesSearch, metricColor } from "./compRanking.js";
 import { adjustCounts, componentList, craftCombination, inventoryView, missingFrom } from "./inventory.js";
-import { carryOf } from "./boardAdvice.js";
+import { buildUnlocks, carryOf, incompatibleAkali } from "./boardAdvice.js";
 import { recipeGroups } from "./itemChoices.js";
 import "./planner.css";
 import { optimiseCombinations } from "./itemCombinations.js";
@@ -212,14 +212,20 @@ function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuil
 
 const cleanView = { selected: null, tab: null, query: "" };
 
-function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenComp, controls, renderResults, hasContext, comps, rank, contextComps }) {
+function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenComp, controls, renderResults, hasContext, comps: allComps, rank, contextComps }) {
   const { components, recipes, have, built, canUndo, commit, undo, view, setView } = inventory;
   const { selected, tab, query, compare } = view;
-  const targets = useMemo(() => comps.map(comp => {
+  // Preserve named links and saved selections, but don't base a recipe,
+  // pivot or recommendation on a form this player can no longer unlock.
+  const comps = useMemo(() => allComps.filter(comp => !incompatibleAkali(comp, game)), [allComps, game.owned]);
+  const targets = useMemo(() => allComps.map(comp => {
     const id = carryOf(comp);
     return { sig: comp.sig, name: comp.name, comp, carry: championMeta[id]?.name || stats.champion_names?.[id] };
-  }).filter(t => t.carry).sort((a,b) => a.name.localeCompare(b.name)), [comps, championMeta, stats]);
-  const target = targets.find(t => t.sig === compare);
+  }).filter(t => t.carry).sort((a,b) => a.name.localeCompare(b.name)), [allComps, championMeta, stats]);
+  const compared = targets.find(t => t.sig === compare);
+  const conflict = compared && buildUnlocks(compared.comp, game).find(rule => rule.blocked);
+  const target = conflict ? null : compared;
+  const warning = useRef(null);
   const list = useRef(null);
   const reveal = useRef(false);
   const selectedRow = useRef(null);
@@ -262,7 +268,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
   useEffect(() => {
     if (!link?.found) return;
     const recipe = link.kind === "recipe";
-    const el = recipe ? result.current : compareSelect.current;
+    const el = recipe ? result.current : warning.current || compareSelect.current;
     el?.focus({ preventScroll: true });
     el?.scrollIntoView({ block: recipe ? "start" : "nearest" });
   }, [link]);
@@ -462,6 +468,10 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
         </span>
       </section>
 
+      {conflict && <div className="feed-message" role="status" ref={warning} tabIndex={-1}>
+        <span>{conflict.name} · {conflict.requirement} Only compatible comps are considered.</span>
+        <button type="button" onClick={() => setView({ compare: "" })}>Use All Comps</button>
+      </div>}
       {recommended && <RecommendedBuild
         comp={source} explicit={explicit} ready={rows.ready} onDetails={jumpToResult}
         {...{ plan, plans, ranked, rank, target, inventory, analysis, game, delay,
@@ -478,7 +488,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
             <h2><Boxes size={17} /> Recipes</h2>
             <label>Compare For
               <span className="ip-select">
-                <select ref={compareSelect} aria-label="Compare For" value={target?.sig || ""} onChange={e => {
+                <select ref={compareSelect} aria-label="Compare For" value={compared?.sig || ""} onChange={e => {
                   setView({ compare: e.target.value, selected: null, tab: term ? "all" : null });
                 }}>
                   <option value="">All Comps</option>
@@ -578,7 +588,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
           </p>}
           {details}
           {analysis && <ItemFlexibility delay={delay}
-            {...{ analysis, stats, championMeta, itemMeta, onOpenComp }} />}
+            {...{ analysis, game, stats, championMeta, itemMeta, onOpenComp }} />}
           {showPicks && renderResults({ focusId, target, ranked, combine, analysis, excluded, recommended })}
           {!plan && !showPicks && !details && !singlePart && <p className="ip-panel ip-empty">Choose a recipe to see its holders and compatible comps.</p>}
         </div>

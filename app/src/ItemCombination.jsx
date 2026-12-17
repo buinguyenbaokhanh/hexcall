@@ -2,6 +2,8 @@ import React from "react";
 import { ArrowRight, Check, ChevronDown, ChevronRight, Hammer, Layers } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import BuildExplanation from "./BuildExplanation.jsx";
+import BuildUnlocks from "./BuildUnlocks.jsx";
+import { buildUnlocks } from "./boardAdvice.js";
 import "./item-combination.css";
 
 export function ItemCombination({ plan, plans, planFlex, applied, choose, craft, done, components, game, analysis, delay, stats, championMeta, itemMeta, onOpenComp }) {
@@ -58,6 +60,7 @@ export function ItemCombination({ plan, plans, planFlex, applied, choose, craft,
       {applied ? <button className="ip-action" type="button" onClick={done}>Done</button> :
         <button className="ip-action ic-craft" type="button" onClick={craft}><Hammer size={15} />Craft {crafts.length} Items</button>}
     </div>
+    {applied && <BuildUnlocks rules={buildUnlocks(comp, game, [...crafts, ...equipped].map(row => row.holder.id))} />}
     {applied && <BuildExplanation {...{ plan, comp, game, analysis, delay, stats, championMeta, itemMeta }} />}
     <details className="ip-evidence">
       <summary>Item Counts & Ranking <ChevronDown size={14} /></summary>

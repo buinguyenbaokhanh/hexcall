@@ -1,3 +1,4 @@
+import ActionButton from "./ActionButton.jsx";
 import React, { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, ChevronsUpDown, Search } from "lucide-react";
 import { TierBadge } from "./tiers.jsx";
@@ -42,11 +43,6 @@ export function RankingToolbar({ query, setQuery, placeholder, label = placehold
 
 /** One row of pill filters. `options` is [value, label, color?] triples. */
 export function FilterChips({ label, options, value, onChange, counts }) {
-  const style = (active, color = "var(--text)") => ({
-    borderColor: active ? color : "var(--line)",
-    background: active ? `color-mix(in srgb, ${color} 16%, transparent)` : "transparent",
-    color: active ? "var(--text)" : "var(--dim)",
-  });
   return (
     <div className="filter-chips flex items-center gap-1.5 flex-wrap">
       {label && (
@@ -56,8 +52,7 @@ export function FilterChips({ label, options, value, onChange, counts }) {
       )}
       {options.map(([val, text, color]) => (
         <button key={String(val)} aria-pressed={value === val} onClick={() => onChange(val)}
-                className="text-[11.5px] font-medium px-2.5 py-1 rounded-full border transition-colors flex items-center gap-1.5"
-                style={style(value === val, color)}>
+                className="text-[11.5px] font-medium px-2.5 py-1 rounded-full border transition-colors flex items-center gap-1.5">
           {color && <span className="w-2 h-2 rounded-full" style={{ background: color }} />}
           {text}
           {counts?.[val] != null && <span className="mono opacity-60">{counts[val]}</span>}
@@ -70,14 +65,10 @@ export function FilterChips({ label, options, value, onChange, counts }) {
 /** Segmented control for mutually exclusive views (Overall / by Level). */
 export function SegmentedToggle({ options, value, onChange }) {
   return (
-    <div className="inline-flex rounded-md border overflow-hidden shrink-0" style={{ borderColor: "var(--line)" }}>
+    <div className="table-segments inline-flex rounded-md border overflow-hidden shrink-0" style={{ borderColor: "var(--line)" }}>
       {options.map(([val, text]) => (
         <button key={val} aria-pressed={value === val} onClick={() => onChange(val)}
-                className="text-[11.5px] px-3 py-1.5 transition-colors"
-                style={{
-                  background: value === val ? "var(--raised)" : "transparent",
-                  color: value === val ? "var(--text)" : "var(--dim)",
-                }}>
+                className="text-[11.5px] px-3 py-1.5 transition-colors">
           {text}
         </button>
       ))}
@@ -293,17 +284,17 @@ export function StatTable({
             <tbody key={key}>
               <tr onClick={renderDetail ? () => onToggleRow(key) : undefined}
                   className={`border-b row-hover ${renderDetail ? "cursor-pointer" : ""}`}
-                  style={{ borderColor: "var(--line)", background: isOpen ? "var(--raised)" : undefined }}>
+                  style={{ borderColor: "var(--line)", background: isOpen ? "var(--selected-fill)" : undefined }}>
                 {columns.map((col, i) => (
                   <td key={col.key} data-column={col.key} data-secondary={secondary(col) || undefined} className={`px-3 py-2 ${alignClass[col.align] || "text-left"}`}>
                     {secondary(col) && <span aria-hidden="true" className="db-column-label">{col.label}</span>}
                     {i === 0 && renderDetail ? (
                       <div className="row-heading">
-                        <button className="row-toggle" aria-expanded={!!isOpen}
+                        <ActionButton className="row-toggle" aria-expanded={!!isOpen}
                                 aria-label={`${isOpen ? "Close" : "Open"} Details for ${label}`}
                                 onClick={(e) => { e.stopPropagation(); onToggleRow(key); }}>
                           {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                        </button>
+                        </ActionButton>
                         {col.cell(row)}
                       </div>
                     ) : col.cell(row)}

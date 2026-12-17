@@ -1,0 +1,13 @@
+.ranked-board { min-width: 0; }
+.ranked-board-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ranked-board-title h3 { font-size: 13px; font-weight: 670; line-height: 1.35; }
+.ranked-board-title small, .ranked-board > p { display: block; font-size: 11px; line-height: 1.4; color: var(--muted); }
+.ranked-board .position-mirror { min-height: 34px; padding-inline: 8px; gap: 5px; font-size: 11.5px; }
+.ranked-board .position-side { margin-top: 5px; gap: 5px; font-size: 10px; line-height: 1.2; }
+.ranked-board .position-grid { width: min(100%, 310px); margin: 4px auto 0; }
+.ranked-board .position-hex { width: 100%; }
+.ranked-board .position-hex .position-token > :first-child { transform: none; transition: none; }
+.ranked-board .position-hex:is(:hover, :focus-visible) { --edge: var(--accent); --rim: 2.5px; }
+.ranked-board .position-crown { width: 40%; height: 32%; top: 6%; }
+.ranked-board-roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 2px; margin-top: 6px; }
+.ranked-board-roster .position-token::after { display: none; }

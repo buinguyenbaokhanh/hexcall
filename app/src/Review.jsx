@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Search, AlertTriangle, AlertCircle, CheckCircle2, Loader2, Target, ArrowUpRight, ChevronDown,
 } from "lucide-react";
-import { ChampionIcon, ItemIcon } from "./icons.jsx";
+import { ChampionIcon, ItemButton, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { sampleLabel } from "./feed.js";
@@ -35,7 +35,18 @@ function timeAgo(ms) {
   return d < 30 ? `${d}d ago` : `${Math.floor(d / 30)}mo ago`;
 }
 
-function BoardUnit({ unit, matchingSet }) {
+function ReviewItems({ items, icons, lookup }) {
+  return <span className="flex flex-wrap justify-center gap-1" title={!lookup ? items?.join(", ") : undefined}>
+    {items?.map((name, i) => {
+      if (!lookup) return <ItemIcon key={i} plain name={name} src={icons?.[i]} size={26} />;
+      const { id, meta } = lookup(name);
+      return <ItemButton key={i} itemId={id} meta={meta} name={meta?.name || name}
+                         src={icons?.[i] || meta?.icon} size={28} />;
+    })}
+  </span>;
+}
+
+function BoardUnit({ unit, matchingSet, lookup }) {
   const color = COST_COLORS[unit.cost] || "var(--line)";
   const stars = Math.min(unit.star || 0, 4);
   const label = `${unit.name}${unit.cost ? ` · ${unit.cost}-cost` : ""}${stars ? ` · ${stars}★` : ""}`;
@@ -60,11 +71,7 @@ function BoardUnit({ unit, matchingSet }) {
           </span>
         )}
       </span>
-      <span className="flex gap-[2px] h-[17px]" title={!matchingSet ? unit.items?.join(", ") : undefined}>
-        {unit.items?.map((item, i) => (
-          <ItemIcon key={i} src={unit.item_icons?.[i]} name={item} size={17} plain={!matchingSet} />
-        ))}
-      </span>
+      <ReviewItems items={unit.items} icons={unit.item_icons} lookup={matchingSet ? lookup : null} />
     </span>
   );
 }
@@ -86,7 +93,7 @@ function AxisBar({ axis }) {
   );
 }
 
-function LeakCard({ leak }) {
+function LeakCard({ leak, lookup }) {
   const cfg = SEV[leak.severity] || SEV.ok;
   const { Icon } = cfg;
   return (
@@ -110,8 +117,7 @@ function LeakCard({ leak }) {
               ].map(([label, items, icons, n, avg]) =>
                 <div key={label}>
                   <span>{label}</span>
-                  <span className="flex gap-1.5 flex-wrap">{items?.map((item, j) =>
-                    <ItemIcon key={j} src={icons?.[j]} name={item} size={23} />)}</span>
+                  <ReviewItems items={items} icons={icons} lookup={lookup} />
                   <span>{n > 0 && Number.isFinite(avg)
                     ? avg.toFixed(2) + " avg. · " + num(n) + " boards"
                     : "No ranked sample"}</span>
@@ -200,7 +206,7 @@ function Practice({ tip, children }) {
   </article>;
 }
 
-function Plan({ view, latest }) {
+function Plan({ view, latest, lookup }) {
   const [selected, select] = useState(0);
   const plan = view.plan || [];
   const tip = plan[selected] || latest?.coaching;
@@ -219,12 +225,12 @@ function Plan({ view, latest }) {
     </p>}
     {!!ordered.length && <details className="review-more">
       <summary>Match Evidence ({ordered.length}) <ChevronDown size={15} /></summary>
-      <div className="review-stack">{ordered.map(c => <LeakCard key={c.id} leak={c} />)}</div>
+      <div className="review-stack">{ordered.map(c => <LeakCard key={c.id} leak={c} lookup={lookup} />)}</div>
     </details>}
   </section>;
 }
 
-function RecentGames({ games, stats, traitMeta, onOpenComp }) {
+function RecentGames({ games, stats, traitMeta, onOpenComp, lookup }) {
   const [selected, select] = useState(0);
   const g = games[selected];
   if (!g) return <p className="review-block">No boards are available for this queue.</p>;
@@ -259,15 +265,24 @@ function RecentGames({ games, stats, traitMeta, onOpenComp }) {
           style={t.style} showName={false} size={17} plain={!matchingSet} />)}
       </div>}
       {!!g.units?.length && <div className="flex flex-wrap gap-x-2 gap-y-3">
-        {g.units.map((u, i) => <BoardUnit key={i} unit={u} matchingSet={matchingSet} />)}
+        {g.units.map((u, i) => <BoardUnit key={i} unit={u} matchingSet={matchingSet} lookup={lookup} />)}
       </div>}
     </div>
     {g.coaching && <Practice tip={g.coaching} />}
   </section>;
 }
 
-function Report({ data, ...props }) {
+function Report({ data, itemMeta, ...props }) {
   const { views } = data;
+  // Review reports carry display names. Resolve them against this sample to
+  // avoid choosing an older set's recipe with the same name.
+  const lookup = useMemo(() => {
+    const ids = new Map(Object.entries(props.stats.item_names || {}).map(([id, name]) => [name, id]));
+    return name => {
+      const id = ids.get(name) || (itemMeta?.[name] ? name : undefined);
+      return { id, meta: itemMeta?.[id] };
+    };
+  }, [props.stats.item_names, itemMeta]);
   const [queue, select] = useState(views["1100"] ? "1100" : Object.keys(views)[0]);
   const [tab, open] = useState("coach");
   const view = views[queue];
@@ -286,8 +301,8 @@ function Report({ data, ...props }) {
     <Results key={"results-" + queue} data={data} view={view} />
     <Options label="Review Sections" options={[["coach", "Coaching"], ["matches", "Recent Games"], ["style", "Playstyle"]]}
       value={tab} choose={open} />
-    {tab === "coach" && <Plan key={queue} view={view} latest={games[0]} />}
-    {tab === "matches" && <RecentGames key={queue} games={games} {...props} />}
+    {tab === "coach" && <Plan key={queue} view={view} latest={games[0]} lookup={view.field_games > 0 ? lookup : null} />}
+    {tab === "matches" && <RecentGames key={queue} games={games} lookup={lookup} {...props} />}
     {tab === "style" && <section className="review-stack" aria-label="Playstyle">
       {!!view.axes?.length && <div className="review-stack review-block">
         {view.axes.map(a => <AxisBar key={a.id} axis={a} />)}
@@ -398,7 +413,7 @@ export default function Review({ staticMode, stats, traitMeta = {}, itemMeta, ch
     <Options label="Review Source" options={[["riot", "Riot Lookup"], ["manual", "Manual Journal"]]}
       value={mode} choose={choose} />
     <div hidden={mode !== "riot"}>
-      <ServerReview active={mode === "riot"} {...source} {...{ stats, traitMeta, onOpenComp }} />
+      <ServerReview active={mode === "riot"} {...source} {...{ stats, itemMeta, traitMeta, onOpenComp }} />
     </div>
     <div hidden={mode !== "manual"}>{journal}</div>
   </>;

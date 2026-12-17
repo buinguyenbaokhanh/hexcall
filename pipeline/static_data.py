@@ -549,6 +549,33 @@ class NameResolver:
         return sorted(self._misses)
 
 
+# Set 19's Unreal item export names the emblems but omits the component pairs.
+# Only these 16 are craftable. The two columns are Spatula and Frying Pan.
+# https://www.tftclimb.com/en/cheatsheet/tft-emblems (Prismatic Tour)
+# https://noxutft.com/tft-cheat-sheet (Set 19)
+_SET19_EMBLEMS = json.loads(
+    (Path(__file__).with_name("reference") / "emblems-set19.json").read_bytes()
+)
+
+
+def _complete_set19_emblem_recipes(items: dict[str, dict]) -> None:
+    """Fill only missing recipes using names and icons from this release."""
+    for part, pair in _SET19_EMBLEMS.items():
+        for tool, emblem_id in zip(("Spatula", "FryingPan"), pair):
+            emblem = items.get(emblem_id)
+            if not emblem or emblem.get("recipe"):
+                continue
+            # Prodigy's published match ID is a generic placeholder.
+            if emblem_id == "TFT_Emblem_CHANGEME" and emblem.get("name") != "Prodigy Emblem":
+                continue
+            ids = [f"DA_Component_{tool}", f"DA_Component_{part}"]
+            if all(items.get(cid, {}).get("name") for cid in ids):
+                emblem["recipe"] = [
+                    {"id": cid, "name": items[cid]["name"], "icon": items[cid].get("icon")}
+                    for cid in ids
+                ]
+
+
 def build_item_meta(resolver: NameResolver) -> dict[str, dict]:
     """Tooltip content for every item the pipeline knows an icon for: name,
     description, headline stats, and crafting recipe.
@@ -590,6 +617,8 @@ def build_item_meta(resolver: NameResolver) -> dict[str, dict]:
                 for c in cd["composition"]
             ]
         out[item_id] = entry
+    if _unreal_catalogue(resolver, 19):
+        _complete_set19_emblem_recipes(out)
     return out
 
 

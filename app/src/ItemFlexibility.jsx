@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { ArrowRight, ArrowUpRight, ChevronDown, GitFork } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
-import { carryOf } from "./boardAdvice.js";
+import { buildUnlocks, carryOf } from "./boardAdvice.js";
+import BuildUnlocks from "./BuildUnlocks.jsx";
 import { metricColor } from "./compRanking.js";
 import "./item-flex.css";
 
@@ -45,6 +46,7 @@ function Destination({ route, total, ...props }) {
       <strong data-full={matched === total}>{matched}/{total} Items Fit</strong>
       <span>Keep <b>{keep.length}</b></span><span>Drop <b>{drop.length}</b></span><span>Add <b>{add.length}</b></span>
     </div>
+    <BuildUnlocks rules={buildUnlocks(comp, props.game, moves.map(m => m.to?.id))} />
     <div className="if-moves">
       {moves.map((move, i) => <Move key={i} move={move} comp={comp} {...props} />)}
     </div>

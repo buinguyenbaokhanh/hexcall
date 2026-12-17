@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, Copy, Link2 } from "lucide-react";
 import Dialog from "./Dialog.jsx";
 import { compLink } from "./Navigation.jsx";
+import ActionButton from "./ActionButton.jsx";
 
 function CopyAction({ value, label, field, help, icon: Icon, compact, onCopied }) {
   const [status, setStatus] = useState("");
@@ -22,13 +23,14 @@ function CopyAction({ value, label, field, help, icon: Icon, compact, onCopied }
     }
   }
   const copied = status === "Copied";
+  const Button = compact ? ActionButton : "button";
   return <>
-    <button type="button" className={compact ? "icon-btn copy-action" : "hc-control copy-action"}
-            onClick={copy} title={label} aria-label={copied ? "Copied" : label} data-copied={copied}>
+    <Button type="button" className={compact ? "icon-btn copy-action" : "hc-control copy-action"}
+            onClick={copy} aria-label={copied ? "Copied" : label} data-copied={copied}>
       {copied ? <Check size={16} /> : <Icon size={16} />}
       {!compact && <span>{copied ? "Copied" : label}</span>}
       {compact && !onCopied && <span className="sr-only" role="status">{copied && field + " Copied"}</span>}
-    </button>
+    </Button>
     {status === "manual" && <Dialog title={label} onClose={() => setStatus("")}>
       <p className="text-sm mb-3">{help}</p>
       <input className="hc-control w-full" value={value} readOnly onFocus={(e) => e.target.select()}

@@ -10,6 +10,7 @@
 .pair-title { gap: 10px; }
 .pair-title strong { display: block; font: 760 16px/1.2 var(--display-font); letter-spacing: -.02em; }
 .pair-title small { display: block; font-size: 11px; color: var(--dim); margin-top: 2px; }
+.pair-scope { color: var(--accent); font-weight: 650; }
 .pair-win { flex: none; margin-left: auto; text-align: right; }
 .pair-win b { display: block; color: var(--accent); font: 750 16px/1.1 var(--display-font); }
 .pair-art {
@@ -58,6 +59,24 @@
   .pair-heading strong { font-size: 12px; }
 }
 
+.hc-tooltip[data-touch] { pointer-events: auto; }
+
+/* The tooltip describes the trigger. Its disclosure is a separate control
+   so it can be reached by Tab without interrupting arrow-key scans. */
+.hc-tooltip:has(.pair-toggle) { pointer-events: auto; display: flex; flex-direction: column; }
+.hc-tooltip:has(.pair-toggle) [role="tooltip"] { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.hc-tooltip:has(.pair-toggle) .pair-toggle { flex: none; }
+.hc-tooltip [role="tooltip"] { display: block; }
+.hc-tooltip [data-brief=true] .pair-block { margin-top: 8px; padding-top: 8px; }
+.hc-tooltip [data-brief=true] .pair-label { margin: 6px 0 3px; }
+.pair-toggle {
+  display: flex; justify-content: center; align-items: center; gap: 6px;
+  margin-top: 10px; min-height: 36px; width: 100%; border-radius: 8px;
+  background: #59e4d00c; color: var(--accent); border: 1px solid #59e4d045;
+  font-weight: 650; font-size: 12px;
+}
+.pair-toggle:is(:hover, :focus-visible, [aria-expanded=true]) { border-color: var(--accent); background: #59e4d01a; }
+.pair-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
 @media (pointer: coarse) {
-  .hc-tooltip[data-scroll] { pointer-events: auto; }
+  .pair-toggle { min-height: 42px; }
 }

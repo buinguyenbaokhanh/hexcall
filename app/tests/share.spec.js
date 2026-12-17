@@ -44,7 +44,7 @@ test("an expired comp link keeps the search usable and clears its stale paramete
   await expect(page.getByText(/shared comp is unavailable/)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/#\/comps\?q=Ahri$/);
-  await expect(page.getByPlaceholder("Comp, Champion, Trait or Item")).toHaveValue("Ahri");
+  await expect(page.getByPlaceholder("Filter Current Comps")).toHaveValue("Ahri");
   await page.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(page.getByText(/shared comp is unavailable/)).toHaveCount(0);
 });

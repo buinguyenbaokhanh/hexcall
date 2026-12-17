@@ -1,3 +1,5 @@
+import { sampleEvidence } from "./compEvidence.js";
+
 // The aggregate can include a three-star flex unit that the displayed
 // example doesn't field. Never recommend rolling for that unit here.
 export function lineupProfile(comp, championMeta = {}) {
@@ -58,23 +60,12 @@ export const categories = {
   "High Ceiling": "This sample leans toward late-game boards and more than 12.5% won.",
   "Situational": "Check the sample size, upgrades and item fit before committing. These boards fall outside the other two groups.",
 };
-export function rankingContext(comp) {
-  const levels = comp.levels || [];
-  const share = level => levels.find(l => l.level === level)?.pct || 0;
-  const ten = share(10);
-  const late = Math.min(1, share(9) + ten);
-  // The feed rounds each share to four decimal places. Compare whole
-  // basis points so a 61% + 29% split meets the 90% threshold.
-  const skewed = Math.round(late * 10000) >= 9000 || ten >= .30;
+export function rankingContext(comp, evidence = sampleEvidence(comp)) {
+  const { skewed, caution } = evidence;
   const category = skewed && comp.win_rate > .125 ? "High Ceiling"
-    : !skewed && levels.length && comp.n >= 500 && comp.top4_rate >= .55 ? "Consistent"
+    : !skewed && comp.levels?.length && comp.n >= 500 && comp.top4_rate >= .55 ? "Consistent"
     : "Situational";
-  const notes = [];
-  if (ten === 1) notes.push(`All ${comp.n.toLocaleString()} boards finished at level 10. The win rate only applies to this endgame board.`);
-  else if (skewed) notes.push(ten >= .30 ? `${percent(ten)} of boards reached level 10. Budget for a late-game finish.`
-    : `${percent(late)} of boards finished at level 9 or higher. Check your economy first.`);
-  if (comp.n < 300) notes.push("Small sample. Results can shift as more games come in.");
-  return { category, caution: notes.join(" ") };
+  return { category, caution };
 }
 
 const percent = (v, digits = 1) => `${(100 * v).toFixed(digits)}%`;

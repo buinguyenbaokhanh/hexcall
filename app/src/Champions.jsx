@@ -1,9 +1,11 @@
 import { useListingState } from "./browse.jsx";
 import { pageLink, usePageQuery } from "./Navigation.jsx";
 import React, { useMemo } from "react";
+import { LockKeyhole } from "lucide-react";
 import { normalize, searchTerm } from "./compRanking.js";
-import { ChampionIcon, ItemIcon } from "./icons.jsx";
-import { ChampionButton } from "./ChampionPeek.jsx";
+import { ChampionIcon, ItemButton, ItemHover, ItemIcon } from "./icons.jsx";
+import { ChampionButton, ChampionUnlock } from "./ChampionPeek.jsx";
+import { unlockFor } from "./unlocks.js";
 import { assignTiers } from "./tiers.jsx";
 import { useReportFocus } from "./focus.jsx";
 import { StatGrid } from "./stats.jsx";
@@ -37,8 +39,8 @@ function BuildRow({ build, itemMeta, baseline, best }) {
                   background: best ? "color-mix(in srgb, var(--signal) 6%, transparent)" : "transparent" }}>
       <span className="flex items-center gap-1.5 min-w-0 flex-wrap">
         {build.items.map((id, i) => (
-          <ItemIcon key={i} src={build.icons?.[i]} name={build.names?.[i] || id} size={28}
-                    meta={itemMeta[id]} />
+          <ItemButton key={i} itemId={id} src={build.icons?.[i]} name={build.names?.[i] || id}
+                      size={30} meta={itemMeta[id]} />
         ))}
       </span>
       <span className="mono text-[12.5px] shrink-0" style={{ color: good ? "var(--signal)" : "var(--text)" }}>
@@ -73,14 +75,16 @@ function ComponentPriority({ build, itemMeta }) {
   return (
     <div className="flex items-center gap-2 flex-wrap">
       {components.map((c) => (
-        <span key={c.id} className="flex items-center gap-1.5 rounded border px-2 py-1"
-              style={{ borderColor: "var(--line)" }}>
-          <ItemIcon src={c.icon} name={c.name} size={22} meta={itemMeta[c.id]} />
+        <ItemHover as="button" type="button" key={c.id} itemId={c.id} name={c.name} src={c.icon}
+                   meta={itemMeta[c.id]} aria-label={c.name + (c.n > 1 ? " ×" + c.n : "")}
+                   className="item-hover flex min-h-9 items-center gap-1.5 rounded border px-2 py-1 hover:bg-white/5"
+                   style={{ borderColor: "var(--line)" }}>
+          <ItemIcon plain src={c.icon} name={c.name} size={24} />
           <span className="text-[11px]" style={{ color: "var(--dim)" }}>{c.name}</span>
           {c.n > 1 && (
             <span className="mono text-[10.5px] font-bold" style={{ color: "var(--accent)" }}>×{c.n}</span>
           )}
-        </span>
+        </ItemHover>
       ))}
     </div>
   );
@@ -146,6 +150,7 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
         cost: meta.cost,
         role: meta.role || meta.role_group,
         roleGroup: meta.role_group,
+        unlock: unlockFor(id),
         traits,
         classes,
         search: normalize([name, meta.role, meta.role_group, ...traits, ...classes].join(" ")),
@@ -207,6 +212,7 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
           <ChampionButton unitId={c.id} name={c.name} className="unit-portrait shrink-0"
                           style={{ border: `1.5px solid ${c.cost ? costColor(c.cost) : "var(--line)"}` }}>
             <ChampionIcon src={c.icon} name={c.name} size={36} />
+            {c.unlock && <LockKeyhole className="db-lock" aria-hidden strokeWidth={2.5} />}
           </ChampionButton>
           <div className="db-name-line">
             <span className="db-name">{c.name}</span>
@@ -233,12 +239,12 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
     },
     ...rankingColumns(rows, baseline),
     {
-      key: "items", label: "Popular Items", align: "right", width: 190,
+      key: "items", label: "Popular Items", align: "right", width: 198,
       cell: (c) => (
-        <span className="db-popular">
+        <span className="db-popular max-[430px]:mx-auto max-[430px]:max-w-[120px]">
           {c.topItems.length === 0 && "—"}
           {c.topItems.map((it) => (
-            <ItemIcon key={it.id} src={it.icon} name={it.name} size={27} meta={itemMeta[it.id]} />
+            <ItemButton key={it.id} itemId={it.id} src={it.icon} name={it.name} size={28} meta={itemMeta[it.id]} />
           ))}
         </span>
       ),
@@ -297,15 +303,14 @@ export default function Champions({ stats, championMeta, itemMeta = {}, traitMet
         summary={<>{filtered.length !== rows.length ? `${filtered.length} of ${rows.length} Champions`
           : measuredCount < rows.length ? `${measuredCount} Ranked · ${rows.length} in Roster`
           : `${rows.length} Champions`}
-          <span className="db-portrait-hint">Hover or tap a portrait for stats.</span></>}
+          <span className="db-portrait-hint">Hover or tap for unlocks, stats and item recipes.</span></>}
         columns={columns} rows={filtered} rowKey={(c) => c.id}
         sort={sort} onSortChange={setSort}
         expanded={expanded} onToggleRow={toggle}
         pinLast={(c) => !c.measured}
         renderDetail={(c) => (
           <div className="space-y-3.5 pt-2">
-            {/* Recommended items first -- the question people open a unit to
-                answer. */}
+            <ChampionUnlock rule={c.unlock} />
             {c.builds.length > 0 ? (
               <>
                 <div>

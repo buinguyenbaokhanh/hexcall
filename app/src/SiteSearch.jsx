@@ -1,7 +1,7 @@
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CornerDownLeft, ListFilter, Search } from "lucide-react";
 import { ChampionIcon, ItemIcon, AugmentIcon, carryIdFromSig } from "./icons.jsx";
-import { groups, navigate, pageFor } from "./Navigation.jsx";
+import { advisorLink, groups, navigate, pageFor } from "./Navigation.jsx";
 import { normalize, searchTerm } from "./compRanking.js";
 import { isRecipe } from "./inventory.js";
 import "./site-search.css";
@@ -11,6 +11,7 @@ const pageTerms = {
   items: ["item"],
   advisor: ["item planner", "item advisor", "plan items", "recipes", "components"],
   comps: ["comp", "team builds", "comp guides"],
+  saved: ["bookmarks", "favorites", "favourites"],
 };
 
 function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta) {
@@ -51,7 +52,7 @@ function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta)
   return results;
 }
 
-export default function SiteSearch({ onClose, onOpenComp, stats, championMeta, augmentMeta, traitMeta, itemMeta }) {
+export default function SiteSearch({ targetSig, onClose, onOpenComp, stats, championMeta, augmentMeta, traitMeta, itemMeta }) {
   const dialog = useRef(null);
   const input = useRef(null);
   const list = useRef(null);
@@ -93,6 +94,7 @@ export default function SiteSearch({ onClose, onOpenComp, stats, championMeta, a
       return;
     }
     if (result.recipe) window.location.hash = "#/advisor?" + new URLSearchParams({ item: result.recipe });
+    else if (result.isPage && result.page === "advisor" && targetSig) window.location.hash = advisorLink(targetSig);
     else navigate(result.page, result.isPage ? undefined : result.label);
   }
   function moveFocus(e) {

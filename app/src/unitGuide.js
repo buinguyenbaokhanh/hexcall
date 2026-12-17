@@ -38,5 +38,8 @@ export function unitGuide(view, championMeta = {}, itemMeta = {}) {
     if (holders.length) items.push({ ...info, holders });
   }
   for (const unit of catalog.values()) unit.items.sort((a, b) => b.copies - a.copies);
-  return { roster, triples, items: items.sort((a, b) => a.name.localeCompare(b.name)) };
+  // Item counts can be published for a holder whose champion stats were
+  // suppressed. Quick Start can still use those counts on a matching board.
+  const itemRoster = [...catalog.values()];
+  return { roster, itemRoster, triples, items: items.sort((a, b) => a.name.localeCompare(b.name)) };
 }

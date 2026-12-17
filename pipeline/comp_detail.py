@@ -122,7 +122,12 @@ def _example_lineup(boards: list[dict], playable_ids: set[str] | None) -> dict |
         return None
     level = max(by_level, key=lambda lv: (sum(by_level[lv].values()), lv))
     counts = by_level[level]
-    units = min(counts, key=lambda ids: (-counts[ids], abs(len(ids) - level), ids))
+    def rank(ids):
+        # Baron occupies two slots even though the match lists one champion.
+        slots = len(ids) + ids.count("DA_BaronNashor19")
+        return -counts[ids], abs(slots - level), ids
+
+    units = min(counts, key=rank)
     return {"level": level, "units": list(units)}
 
 
@@ -224,7 +229,7 @@ def _detail_from(boards: list[dict], playable_ids: set[str] | None = None) -> di
             for k, a in sorted(itemcount_acc.items()) if a.n >= MIN_BUILD_N
         ],
         "level_curve": [
-            {"level": k, "pct": round(a.n / total, 4), "avg": round(a.avg, 2)}
+            {"level": k, "n": a.n, "pct": round(a.n / total, 4), "avg": round(a.avg, 2)}
             for k, a in sorted(level_acc.items()) if a.n >= MIN_BUILD_N
         ],
         # The comp's full synergy list, not just its headline traits: a board

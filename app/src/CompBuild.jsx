@@ -1,12 +1,13 @@
 import { metricColor, playstyle } from "./compRanking.js";
+import { compRate, modalTrait, sampleEvidence } from "./compEvidence.js";
 import React, { useState, useEffect, useMemo } from "react";
-import { Loader2, AlertTriangle, Star } from "lucide-react";
-import { ChampionIcon, ItemIcon, AugmentIcon } from "./icons.jsx";
+import { AlertTriangle, Star } from "lucide-react";
+import { LoadingDetail } from "./Loading.jsx";
+import { ChampionIcon, ItemButton, AugmentIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { CompPanels } from "./CompDetail.jsx";
 import { pct } from "./table.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
-import LineupTraits from "./LineupTraits.jsx";
 import { EntryHover } from "./Pairings.jsx";
 
 // Fallback label for an id with no resolved name. Set ids carry their set in
@@ -106,13 +107,7 @@ export default function CompBuild({
     return out;
   }, [compPairs, augmentMeta, augmentNames, augmentIcons]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 py-8 justify-center text-[12px]" style={{ color: "var(--dim)" }}>
-        <Loader2 size={13} className="animate-spin" /> Loading Build Data
-      </div>
-    );
-  }
+  if (loading) return <LoadingDetail guide pane={initialItem ? "items" : initialPane} />;
 
   if (error) {
     return (
@@ -138,6 +133,8 @@ export default function CompBuild({
     profile: { carry: carry?.id, reroll: targets.length > 0, three_stars: targets },
   };
   const style = playstyle(planComp, championMeta);
+  const overall = lens === "base" && comp.n === view.boards;
+  const evidence = sampleEvidence({ n: view.boards, levels: view.level_curve ?? (overall ? comp.levels : []) });
 
   return (
     <div>
@@ -186,24 +183,22 @@ export default function CompBuild({
         {[
           ["Carry", short(carry?.name || carry?.id || "—")],
           ["Playstyle", style || "—"],
-          ["Boards", view.boards.toLocaleString()],
+          ["Final Boards", view.boards.toLocaleString()],
           ["Avg. Place", view.avg_placement.toFixed(2), metricColor("avg_placement", view.avg_placement)],
-          ...(lens === "base" ? [
-            ["Win Rate", pct(comp.win_rate), metricColor("win_rate", comp.win_rate)],
-            ["Top 4 Rate", pct(comp.top4_rate), metricColor("top4_rate", comp.top4_rate)],
+          ...(overall ? [
+            ["Win Rate", pct(compRate(comp, "win_rate")), metricColor("win_rate", comp.win_rate)],
+            ["Top 4 Rate", pct(compRate(comp, "top4_rate")), metricColor("top4_rate", comp.top4_rate)],
           ] : []),
         ].map(([label, value, color]) => (
           <div key={label}><dt>{label}</dt><dd style={{ color }}>{value}</dd></div>
         ))}
       </dl>
-      {lens !== "base" && (
-        <p className="mono text-[11px] -mt-3 mb-4" style={{ color: "var(--muted)" }}>
-          Filtered to boards holding this augment
-        </p>
-      )}
+      <p className="build-scope">
+        {evidence.label && <AlertTriangle size={14} aria-hidden />}
+        <span>{lens === "base" ? "This Comp · All Lineups" : "This Comp · Selected Augment"}
+          {evidence.hint && <> · <strong>{evidence.hint}</strong></>}</span>
+      </p>
 
-      <LineupTraits ids={view.lineup?.units} championMeta={championMeta} traitMeta={traitMeta}
-        mainTrait={comp.main_trait?.name} label="Ranked Lineup Traits" />
       <CompPanels key={lens} inGuide initialLevel={initialLevel} initialItem={initialItem} initialHolder={initialHolder} initialPlan={initialPlan} onCode={onCode}
                   initialPane={initialPane} augmentMeta={augmentMeta} sliceId={sliceId} boardCode={lens === "base" ? comp.lineup_code : null}
                   comp={planComp} stats={stats} onOpenComp={onOpenComp}
@@ -214,12 +209,13 @@ export default function CompBuild({
         <div className="space-y-6">
           {/* Full synergy list */}
           {view.traits?.length > 0 && (
-            <Section title="Full Synergy List"
-                     note="Breakpoint each trait most commonly reached, with how often the board hit it.">
+            <Section title="Most Common Trait Counts"
+                     note="Each percentage shows how often this exact count appeared across the selected boards. The counts can come from different lineups.">
               <div className="flex flex-wrap gap-1.5">
                 {view.traits.map((t) => (
-                  <TraitBadge key={t.name} name={short(t.name)} units={t.units}
-                              meta={traitMeta[t.name] || traitMeta[short(t.name)]} pct={t.pct} />
+                  <TraitBadge key={t.name} name={t.display || short(t.name)} units={t.units}
+                              meta={traitMeta[t.name] || traitMeta[t.display || short(t.name)]}
+                              pct={modalTrait(t, view.boards)?.pct} />
                 ))}
               </div>
             </Section>
@@ -282,8 +278,8 @@ export default function CompBuild({
                          style={{ borderColor: "var(--line)", background: i === 0 ? "color-mix(in srgb, var(--signal) 6%, transparent)" : "transparent" }}>
                       <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                         {(b.items).map((id, j) => (
-                          <ItemIcon key={j} src={b.icons?.[j]} name={short(b.names?.[j] || id)} size={28}
-                                    meta={itemMeta[id]} />
+                          <ItemButton key={j} itemId={id} src={b.icons?.[j]} name={short(b.names?.[j] || id)}
+                                      size={28} meta={itemMeta[id]} />
                         ))}
                       </div>
                       <span className="mono text-[13px] shrink-0" style={{ color: placementColor(b.avg, baseline) }}>

@@ -51,6 +51,10 @@ test("item recipes, measured pairs and effect suggestions keep their own labels"
   await page.keyboard.press("Tab");
   await expect(page.locator(".db-identity")).toBeFocused();
   await expect(popup.locator(".pair-ranked")).toContainText("Archangel’s Staff");
+  await expect(popup.locator(".pair-ideas")).not.toContainText("Spell Power");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".pair-toggle")).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(popup.locator(".pair-ideas")).toContainText("Spell Power");
 });
 
@@ -84,5 +88,63 @@ test.describe("touch pairings", () => {
       await expect(page.locator(".hc-tooltip")).toHaveCount(0);
       expect(await page.locator(".pair-block").first().evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
+  });
+});
+
+test("pairing summaries expand with a pointer or keyboard without opening the surrounding row", async ({ page }) => {
+  await sample(page);
+  await page.goto("/#/items");
+  const item = page.locator(".db-identity").filter({ hasText: "Blue Buff" });
+  const tooltip = page.getByRole("tooltip");
+  const toggle = page.locator(".hc-tooltip button");
+  await item.hover();
+  await expect(tooltip.locator(".pair-note")).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(tooltip.locator(".pair-ranked .pair-note")).toContainText("final boards");
+  await expect(page.locator(".db-detail")).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await item.focus();
+  await page.keyboard.press("Tab");
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(tooltip).toHaveCount(0);
+  await expect(item).toBeFocused();
+});
+
+test.describe("touch disclosure", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 720 } });
+  test("a recipe keeps both parts while expanding extra pairing rows", async ({ page }) => {
+    await page.route(/^https:\/\//, route => route.abort());
+    await page.route("**/data/item-meta.json*", route => route.fulfill({ json: items }));
+    await page.route("**/data/global-all.json*", async route => {
+      const stats = await (await route.fetch()).json();
+      for (const comp of Object.values(stats.comps)) {
+        comp.item_uses = {};
+        comp.board[0].items = ["blue"];
+      }
+      stats.pairings = { items: { blue: { ...groups,
+        traits: [...groups.traits, { id: "mages", n: 48, win_rate: .25 }] } } };
+      stats.trait_names = { mages: "Arcanist", guard: "Bodyguard" };
+      await route.fulfill({ json: stats });
+    });
+    await page.goto("/");
+    const row = page.locator(".comp-entry").first();
+    await row.locator(".comp-gear").getByRole("button", { name: "Blue Buff", exact: true }).first().tap();
+    const tooltip = page.getByRole("tooltip");
+    const toggle = page.locator(".hc-tooltip button");
+    await expect(tooltip.locator(".recipe-part")).toHaveCount(2);
+    await expect(tooltip.locator(".pair-ranked .pair-row")).toHaveCount(2);
+    await toggle.tap();
+    await expect(tooltip.locator(".pair-ranked .pair-row")).toHaveCount(3);
+    await expect(tooltip).toContainText("Arcanist4825.0%");
+    await expect(tooltip.locator(".recipe-part")).toHaveCount(2);
+    await expect(row).toHaveAttribute("data-open", "false");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await toggle.tap();
+    await expect(tooltip.locator(".pair-ranked .pair-row")).toHaveCount(2);
   });
 });

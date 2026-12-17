@@ -58,3 +58,7 @@
 .cc-only strong { color: var(--accent); }
 @container detail (680px <= width < 1030px) {
 }
+
+.build-scope { display: flex; align-items: center; gap: 6px; margin: -3px 0 12px; color: var(--dim); font-size: 12px; line-height: 1.5; text-wrap: pretty; }
+.build-scope svg { flex: none; }
+.build-scope svg, .build-scope strong { color: #ffd690; font-weight: 610; }

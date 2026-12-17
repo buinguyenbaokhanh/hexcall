@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { carryPath, levelPlans } from "../src/levelPlans.js";
+import { BARON } from "../src/unlocks.js";
 
 const tank = "Magic Tank";
 const caster = "Magic Caster";
@@ -63,6 +64,36 @@ test("a level 10 cap names a cheaper fallback and a route from the actual plans"
   assert.deepEqual(carryPath(levelPlans({ view, comp }), "Piano"), []);
 });
 
+test("Baron occupies two slots with one ID on the ranked board and after levelling up", () => {
+  const catalogue = { ...championMeta, [BARON]: championMeta["Baron Nashor"] };
+  for (const level of [9, 10]) for (const carry of [BARON, "Scout"]) {
+    const units = ["Scout", BARON, ...ids.slice(1, level - 2)];
+    const sample = { lineup_ids: units, lineup_level: level, profile: { carry } };
+    const plans = levelPlans({ comp: sample, championMeta: catalogue });
+    assert.deepEqual(plans.map(p => p.level), [4, 5, 6, 7, 8, 9, 10]);
+    assert.deepEqual(plans.filter(p => p.observed).map(p => p.ids), [units]);
+    assert.equal(plans.find(p => p.observed).holder, carry);
+    assert.deepEqual(levelPlans({ comp: sample }).map(p => p.ids), [units]);
+    for (const plan of plans) {
+      assert.ok(plan.variants.length > 1);
+      if (plan.level > level) {
+        assert.deepEqual(plan.drop, []);
+        assert.equal(plan.add.length, 1);
+      }
+      for (const option of plan.variants) {
+        assert.equal(option.ids.includes(BARON), plan.level >= level);
+        assert.equal(new Set(option.ids).size, option.ids.length);
+        assert.equal(option.ids.length + Number(option.ids.includes(BARON)), plan.level);
+      }
+    }
+  }
+  const sample = { lineup: { level: 10, units: ids }, units: [{ id: BARON, play_rate: 1 }] };
+  const plans = levelPlans({ view: sample, comp, championMeta: catalogue });
+  assert.ok(plans.every(p => p.variants.every(v => !v.ids.includes(BARON))));
+  const overfilled = { lineup_level: 9, lineup_ids: [BARON, ...ids.slice(1, 9)] };
+  assert.ok(!levelPlans({ comp: overfilled, championMeta: catalogue }).some(p => p.observed));
+});
+
 test("Advisor and Quick Start rank the same holders while an augment cut keeps its own rates", () => {
   const summary = {
     ...comp, n: 600, lineup_ids: ids, lineup_level: 10,
@@ -93,7 +124,9 @@ test("a reroll plan highlights the appropriate cost and keeps the sample intact 
     lineup_level: 7, lineup_ids: board }, championMeta });
   const six = plans.find(p => p.level === 6);
   assert.match(six.advice, /Roll .*Singer/);
-  assert.match(plans.find(p => p.level === 7).advice, /Singer.*level 6.*two stars/);
+  const seven = plans.find(p => p.level === 7);
+  assert.match(seven.advice, /Singer.*two stars/);
+  assert.doesNotMatch(seven.advice, /level 6/);
   const eight = plans.find(p => p.level === 8);
   assert.equal(eight.observed, false);
   assert.deepEqual(eight.drop, []);
@@ -105,7 +138,55 @@ test("the carry's cost determines the roll suggestion even when a cheaper target
     profile: { carry: "Singer", reroll: true, three_stars: ["Scout", "Singer"] },
     lineup_level: 7, lineup_ids: ["Singer", "Shield", "Dancer", "Drummer", "Guard", "Scout", "Bass"],
   }, view: { units: [{ id: "Scout", play_rate: .99 }, { id: "Singer", play_rate: .87 }] } });
-  assert.match(plans.find(p => p.level === 7).advice, /Singer at level 6/);
+  assert.match(plans.find(p => p.level === 6).advice, /Roll .*Singer/);
+  assert.doesNotMatch(plans.find(p => p.level === 5).advice, /Roll .*Scout/);
+});
+
+test("a flex change drops the removed reroll target and Seraphine's expired quest", () => {
+  const sera = "DA_Seraphine19_Indie";
+  const board = ["Singer", sera, "Shield", "Dancer", "Drummer", "Guard", "Scout", "Bass"];
+  const plans = levelPlans({
+    comp: { profile: { carry: "Singer", three_stars: ["Singer", "Seraphine"] },
+      lineup_level: 8, lineup_ids: board },
+    view: { units: board.filter(id => id !== sera).map(id => ({ id, play_rate: 1 })) },
+    championMeta: { ...championMeta, [sera]: { ...championMeta.Singer, name: "Seraphine", traits: ["Indie"] } },
+  });
+  assert.match(plans[0].advice, /4 rerolls before the Stage 2 carousel/);
+  const eight = plans.find(p => p.level === 8);
+  assert.match(eight.advice, /still locked.*substitute/);
+  const swap = eight.variants.find(v => !v.ids.includes(sera));
+  assert.ok(swap);
+  assert.doesNotMatch(swap.advice, /Seraphine/);
+  for (const p of plans.slice(1)) for (const v of p.variants) {
+    assert.doesNotMatch(v.advice, /unlock Seraphine/i);
+    if (!v.ids.includes(sera)) assert.doesNotMatch(v.advice, /Seraphine/);
+    if (p.level > 6) assert.doesNotMatch(v.advice, /level 6/);
+  }
+});
+
+test("the latest interim holder is named only if the selected lineup keeps them", () => {
+  const plans = levelPlans({ comp,
+    view: { ...view, units: view.units.map(u => ({ ...u, play_rate: u.id === "Scout" ? 0 : 1 })),
+      top_items: [{ holders: [{ id: "Piano" }, { id: "Scout" }] }] },
+    championMeta: { ...championMeta, Bench: { ...championMeta.Bench, role: caster, attack_range: 4 } },
+  });
+  assert.equal(plans.at(-2).holder, "Scout");
+  const finish = plans.at(-1);
+  assert.match(finish.advice, /Scout/);
+  const swap = finish.variants.find(v => !v.ids.includes("Scout"));
+  assert.ok(swap);
+  assert.doesNotMatch(swap.advice, /Scout/);
+});
+
+test("the Collab trio can leave as soon as Sona's counter fills, before the level 10 purchase", () => {
+  const id = "DA_Sona19";
+  const lineup = { level: 10, units: [id, ...ids.slice(1)] };
+  const plans = levelPlans({ comp, view: { ...view, lineup, carries: [{ id }] },
+    championMeta: { ...championMeta, [id]: { ...championMeta.Piano, name: "Sona" } } });
+  assert.match(plans[0].advice, /3 different Collab.*20 Collab Inspirations.*replace.*before level 10/);
+  for (const p of plans.filter(p => p.level >= 7)) for (const v of p.variants) {
+    assert.match(v.advice, /20 Collab Inspirations.*drop the trio.*7 gold.*Sona at level 10/);
+  }
 });
 
 test("a three-star flex pick outside the ranked lineup does not trigger a roll recommendation", () => {

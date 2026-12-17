@@ -41,7 +41,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from aggregate import build_stats, puuids_for_tiers
+from aggregate import build_stats
 from comp_detail import build_comp_details, slug
 from static_data import team_planner_codes, team_planner_code
 from trends import build_trends
@@ -183,11 +183,9 @@ def slice_scope(conn, sd, patch, tft_set):
     """, [*params, tft_set]).fetchall()
     if sd.get("tiers"):
         rows = [r for r in rows if r[1] in sd["tiers"]]
-        mixed_store = conn.execute(
-            "SELECT 1 FROM matches WHERE queue_id = 1100 AND tft_set != ? LIMIT 1",
-            (tft_set,)).fetchone()
-        filters["puuid_filter"] = ({r[0] for r in rows} if mixed_store else
-                                   puuids_for_tiers(conn, sd["tiers"], sd.get("platform")))
+        # The player table can span multiple patches even with a fresh set
+        # cache. Rank the same players used for the population and timestamp.
+        filters["puuid_filter"] = {r[0] for r in rows}
         last_match = max((r[2] for r in rows), default=None)
     tiers = Counter(tier for _, tier, _ in rows if tier)
     return filters, dict(tiers), last_match // 1000 if last_match else None
