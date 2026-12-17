@@ -2,12 +2,14 @@ import { EntryHover } from "./Pairings.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowUpRight, Coins, Crosshair, Crown, Droplet, Heart, MousePointerClick,
+  ArrowUpRight, ChevronDown, Coins, Crosshair, Crown, Droplet, Heart, LockKeyhole, MousePointerClick,
   Shield, ShieldPlus, Star, Swords, X, Zap,
 } from "lucide-react";
 import { ChampionContext, useChampionPreview } from "./championPreview.js";
 import { ItemHover, MiniItemIcon } from "./icons.jsx";
 import { COST_COLORS } from "./table.jsx";
+import { compCount } from "./compEvidence.js";
+import { unlockFor } from "./unlocks.js";
 import { navigate } from "./Navigation.jsx";
 import "./champion-peek.css";
 
@@ -16,8 +18,8 @@ const CLASS_HELP = {
   Arcanist: "Adds ability power to the whole team, with more for Arcanists.",
   Bodyguard: "Grants defenses and protects allies while a Bodyguard is alive.",
   Choreographer: "Shields frontliners and boosts backline damage. Choreographers get twice the bonus.",
-  Collab: "The group changes each game. Combat builds Inspiration for extra damage and champion copies.",
-  Encore: "Repeats each spell at reduced strength.",
+  Collab: "Each member becomes Inspired after dealing or taking damage 8 times, gaining Attack Damage and Ability Power.",
+  Encore: "When an ability fires projectiles, it fires one extra projectile at reduced strength.",
   Frontman: "Adds team health. Frontmen get a larger bonus that grows on their first cast.",
   Hitmaker: "Boosts attack damage, especially on the Hitmakers holding the most items.",
   Juggernaut: "Reduces incoming damage more as health drops.",
@@ -28,6 +30,15 @@ const CLASS_HELP = {
   Swiftstriker: "Speeds up attacks for everyone. Swiftstrikers gain more speed up to five times.",
   Trickshot: "Attacks and spells bounce to other targets for reduced damage.",
 };
+
+export function ChampionUnlock({ rule }) {
+  if (!rule) return null;
+  return <section className="champion-unlock" aria-label={"How to unlock " + rule.name}>
+    <strong><LockKeyhole size={13} aria-hidden />Unlock {rule.name}</strong>
+    <div>{rule.requirement}</div>
+    {rule.hint && <p>{rule.hint}</p>}
+  </section>;
+}
 
 export function ChampionButton({ unitId, name, unit, children, className = "", ...props }) {
   const { hover, button } = useChampionPreview(unitId, name, unit);
@@ -134,6 +145,38 @@ function Equipment({ unit, id, stats, itemMeta, pinned }) {
   );
 }
 
+function SampleDetails({ ranked, stats, name, pinned }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!(ranked?.n > 0)) return <section className="peek-block">
+    <strong>Ranked Results</strong>
+    <p>Not enough ranked boards in this sample.</p>
+  </section>;
+  const patch = stats.patch_label || stats.patch;
+  const won = compCount(ranked, "win_rate");
+  const placed = compCount(ranked, "top4_rate");
+  return <section className="peek-block peek-evidence">
+    <button type="button" tabIndex={pinned ? 0 : -1} aria-expanded={expanded} aria-controls="peek-sample"
+      onClick={() => setExpanded(!expanded)}>
+      <strong>Ranked Results</strong>
+      <span>All Comps · {ranked.n.toLocaleString("en-US")} Boards</span>
+      <ChevronDown size={15} aria-hidden />
+    </button>
+    <dl className="peek-ranks">
+      <div><dt>Avg. Place</dt><dd>{ranked.avg_placement?.toFixed(2) ?? "—"}</dd></div>
+      <div><dt>Top 4</dt><dd>{percent(ranked.top4_rate)}</dd></div>
+      <div><dt>Win Rate</dt><dd>{percent(ranked.win_rate)}</dd></div>
+      <div><dt>Play Rate</dt><dd>{percent(ranked.play_rate)}</dd></div>
+    </dl>
+    <div id="peek-sample" hidden={!expanded}>
+      <span>{[patch && "Patch " + patch, stats.slice_label].filter(Boolean).join(" · ")}</span>
+      <p>{name} appeared on {ranked.n.toLocaleString("en-US")}
+        {stats.sample_size >= ranked.n && ` of ${stats.sample_size.toLocaleString("en-US")}`} final boards across all comps.</p>
+      {won != null && placed != null &&
+        <p>{placed.toLocaleString("en-US")} finished in the top four, including {won.toLocaleString("en-US")} wins.</p>}
+    </div>
+  </section>;
+}
+
 function ChampionCard({ entry, stats: sample, championMeta, traitMeta, itemMeta, close }) {
   const stats = sample || {};
   const { unitId: id, unit, pinned } = entry;
@@ -146,45 +189,39 @@ function ChampionCard({ entry, stats: sample, championMeta, traitMeta, itemMeta,
   const currentPatch = !meta.stats_patch || meta.stats_patch === (stats.patch_label || stats.patch);
   const bonuses = Number(stats.tft_set) === 19 && classes?.filter((t) => CLASS_HELP[t]);
   return (
-    <div className="peek-card" style={{ "--unit-color": COST_COLORS[meta.cost] || "var(--accent)" }}>
-      <header className="peek-header">
-        {splash && <img key={splash} className="peek-splash" src={splash} alt=""
-                         onError={(e) => { e.currentTarget.hidden = true; }} />}
-        <h3>{name}</h3>
-        <div className="peek-role">
-          {!!meta.cost && <span className="peek-cost"><Coins size={14} />{meta.cost} Gold</span>}
-          {meta.role || meta.role_group || "Champion"}
-        </div>
-        <div className="peek-profile">
-          {classes && <Tags title={classes.length > 1 ? "Classes" : "Class"} names={classes} traits={traitMeta} />}
-          {!!traits.length && <Tags title={classes ? (traits.length > 1 ? "Origins" : "Origin") : "Traits"} names={traits} traits={traitMeta} />}
-          {!classes && !traits.length && <p>Class and trait data unavailable.</p>}
-        </div>
-        {pinned && <button type="button" className="icon-btn" aria-label="Close Champion Stats" onClick={close}><X size={19} /></button>}
-        {(unit?.star || unit?.carry) && <div className="peek-target">
-          {unit.carry && <><Crown size={13} /> Carry</>}
-          {unit.star && <span>{unit.star}<Star size={11} fill="currentColor" aria-label="Stars" /></span>}
+    <div className="peek-card" id={pinned ? undefined : "champion-preview"}
+      style={{ "--unit-color": COST_COLORS[meta.cost] || "var(--accent)" }}>
+      <div role={pinned ? undefined : "tooltip"}>
+        <header className="peek-header">
+          {splash && <img key={splash} className="peek-splash" src={splash} alt=""
+                           onError={(e) => { e.currentTarget.hidden = true; }} />}
+          <h3>{name}</h3>
+          <div className="peek-role">
+            {!!meta.cost && <span className="peek-cost"><Coins size={14} />{meta.cost} Gold</span>}
+            {meta.role || meta.role_group || "Champion"}
+          </div>
+          <div className="peek-profile">
+            {classes && <Tags title={classes.length > 1 ? "Classes" : "Class"} names={classes} traits={traitMeta} />}
+            {!!traits.length && <Tags title={classes ? (traits.length > 1 ? "Origins" : "Origin") : "Traits"} names={traits} traits={traitMeta} />}
+            {!classes && !traits.length && <p>Class and trait data unavailable.</p>}
+          </div>
+          {pinned && <button type="button" className="icon-btn" aria-label="Close Champion Stats" onClick={close}><X size={19} /></button>}
+          {(unit?.star || unit?.carry) && <div className="peek-target">
+            {unit.carry && <><Crown size={13} /> Carry</>}
+            {unit.star && <span>{unit.star}<Star size={11} fill="currentColor" aria-label="Stars" /></span>}
+          </div>}
+        </header>
+        <ChampionUnlock rule={unlockFor(id)} />
+        {!!bonuses?.length && <div className="peek-bonuses">
+          {bonuses.map((t) => <p key={t}><b>{t}</b> · {CLASS_HELP[t]}</p>)}
         </div>}
-      </header>
-      {!!bonuses?.length && <div className="peek-bonuses">
-        {bonuses.map((t) => <p key={t}><b>{t}</b> · {CLASS_HELP[t]}</p>)}
-      </div>}
-      {currentPatch && <BaseStats meta={meta} />}
-      <section className="peek-block">
-        <div className="peek-section"><strong>Ranked Results</strong>
-          {ranked?.n > 0 && <span>{ranked.n.toLocaleString("en-US")} Boards</span>}
-        </div>
-        {ranked?.n > 0 ? <dl className="peek-ranks">
-          <div><dt>Avg. Place</dt><dd>{ranked.avg_placement?.toFixed(2) ?? "—"}</dd></div>
-          <div><dt>Top 4</dt><dd>{percent(ranked.top4_rate)}</dd></div>
-          <div><dt>Win Rate</dt><dd>{percent(ranked.win_rate)}</dd></div>
-          <div><dt>Play Rate</dt><dd>{percent(ranked.play_rate)}</dd></div>
-        </dl> : <p>Not enough ranked boards in this sample.</p>}
-      </section>
-      <Equipment key={id} unit={unit} id={id} stats={stats} itemMeta={itemMeta} pinned={pinned} />
+        {currentPatch && <BaseStats meta={meta} />}
+        <Equipment key={id} unit={unit} id={id} stats={stats} itemMeta={itemMeta} pinned={pinned} />
+      </div>
+      <SampleDetails key={id} {...{ ranked, stats, name, pinned }} />
       {pinned ? <button type="button" className="peek-link" onClick={() => { close(); navigate("champions", name); }}>
         View in Champions <ArrowUpRight size={15} /></button>
-        : entry.anchor.classList.contains("champion-trigger") && <div className="peek-tip"><MousePointerClick size={13} /><span>Hover Items for Recipes ·</span> Click Portrait to Pin</div>}
+        : entry.anchor.classList.contains("champion-trigger") && <div className="peek-tip"><MousePointerClick size={13} /> Click Portrait to Pin</div>}
     </div>
   );
 }
@@ -230,8 +267,12 @@ function Preview({ entry, actions, children, cardRef: ref }) {
         actions.close();
       }
     };
-    const hide = (e) => { if (!card.contains(e.target)) actions.close(); };
-    anchor.setAttribute("aria-describedby", card.id);
+    // An item or trait's expanded evidence scrolls in a portal beside this
+    // card. It belongs to the preview even though it isn't a DOM child.
+    const hide = (e) => {
+      if (!card.contains(e.target) && !e.target.closest?.(".hc-tooltip")) actions.close();
+    };
+    anchor.setAttribute("aria-describedby", "champion-preview");
     window.addEventListener("resize", place);
     document.addEventListener("keydown", escape, true);
     document.addEventListener("scroll", hide, true);
@@ -244,7 +285,7 @@ function Preview({ entry, actions, children, cardRef: ref }) {
     };
   }, [anchor, actions]);
   return createPortal(
-    <div className="champion-preview scroll-thin" ref={ref} role="tooltip" id="champion-preview"
+    <div className="champion-preview scroll-thin" ref={ref}
          onPointerEnter={actions.stay} onPointerLeave={actions.leave}>{children}</div>,
     anchor.closest("dialog") || document.body,
   );
@@ -301,6 +342,16 @@ export function ChampionProvider({ children, ...data }) {
     };
     return {
       stay, close,
+      movingToCard(anchor, point) {
+        return cardRef.current && !cardRef.current.contains(anchor) &&
+          headingToCard(origin, point, cardRef.current);
+      },
+      dismissPreview(anchor) {
+        // A recipe opened inside a champion card belongs to that card.
+        if (cardRef.current?.contains(anchor) || dialogRef.current) return;
+        stay();
+        setEntry(prev => prev?.pinned ? prev : null);
+      },
       leave() {
         stay();
         timer = setTimeout(() => setEntry((prev) => prev?.pinned ? prev : null), 280);

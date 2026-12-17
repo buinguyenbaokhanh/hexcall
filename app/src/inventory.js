@@ -1,3 +1,24 @@
+import emblemPairs from "../../pipeline/reference/emblems-set19.json" with { type: "json" };
+
+// Snapshots generated before the pipeline knew these recipes can stay live
+// during a patch transition. Use the same pairs and icons as the publisher.
+export function withEmblemRecipes(meta, setNumber) {
+  if (!meta || Number(setNumber) !== 19) return meta;
+  let result = meta;
+  for (const [part, pair] of Object.entries(emblemPairs)) {
+    pair.forEach((id, column) => {
+      const item = meta[id];
+      if (!item || item.recipe?.length ||
+          (id === "TFT_Emblem_CHANGEME" && item.name !== "Prodigy Emblem")) return;
+      const keys = [column ? "DA_Component_FryingPan" : "DA_Component_Spatula", "DA_Component_" + part];
+      if (!keys.every(key => meta[key]?.name)) return;
+      if (result === meta) result = { ...meta };
+      result[id] = { ...item, recipe: keys.map(key => ({ id: key, name: meta[key].name, icon: meta[key].icon })) };
+    });
+  }
+  return result;
+}
+
 // Keep the recognizable short labels on small screens. Recipes and artwork
 // still come from the published set, including double-component recipes.
 const SHORT_NAMES = {
@@ -5,6 +26,10 @@ const SHORT_NAMES = {
   TearOfTheGoddess: "Tear", ChainVest: "Vest", NegatronCloak: "Cloak",
   GiantsBelt: "Belt", SparringGloves: "Gloves", Spatula: "Spatula", FryingPan: "Pan",
 };
+
+export function componentName(part) {
+  return SHORT_NAMES[part.id.split("_").pop()] || part.name;
+}
 
 export function isRecipe(id, meta) {
   return meta?.recipe?.length === 2 && meta.recipe.every(c => c?.id && c.id !== id);
@@ -16,10 +41,18 @@ export function componentIndex(itemMeta, setNumber, items) {
   // The reference catalogue spans sets. Follow the namespace in the sample,
   // retaining current recipes even when a small region lacks item statistics.
   const ids = Object.keys(items || {});
-  const useDA = ids.length ? ids.some((id) => id.startsWith("DA_")) : setNumber >= 18;
+  // A Set 19 sample can contain only Prodigy's placeholder ID. In that case
+  // choosing the legacy namespace would duplicate all ten components.
+  const set19 = Number(setNumber) === 19;
+  const useDA = set19 || (ids.length ? ids.some((id) => id.startsWith("DA_")) : setNumber >= 18);
   for (const [id, meta] of Object.entries(itemMeta || {})) {
     if (!isRecipe(id, meta)) continue;
-    if (!items?.[id]) {
+    // Prodigy's match ID lacks the set and the DA prefix. Its recipe still
+    // applies when the selected region has too few boards to report it.
+    const set19Emblem = /^DA_\w+19_Emblem$/.test(id) ||
+      (id === "TFT_Emblem_CHANGEME" && meta.name === "Prodigy Emblem");
+    if (set19Emblem && !set19) continue;
+    if (!set19Emblem && !items?.[id]) {
       const set = id.match(/^(?:DA_|TFT)(\d+)_/)?.[1];
       if (set && Number(set) !== Number(setNumber)) continue;
       if (useDA ? !id.startsWith("DA_") : !/^TFT\d*_Item_(?!Corrupted)/.test(id)) continue;
@@ -28,7 +61,7 @@ export function componentIndex(itemMeta, setNumber, items) {
     for (const c of meta.recipe) {
       const key = c.id.split("_").pop();
       components.set(c.id, {
-        ...c, meta: itemMeta[c.id], short: SHORT_NAMES[key] || c.name,
+        ...c, meta: itemMeta[c.id], short: componentName(c),
         order: Object.keys(SHORT_NAMES).indexOf(key),
       });
     }

@@ -2,22 +2,29 @@ import { expect, test } from "@playwright/test";
 
 const championName = (label) => label.replace(/, (?:Carry, )?Row [1-4], Column [1-7]$/, "");
 
-// Keep the published lineup. Exercise both states even when a new patch
+// Keep the published lineup. Exercise all states even when a new patch
 // arrives before its attack ranges or the portrait CDN is unavailable.
-async function openGuide(page, ranges = true) {
+async function openGuide(page, data = "ranges") {
   await page.route(/^https:\/\//, (route) => route.abort());
   await page.route("**/data/champion-meta.json*", async (route) => {
     const catalog = await (await route.fetch()).json();
     for (const unit of Object.values(catalog)) {
-      if (ranges) unit.attack_range ||= 1;
-      else delete unit.attack_range;
+      if (data === "ranges") unit.attack_range ||= 1;
+      else {
+        delete unit.attack_range;
+        delete unit.stats;
+        if (data === "none") {
+          delete unit.role;
+          delete unit.role_group;
+        }
+      }
     }
     await route.fulfill({ json: catalog });
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Card View with Champion Names" }).click();
   await page.locator(".comp-title button").first().click();
-  const region = page.getByRole("region", { name: ranges ? "Recommended Positioning" : "Sample Lineup" });
+  const region = page.getByRole("region", { name: data === "none" ? "Sample Lineup" : "Recommended Positioning" });
   await expect(region).toBeVisible();
   return region;
 }
@@ -87,8 +94,19 @@ test.describe("narrow phones", () => {
   });
 });
 
-test("missing ranges keep the sampled lineup inspectable without a suggested board", async ({ page }) => {
-  const guide = await openGuide(page, false);
+test("a role-only patch keeps the whole lineup and labels suggestions without inventing range", async ({ page }) => {
+  const guide = await openGuide(page, "roles");
+  const level = Number((await guide.locator(".position-level").innerText()).replace("Level ", ""));
+  await expect(guide.locator("button.position-hex")).toHaveCount(level);
+  await expect(guide.locator(".position-intro")).toContainText("Role-based positions");
+  await expect(guide.locator(".position-coordinates dd").last()).toHaveText("—");
+  await guide.getByRole("button", { name: "Mirror Board" }).click();
+  await expect(guide.locator("button.position-hex")).toHaveCount(level);
+  await expect(guide.locator(".position-coordinates dd").last()).toHaveText("—");
+});
+
+test("missing ranges and roles keep the sampled lineup inspectable without a suggested board", async ({ page }) => {
+  const guide = await openGuide(page, "none");
   await expect(guide.getByRole("button", { name: "Mirror Board" })).toHaveCount(0);
   await guide.getByRole("button", { name: /^Inspect / }).first().click();
   await expect(page.locator(".champion-dialog")).toBeVisible();

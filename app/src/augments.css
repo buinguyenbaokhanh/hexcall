@@ -4,7 +4,7 @@
 .aug-filters { gap: 6px; margin-bottom: 14px; }
 .aug-filters button { padding: 8px 12px; min-height: 38px; background: var(--surface); color: var(--rarity,var(--dim)); border-radius: 8px; border: 1px solid var(--line); font-weight: 600; }
 .aug-filters button:hover { background: var(--raised); }
-.aug-filters button[aria-pressed=true] { color: var(--rarity,var(--accent)); background: color-mix(in srgb,currentColor 10%,var(--bg)); border-color: color-mix(in srgb,currentColor 60%,transparent); }
+.aug-filters button[aria-pressed=true] { color: var(--rarity,var(--accent)); background: var(--selected-fill); border-color: var(--selected-edge); }
 .aug-filters span { margin-left: 7px; font-weight: 500; font-size: 12px; }
 .aug-tools select { min-height: 41px; }
 .aug-range { margin-block: 8px; color: var(--muted); min-height: 36px; font-size: 12px; outline: none; }

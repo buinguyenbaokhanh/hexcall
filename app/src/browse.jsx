@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 const BrowseContext = createContext(null);
-const listings = new Set(["comps", "items", "champions", "traits", "augments"]);
+const listings = new Set(["comps", "saved", "items", "champions", "traits", "augments"]);
 
 // Preserve only small UI values. Never keep the rendered tables, popovers,
 // remote data or a second copy of the player's inventory alive in the background.

@@ -1,0 +1,20 @@
+.build-unlocks {
+  color: var(--dim); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere;
+  background: #ffd4810a; border-radius: 8px; margin-top: 8px;
+}
+.build-unlocks summary {
+  display: flex; align-items: center; min-height: 36px; gap: 7px;
+  padding: 6px 9px; border-radius: inherit; cursor: pointer; list-style: none;
+}
+.build-unlocks summary::-webkit-details-marker { display: none; }
+.build-unlocks summary:hover { background: #ffd48109; }
+.build-unlocks summary svg, .build-unlocks strong, .build-unlocks b { color: #ffda8f; flex-shrink: 0; }
+.build-unlocks summary span { flex: 1; }
+.build-unlocks[open] summary svg:last-child { transform: rotate(180deg); }
+.build-unlocks > div { padding: 0 10px 9px; }
+.build-unlocks p { margin: 0; }
+.build-unlocks p + p { margin-top: 7px; border-top: 1px solid var(--line); padding-top: 7px; }
+.build-unlocks p span { display: block; margin-top: 2px; }
+@media (pointer: coarse) {
+  .build-unlocks summary { min-height: 42px; }
+}

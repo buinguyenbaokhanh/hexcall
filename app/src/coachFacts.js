@@ -1,4 +1,4 @@
-import { carryOf, emptyGame, lineup, pressured, shortOnGold } from "./boardAdvice.js";
+import { buildUnlocks, carryOf, emptyGame, lineup, pressured, shortOnGold } from "./boardAdvice.js";
 
 const count = (n, noun) => n.toLocaleString("en") + " " + noun + (n === 1 ? "" : "s");
 const names = new Intl.ListFormat("en");
@@ -61,7 +61,7 @@ function recordedPair(comp, gear, unit, item, knownItem) {
   }
 }
 
-function pivotFacts({ analysis, delay, unit, item }) {
+function pivotFacts({ analysis, delay, unit, item, game }) {
   if (!analysis?.items.length) return [];
   const { source, routes, items } = analysis;
   const carry = carryOf(source);
@@ -78,11 +78,14 @@ function pivotFacts({ analysis, delay, unit, item }) {
   }
   const { comp, moves, matched, keep, add } = route;
   const move = moves.find(m => m.kind === "move") || moves.find(m => m.to);
+  const gates = buildUnlocks(comp, game, [move?.to?.id]);
+  const gate = gates.find(rule => rule.expired || rule.id === move?.to?.id || add.includes(rule.id));
   const transfer = move?.to && (move.kind === "stay" ? "Keep " + item(move.id) + " on " + unit(move.to.id)
     : move.from ? "Move " + item(move.id) + " from " + unit(move.from.id) + " to " + unit(move.to.id)
     : "Give " + item(move.id) + " to " + unit(move.to.id));
   facts.push({ id: "route", text: comp.name + (items.length === 1 ? " fits your item" : " fits " + matched + " of " + items.length + " items")
-    + "." + (transfer ? " " + transfer + "." : "") });
+    + "." + (gate ? " " + gate.name + " · " + gate.requirement : "")
+    + (transfer && !gate?.expired ? " " + transfer + (gate?.id === move.to.id ? " once unlocked." : ".") : "") });
   const gap = moves.find(m => !m.to);
   if (gap) facts.push({ id: "gap", text: item(gap.id) + (gap.kind === "blocked"
     ? " is locked on " + unit(gap.from.id) + ". You need a remover to switch holders."
@@ -90,7 +93,7 @@ function pivotFacts({ analysis, delay, unit, item }) {
     : " has no reported holder in " + comp.name + ".") });
   if (comp.match?.blocked?.length) facts.push({ id: "rivals", text:
     "You also marked " + list(comp.match.blocked, unit) + " as contested in " + comp.name + "." });
-  if (add.length) facts.push({ id: "swap", text: "To switch to " + comp.name + ", "
+  if (add.length && !gate?.expired) facts.push({ id: "swap", text: "To switch to " + comp.name + ", "
     + (keep.length ? "keep " + count(keep.length, "champion") + " and " : "")
     + "look for " + list(add, unit) + "." });
   return facts;
@@ -131,6 +134,8 @@ export function coachFacts({ comp, runnerUp, plan, analysis, delay, game = empty
   }
   if (plan?.equipped.length) why("built", "This combination leaves room for "
     + list(plan.equipped, r => item(r.id)) + " from your built items.");
+  const urgent = buildUnlocks(comp, game).find(rule => rule.blocked || rule.expired);
+  if (urgent) warn("unlock", urgent.name + " · " + urgent.requirement + " " + urgent.hint);
   if (blocked.length) warn("contested", "You marked " + list(blocked, unit) + " as contested. "
     + (blocked.includes(carry) ? "Scout for a different carry before chasing upgrades." : "Check for substitutes before rolling."));
   if (pressured(game)) warn("hp", "At " + game.hp + " HP, prioritise immediate upgrades over buying XP.");
@@ -160,6 +165,6 @@ export function coachFacts({ comp, runnerUp, plan, analysis, delay, game = empty
       + ". Keep a backup lineup if you can’t reach it.");
   }
   if (!risk.length) warn("scope", "Results cover the whole comp. Your exact lineup may perform differently.");
-  const pivot = pivotFacts({ analysis, delay, unit, item });
+  const pivot = pivotFacts({ analysis, delay, unit, item, game });
   return { fit, risk, pivot };
 }

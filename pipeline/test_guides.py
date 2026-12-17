@@ -10,6 +10,18 @@ from publish import guide_summary, name_comps
 
 
 class GuideSummaryTests(unittest.TestCase):
+    def test_baron_tie_breaker_respects_both_slots(self):
+        from comp_detail import _example_lineup
+        baron = "DA_BaronNashor19"
+        team = [baron, "a", "b", "c", "d", "e", "f", "g"]
+        def board(ids):
+            return {"level": 9, "units": [{"character_id": cid} for cid in ids]}
+
+        exact, extra = board(team), board(team + ["h"])
+        self.assertEqual(_example_lineup([extra, exact], None)["units"], sorted(team))
+        # Extra team size is possible. The most common actual roster still wins.
+        self.assertEqual(_example_lineup([extra, exact, extra], None)["units"], sorted(team + ["h"]))
+
     def test_sample_order_and_reported_item_holders_are_preserved(self):
         holder = {"id": "alune", "n": 179, "share": 0.7991, "avg": 3.94}
         base = {
@@ -57,3 +69,22 @@ class GuideSummaryTests(unittest.TestCase):
             path = Path(tmp) / "stats.json"
             path.write_text(json.dumps({"comp_names": names, "comps": {"a": {"avg_placement": 4}}}))
             self.assertEqual(RiotDerivedSource(path).comps()[0]["name"], names["a"])
+
+
+class CompEvidenceTests(unittest.TestCase):
+    def test_summary_preserves_counts_and_suppressed_levels_stay_in_total(self):
+        from unittest.mock import patch
+        from aggregate import build_stats
+        from comp_detail import _detail_from
+
+        boards = [{"placement": i % 8 + 1, "level": 8 if i < 5 else 9,
+                   "units": [{"character_id": "carry"}]} for i in range(200)]
+        with patch("aggregate.iter_lobbies", return_value=[[board] for board in boards]):
+            summary = next(iter(build_stats(None)["comps"].values()))
+        detail = _detail_from(boards)
+        self.assertEqual(summary["wins"], 25)
+        self.assertEqual(summary["top4"], 100)
+        self.assertEqual(summary["n"], detail["boards"])
+        self.assertEqual(len(detail["level_curve"]), 1)
+        level = detail["level_curve"][0]
+        self.assertEqual((level["level"], level["n"], level["pct"]), (9, 195, .975))

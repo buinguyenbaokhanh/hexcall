@@ -1,0 +1,150 @@
+/* Layout placeholders are decorative. The adjacent status supplies the label. */
+.loading-boards, .sk-detail { container-type: inline-size; }
+:is(.loading-boards, .sk-reference, .sk-detail) i {
+  display: block; height: 12px; border-radius: 6px; background: var(--line);
+}
+.sk-stack { display: grid; align-content: center; gap: 10px; }
+.sk-stack i:last-child { width: 68%; background: color-mix(in srgb, var(--line) 65%, transparent); }
+.sk-tools, .sk-tabs, .sk-loadouts, .sk-stats { display: flex; gap: 9px; }
+.sk-tools i, .sk-tabs i, .sk-loadouts i, .sk-stats i { flex: 1; }
+.sk-tools { margin: 12px 0 34px; }
+.sk-tools i { height: 41px; background: var(--raised); }
+.sk-tools i:first-child { flex: 2; }
+.loading-lineups { display: grid; grid-template-columns: 100%; gap: 8px; }
+.loading-lineups[data-layout=ranked] { padding-top: 31px; gap: 5px; }
+.sk-row, .sk-priorities, .sk-records, .sk-data .sk-parts, .sk-panels .sk-stack {
+  border-radius: 11px; border: 1px solid var(--line); background: var(--surface);
+}
+.sk-row { padding-block: 18px; }
+.sk-row .sk-tier { height: 34px; }
+.sk-row .sk-stack { margin-inline: 5px; }
+.sk-roster { display: grid; gap: 10px; max-width: 560px; }
+.sk-roster > div:first-child { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.sk-roster > div:first-child i, .sk-board i { height: auto; aspect-ratio: .9; clip-path: var(--hex-frame); }
+.sk-roster > i { width: 82%; height: 20px; }
+.sk-loadouts i { height: 40px; background: var(--raised); }
+.sk-stats { grid-column: span 4; padding-inline: 6px; gap: 15px; }
+.sk-stats i { margin-bottom: 19px; box-shadow: 0 19px var(--raised); }
+.sk-row .sk-actions { width: clamp(110px,13cqw,158px); height: 34px; background: var(--raised); }
+.sk-row.comp-grid .sk-roster { container: placeholder / inline-size; }
+@container placeholder (max-width: 319px) {
+  .sk-roster > div:first-child { grid-template-columns: repeat(5,minmax(0,1fr)); width: min(262px,100%); justify-self: center; }
+}
+.sk-ranked {
+  display: grid; align-items: center; gap: 9px; min-height: 72px; padding: 9px 11px;
+  grid-template-columns: 30px 2.8fr 5fr 2.5fr auto;
+}
+.sk-ranked .sk-stats { grid-column: auto; }
+.sk-ranked .sk-roster { max-width: 452px; }
+.sk-ranked .sk-roster > div:first-child { gap: 2px; }
+.sk-ranked .sk-actions { width: min(10cqw, 98px); }
+@container (890px < width <= 1160px) {
+  .sk-row.comp-grid { grid-template-columns: 34px minmax(138px,1.8fr) minmax(0,5.2fr) repeat(4,72px); gap: 8px 6px; }
+  .sk-row.comp-grid > :nth-child(-n+3) { grid-row: span 2; }
+  .sk-row.comp-grid .sk-stats { grid-column: 4 / -1; align-self: end; }
+  .sk-row.comp-grid .sk-actions { grid-column: 4 / -1; width: 100%; align-self: start; }
+}
+@container (max-width: 940px) {
+  .loading-lineups:not([data-layout=ranked]) .sk-tools { margin-top: 48px; }
+}
+@container (max-width: 890px) {
+  .sk-row:not(.sk-ranked) { grid-template-columns: 32px 1fr auto; padding: 14px; gap: 20px 7px; }
+  .sk-row:not(.sk-ranked) .sk-actions { grid-area: 1 / 3; height: 80px; }
+  .sk-loadouts i { height: 52px; }
+  .sk-row:not(.sk-ranked) .sk-stats { padding-block: 10px; }
+  .sk-row:not(.sk-ranked) :is(.sk-roster, .sk-stats) { grid-column: 1 / -1; width: 100%; justify-self: center; }
+}
+@container (max-width: 654px) {
+  .loading-lineups:not([data-layout=ranked]) .sk-tools { flex-wrap: wrap; }
+  .loading-lineups:not([data-layout=ranked]) .sk-tools i:last-child { flex-basis: 100%; }
+  .sk-ranked { grid-template-columns: 29px 1fr 80px; gap: 6px; }
+  .sk-ranked .sk-actions { grid-area: 1 / 3; width: 100%; height: 42px; }
+  .sk-ranked .sk-roster { grid-column: 1 / 3; }
+}
+@container (max-width: 515px) {
+  .sk-ranked :is(.sk-roster, .sk-stats) { grid-column: 1 / -1; }
+  .sk-ranked .sk-stats i { box-shadow: none; margin-block: 2px; }
+}
+
+/* The saved card grid uses the same compact row inside each card. */
+.loading-lineups[data-layout=cards] { grid-template-columns: repeat(auto-fill,minmax(min(100%,360px),1fr)); gap: 14px; }
+.loading-lineups[data-layout=cards] .sk-tools { grid-column: 1 / -1; }
+.sk-card { container-type: inline-size; }
+.sk-card .sk-roster > div:first-child {
+  grid-template-columns: repeat(5,minmax(0,1fr)); gap: 22px 4px; justify-items: center;
+  width: min(440px,100%); justify-self: center; margin-bottom: 16px;
+}
+.sk-card .sk-roster > div:first-child i { width: min(96%,54px); }
+@container placeholder (max-width: 339px) {
+  .sk-card .sk-roster > div:first-child { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+.sk-band { --tier: var(--line); display: grid; grid-template-columns: clamp(72px,8.5cqw,104px) 1fr; gap: 10px; }
+.sk-band > i { height: 100%; border-radius: 12px; background: var(--raised); }
+.sk-tile { display: grid; justify-items: center; gap: 15px; padding: 8px 0; }
+.sk-tile i { width: 80%; }
+.sk-tile i:first-child { width: min(60px, 100% - 72px); height: auto; aspect-ratio: .9; clip-path: var(--hex-frame); }
+.sk-tile i:nth-child(3) { width: 55%; }
+.sk-tile i:last-child { height: 28px; background: var(--raised); }
+@container (max-width: 680px) {
+  .sk-band { grid-template-columns: 1fr; gap: 0; }
+  .sk-band > i { height: 32px; border-radius: 10px 10px 0 0; }
+}
+
+/* Reuse the live guide's desktop rail and reserve the smaller strip on phones. */
+.rk-side.sk-reference { display: grid; padding: 14px; gap: 16px; }
+.sk-reference .sk-parts { grid-template-columns: repeat(5, minmax(0,1fr)); }
+.sk-reference .sk-parts:nth-child(2) { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.sk-reference .sk-parts i { height: 50px; }
+.rk-side.sk-reference .sk-stack { min-height: 66px; }
+.rk-strip.sk-reference { min-height: 55px; }
+.rk-strip.sk-reference .sk-stack { flex: 1; width: 60%; grid-column: 1 / -1; }
+.rk-strip.sk-reference .sk-parts { grid-template-columns: repeat(3,32px); }
+.rk-strip.sk-reference .sk-parts i { height: 32px; }
+.rk-strip.sk-reference .sk-actions { width: 155px; height: 38px; border-radius: 8px; background: var(--raised); }
+@media (min-width: 1060px) {
+  .sk-reference.rk-strip:has(+ .rk-side) { display: none; }
+}
+@media (max-width: 1059px) {
+  .workspace-shell .content-wrap:has(> .sk-reference) { display: block; }
+  .rk-side.sk-reference { display: none; }
+}
+@media (max-width: 640px) {
+  .workspace-shell[data-focus=true] .page-content:has(.loading-boards) .page-hero { min-height: 62px; }
+}
+/* Component inventory and database tables. */
+.sk-parts { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 7px; }
+.sk-data { padding-top: 12px; }
+.sk-data .sk-parts { padding: 16px 14px 66px; }
+.sk-data .sk-parts i { height: 84px; }
+.sk-records { padding: 12px; }
+.sk-records > div { display: grid; grid-template-columns: 36px 2fr 1fr 1fr; gap: 5%; align-items: center; padding-block: 12px; }
+.sk-records > div + div { border-top: 1px solid var(--line); }
+.sk-records i:first-child { height: 36px; }
+@container (max-width: 710px) {
+  .sk-data .sk-parts { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .sk-data .sk-parts i { height: 62px; }
+}
+
+/* Both inline Quick Start and the wide build dialog use the same detail breakpoint. */
+.build-overview .sk-stack { min-height: 57px; }
+.sk-detail .sk-scope { margin: 0 0 14px; width: min(65%, 290px); }
+.sk-tabs { padding: 9px; }
+.sk-tabs i { height: 28px; }
+.sk-panels { display: grid; grid-template-columns: minmax(0,1.08fr) minmax(0,1fr); gap: 20px; min-height: 500px; align-items: start; }
+.sk-priorities { display: grid; gap: 12px; padding: 14px; }
+.sk-priorities > i { width: 42%; height: 18px; }
+.sk-priorities > div { display: flex; justify-content: space-around; }
+.sk-priorities > div i { height: 40px; width: 18%; }
+.sk-panels .sk-stack { margin-block: 12px; padding: 22px 14px; min-height: 134px; }
+.sk-board { padding: 44px 8% 20px; }
+.sk-board > div { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
+.sk-board > div + div { margin-top: -3%; }
+.sk-board > div:nth-child(odd) { translate: -3.5% 0; }
+.sk-board > div:nth-child(even) { translate: 3.5% 0; }
+@container detail (max-width: 900px) {
+  .sk-panels { grid-template-columns: minmax(0,1fr); }
+  .sk-priorities > div i { height: 74px; }
+}
+@container detail (max-width: 680px) {
+  .sk-tabs { display: grid; grid-template-columns: repeat(3,1fr); padding-block: 13px; }
+}

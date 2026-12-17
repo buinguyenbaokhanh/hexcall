@@ -9,6 +9,7 @@
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   grid-template-areas: "heading actions" "pick comp" "pick results" "spare results";
 }
+.rb-body > .build-unlocks { grid-column: 1 / -1; margin: 0; }
 .rb-body h2, .rb-comp, .rb-actions, .rb-actions button, .rb-option > span:last-child {
   display: flex; align-items: center; gap: 7px;
 }
@@ -50,6 +51,8 @@
 .rb-results > span + span { border-left: 1px solid #ffffff18; }
 .rb-results small { font-size: 12px; font-weight: 520; color: var(--dim); }
 .rb-results b { font-size: 21px; font-weight: 690; line-height: 1.15; letter-spacing: -.025em; }
+.rb-scope { grid-column: 1 / -1; margin-top: 2px; }
+.rb-scope span { color: var(--warn); font-weight: 650; }
 .recommended-build .ad-coach {
   margin-top: 13px; padding: 12px 0 0; background: transparent; border-radius: 0;
   border: none; border-top: 1px solid #ffffff17;
@@ -86,6 +89,12 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "heading" "pick" "spare" "comp" "results" "actions"; gap: 10px;
   }
+  .rb-body:has(.build-unlocks) { grid-template-areas: "heading" "pick" "spare" "comp" "unlocks" "actions" "results"; }
+  .rb-body:has(.build-unlocks):not(:has(.rb-compare)) {
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-areas: "heading actions" "pick pick" "spare spare" "comp comp" "unlocks unlocks" "results results";
+  }
+  .rb-body > .build-unlocks { grid-area: unlocks; }
   .rb-comp { justify-content: start; gap: 5px 9px; }
   .rb-actions button { flex: 1; }
   .rb-pair strong { font-size: 16px; }
@@ -95,7 +104,7 @@
   .rb-option b { font-size: 14px; }
 }
 @container (max-width: 470px) {
-  .rb-body { gap: 8px; }
+  .rb-body { gap: 6px; }
   .recommended-build .ad-coach { margin-top: 10px; padding-top: 8px; row-gap: 5px; }
   .rb-body .rb-pick { padding: 6px; gap: 3px; }
   .rb-pair { gap: 5px; }

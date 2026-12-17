@@ -2,42 +2,56 @@ import React, { useEffect, useRef, useState } from "react";
 import { useReturning } from "./browse.jsx";
 import Dialog from "./Dialog.jsx";
 import {
-  BookOpen, ChevronDown, Gem, History, LayoutGrid, Monitor, RefreshCw, Shield, Sparkles,
+  Bookmark, BookOpen, ChevronDown, Gem, History, LayoutGrid, Gamepad2, RefreshCw, Shield, Sparkles,
   Swords, TrendingUp, Users, Zap,
 } from "lucide-react";
 
-// Keep the same four destinations in the same order at every width.
-const main = [
+const play = [
   { id: "comps", title: "Team Comps", short: "Comps", Icon: Swords,
     description: "Explore ranked boards, their carries, and the items that tie them together." },
   { id: "advisor", title: "Build Advisor", short: "Advisor", Icon: Sparkles,
     description: "Compare recipes, item holders and team comps from one inventory." },
-  { id: "items", title: "Item Tier List", navLabel: "Items", Icon: Gem,
-    description: "Find strong item holders and the components for each recipe." },
+  { id: "saved", title: "Saved Comps", short: "Saved", Icon: Bookmark,
+    description: "Revisit your bookmarked comps in this ranked sample." },
+];
+const database = [
   { id: "champions", title: "Champion Tier List", navLabel: "Champions", Icon: Users,
     description: "Compare unit placements, traits, and item builds." },
-];
-const more = [
+  { id: "items", title: "Item Tier List", navLabel: "Items", Icon: Gem,
+    description: "Find strong item holders and the components for each recipe." },
   { id: "traits", title: "Trait Breakpoints", navLabel: "Traits", Icon: Shield,
     description: "Compare each synergy across its active levels." },
   { id: "augments", title: "Augment Library", navLabel: "Augments", Icon: Zap,
     description: "Search augment effects and find related champions and traits." },
+];
+const insights = [
   { id: "trends", title: "Meta Trends", short: "Trends", Icon: TrendingUp,
     description: "Track placements and play rates across match days." },
   { id: "review", title: "Match Review", short: "Review", Icon: History,
     description: "Look up your games and compare your boards with the ranked sample." },
 ];
-export const groups = [{ label: "Play", pages: main }, { label: "Explore", pages: more }];
+export const groups = [
+  { label: "Play", pages: play },
+  { label: "Database", pages: database },
+  { label: "Insights", pages: insights },
+];
 
 const pages = new Map(groups.flatMap((group) =>
   group.pages.map((page) => [page.id, { ...page, group: group.label }])));
 export const pageFor = (id) => pages.get(id);
+// Keep the four most-used links in thumb reach, independent of desktop grouping.
+const main = ["comps", "advisor", "items", "champions"].map(pageFor);
+const more = [...pages.values()].filter(page => !main.includes(page));
 export const currentPage = () => {
   const id = window.location.hash.slice(2).split("?")[0];
   // Keep old item-planner bookmarks usable after the two tools merged.
   if (id === "planner") return "advisor";
   return pages.has(id) ? id : "comps";
 };
+
+export function advisorLink(sig) {
+  return sig ? "#/advisor?" + new URLSearchParams({ compare: sig }) : "#/advisor";
+}
 
 export function pageLink(id, query) {
   return `#/${id}${query == null ? "" : "?" + new URLSearchParams({ q: query })}`;
@@ -99,7 +113,7 @@ export function usePageQuery(page, onLinkedSearch) {
   return [query, edit];
 }
 
-function Destination({ page, active, link, onChoose, count }) {
+function Destination({ page, active, link, onChoose, count, savedCount }) {
   const { id, Icon, title, navLabel, short } = page;
   const label = navLabel || title;
   const target = link(id);
@@ -107,18 +121,19 @@ function Destination({ page, active, link, onChoose, count }) {
   const detail = count ? count + (count === 1 ? " Item Selected" : " Items Selected") : "Plan With Items";
   return <a href={target.href} className="nav-destination" data-page={id}
       aria-current={active === id ? "page" : undefined} aria-label={label}
-      aria-description={advisor ? detail : undefined}
+      aria-description={advisor ? detail : id === "saved" ? savedCount + " in this sample" : undefined}
       title={advisor ? label + " · " + detail : label}
       onClick={event => { target.onClick(event); onChoose?.(); }}>
     <span className="nav-symbol"><Icon size={19} aria-hidden />
       {advisor && !!count && <b aria-hidden>{count > 99 ? "99+" : count}</b>}
     </span>
     <span className="nav-name">{label}{advisor && <small>{detail}</small>}</span>
+    {id === "saved" && savedCount > 0 && <span className="nav-count" aria-hidden>{savedCount}</span>}
     <span className="nav-short">{short || label}</span>
   </a>;
 }
 
-export default function Navigation({ active, link, count, onInfo, compact, onCompact, onRefresh, busy }) {
+export default function Navigation({ active, link, count, savedCount, onInfo, ranked, onRanked, onRefresh, busy }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -137,7 +152,7 @@ export default function Navigation({ active, link, count, onInfo, compact, onCom
   </button>;
   const inMenu = more.some(page => page.id === active);
   const destinations = entries => entries.map(page =>
-    <Destination key={page.id} {...{ page, active, link, count }} onChoose={open ? () => setOpen(false) : undefined} />);
+    <Destination key={page.id} {...{ page, active, link, count, savedCount }} onChoose={open ? () => setOpen(false) : undefined} />);
   const tabs = <div className="mobile-nav">
     {destinations(main)}
     <button onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open}
@@ -148,11 +163,12 @@ export default function Navigation({ active, link, count, onInfo, compact, onCom
   return (
     <nav className="site-navigation" id="main-nav" aria-label="Main navigation">
       <div className="section-links">
-        <div className="nav-group">{destinations(main)}</div>
-        <div className="nav-group nav-secondary">
-          <p>Explore</p>
-          {destinations(more)}
-        </div>
+        {groups.map(({ label, pages }, i) => (
+          <div key={label} className={i ? "nav-group nav-secondary" : "nav-group"} role="group" aria-label={label}>
+            <p>{label}</p>
+            {destinations(pages)}
+          </div>
+        ))}
         {guide}
       </div>
       {tabs}
@@ -161,8 +177,8 @@ export default function Navigation({ active, link, count, onInfo, compact, onCom
           {destinations(more)}
         </div>
         <div className="nav-utilities">
-          <button aria-label="Compact Mode" aria-pressed={compact} onClick={onCompact}>
-            <Monitor size={17} aria-hidden />Compact Mode<span>{compact ? "On" : "Off"}</span>
+          <button aria-label="Ranked Mode" aria-pressed={ranked} onClick={onRanked}>
+            <Gamepad2 size={17} aria-hidden />Ranked Mode<span>{ranked ? "On" : "Off"}</span>
           </button>
           <button onClick={() => { setOpen(false); onRefresh(); }} disabled={busy}>
             <RefreshCw size={17} aria-hidden className={busy ? "animate-spin" : ""} />{busy ? "Refreshing…" : "Refresh Data"}

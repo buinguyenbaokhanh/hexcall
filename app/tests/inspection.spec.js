@@ -114,7 +114,7 @@ test.describe("touch screens", () => {
   test("tap a champion to see stats and jump to the matching champion listing", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", {name: "Card View with Champion Names"}).tap();
-    await expect(page.getByText("Tap a champion for class and stats", { exact: true })).toBeVisible();
+    await expect(page.locator(".inspect-hint .with-touch")).toHaveText(/Tap a champion for class and stats.*Tap an item for its recipe/);
     const first = page.locator(".comp-face").first();
     const name = await first.locator(".unit-name").innerText();
     await first.tap();
@@ -129,4 +129,59 @@ test.describe("touch screens", () => {
     await expect(page.locator(".champions-page input").first()).toHaveValue(name);
     await expect(page.locator(".peek-card")).toHaveCount(0);
   });
+});
+
+test("the champion sample expands in place with the same scope on hover and after pinning", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const face = page.locator(".comp-face").first();
+  const toggle = page.locator(".peek-evidence button");
+  const info = page.locator("#peek-sample");
+  await face.hover();
+  await expect(info).toBeHidden();
+  await expect(page.locator(".peek-ranks")).toContainText("Win Rate");
+  await toggle.click();
+  await expect(info).toBeVisible();
+  await expect(info).toContainText("final boards across all comps");
+  await toggle.click();
+  await expect(info).toBeHidden();
+  await face.click();
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(info).toContainText("final boards across all comps");
+  await expect(info).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".peek-card")).toHaveCount(0);
+});
+
+test("scrolling expanded item results keeps an unpinned champion open", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 720 });
+  await page.route("**/data/global-all.json*", async route => {
+    const stats = await (await route.fetch()).json();
+    for (const comp of Object.values(stats.comps)) {
+      comp.item_uses = {};
+      for (const unit of comp.board) unit.items = ["shield"];
+    }
+    stats.item_names.shield = "Shield";
+    const items = Array.from({ length: 24 }, (_, i) => {
+      const id = "other" + i;
+      stats.item_names[id] = "Other " + i;
+      return { id, n: 100, win_rate: .12 };
+    });
+    stats.pairings = { items: { shield: { items } } };
+    await route.fulfill({ json: stats });
+  });
+  await page.goto("/");
+  await page.locator(".comp-face").first().hover();
+  const card = page.locator(".champion-preview");
+  await card.locator(".peek-choice").first().hover();
+  await page.locator(".pair-toggle").click();
+  const results = page.locator(".hc-tooltip [role=tooltip]");
+  await results.evaluate(el => new Promise(resolve => {
+    el.scrollTop = 80;
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+  await expect(results).toHaveJSProperty("scrollTop", 80);
+  await expect(card).toBeVisible();
+  await expect(page.locator(".champion-dialog")).toHaveCount(0);
 });

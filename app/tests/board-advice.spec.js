@@ -82,6 +82,6 @@ test("Your Board shares completed items and pairs with Planner and opens the spe
   await button("Remove Blue Buff from Items").click();
   await expect(page.getByText(/Craft Blue Buff for/).first()).toBeVisible();
   await page.getByRole("button", { name: /^View Build for / }).first().click();
-  await expect(button("Plan Level 6")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Level 6")).toHaveAttribute("aria-pressed", "true");
   expect((await page.pageErrors()).map(e => e.message)).toEqual([]);
 });

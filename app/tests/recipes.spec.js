@@ -83,10 +83,11 @@ test.describe("touch screens", () => {
 
 test("a small lineup item can be inspected directly without opening the champion", async ({ page }) => {
   const holder = portraits(page).nth(1);
-  await holder.locator(".comp-gear .item-hover").first().hover();
+  const equipment = page.locator(".comp-entry").first().locator(".comp-gear .item-hover");
+  await equipment.first().hover();
   await expect(recipe(page)).toContainText(/Chain Vest.*Chain Vest/s);
   await expect(page.locator(".champion-preview")).toHaveCount(0);
-  await holder.locator(".comp-gear .item-hover").nth(1).hover();
+  await equipment.nth(1).hover();
   await expect(recipe(page)).toContainText(/Chain Vest.*Negatron Cloak/s);
   await holder.hover();
   await expect(page.locator(".champion-preview")).toBeVisible();

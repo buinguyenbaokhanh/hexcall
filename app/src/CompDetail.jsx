@@ -1,8 +1,13 @@
-import React, { useEffect, useState } from "react";
-import { ArrowUpRight, BarChart3, LayoutGrid, Loader2, Sparkles, Swords, Users } from "lucide-react";
-import { carryOf } from "./boardAdvice.js";
+import React, { useEffect, useMemo, useState } from "react";
+import { reportedLevels } from "./compEvidence.js";
+import { levelPlans } from "./levelPlans.js";
+import { ArrowUpRight, BarChart3, LayoutGrid, Sparkles, Swords, Users } from "lucide-react";
+import { buildUnlocks, carryOf } from "./boardAdvice.js";
 import { FinalLevels, Matchups } from "./CompContext.jsx";
 import QuickStart from "./QuickStart.jsx";
+import BuildUnlocks from "./BuildUnlocks.jsx";
+import { LoadingDetail } from "./Loading.jsx";
+import LineupTraits from "./LineupTraits.jsx";
 import GuideTips from "./GuideTips.jsx";
 import UnitsPane from "./UnitsPane.jsx";
 import { ItemsPane, TraitsPane, StatsPane } from "./CompPanes.jsx";
@@ -52,10 +57,20 @@ export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, champio
   // Use the same sample in Quick Start, Stats and the final-level breakdown.
   // Missing results in an augment cut must not inherit the overall comp's finish.
   const total = view?.boards ?? comp.n;
-  const levels = view?.level_curve ?? (total === comp.n ? comp.levels : null) ?? [];
+  const levels = reportedLevels(comp, view);
   const commonFinish = levels.reduce((best, l) => !best || l.pct > best.pct ? l : best, null);
+  // Keep the trait comparison on the same board as Quick Start, including
+  // a custom swap or a level opened from the Advisor.
+  const plans = useMemo(() => view ? levelPlans({ comp, view, championMeta }) : [], [comp, view, championMeta]);
+  const current = plans.find(p => p.level === (plan.level || view?.lineup?.level))
+    || plans.find(p => p.observed) || plans.at(-1);
+  const option = plan.custom || current?.variants[plan.variant || 0] || current;
+  const lineup = option?.ids || view?.lineup?.units;
   const shared = { comp, stats, view, championMeta, traitMeta, itemMeta };
-  return (
+  return <>
+    {inGuide && pane !== "quick" && lineup && <LineupTraits sample={view} ids={lineup}
+      championMeta={championMeta} traitMeta={traitMeta} mainTrait={comp.main_trait?.name}
+      label={option && !option.observed ? "Selected Lineup Traits" : "Ranked Lineup Traits"} />}
     <div className="comp-detail">
       <div className="detail-tabs" role="group" aria-label="Build Guide">
         {groups.map(([label, ids, Icon]) => <button type="button" key={label} onClick={() => setPane(ids[0])}
@@ -70,24 +85,25 @@ export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, champio
           {active.map(id => <button type="button" key={id} onClick={() => setPane(id)}
             aria-pressed={id === pane}>{labels[id]}</button>)}
         </div>}
-        {loading && <p className="flex items-center gap-2 text-[12px] py-4" style={{ color: "var(--dim)" }}>
-          <Loader2 size={13} className="animate-spin" /> Loading Detail
-        </p>}
+        {loading && pane !== "levels" && pane !== "counters" && <LoadingDetail pane={pane} />}
+        {!loading && !view && pane === "quick" &&
+          <BuildUnlocks rules={buildUnlocks(comp)} expanded />}
         {!loading && !view && !["counters","levels","stats"].includes(pane) &&
           <p className="text-[12px] py-4" style={{ color: "var(--dim)" }}>
             Build details are unavailable for this sample.
             {retry && <button className="underline ml-2" onClick={retry}>Retry</button>}
           </p>}
         {view && !loading && <>
-          {pane === "quick" && <QuickStart {...shared} boardCode={boardCode} initialPlan={plan} commonFinish={commonFinish}
+          {pane === "quick" && <QuickStart {...shared} boardCode={boardCode} selection={plan} commonFinish={commonFinish}
+              plans={plans} plan={current} option={option}
               onPlan={setPlan} onCode={onCode} onShowLevels={() => setPane("levels")} />}
           {pane === "units" && <UnitsPane {...shared} onPickItem={id => { setItem(id); setPane("items"); }} />}
           {pane === "items" && <ItemsPane {...shared} initialItem={initialItem} initialHolder={initialHolder} selectedItem={item} onItemChange={setItem} />}
-          {pane === "traits" && <TraitsPane {...shared} />}
+          {pane === "traits" && <TraitsPane {...shared} lineup={lineup} level={current?.level} />}
           {pane === "augments" && <GuideTips {...shared} augmentMeta={augmentMeta} />}
         </>}
         {!loading && pane === "stats" && <StatsPane {...shared} view={view || {}} contested={contested} commonFinish={commonFinish} />}
-        {pane === "levels" && <FinalLevels levels={levels} view={view} championMeta={championMeta} />}
+        {pane === "levels" && <FinalLevels levels={levels} total={total} view={view} championMeta={championMeta} />}
         {pane === "counters" && <Matchups {...shared} counters={counters} onOpenComp={onOpenComp} />}
         {!inGuide && <div className="detail-actions">
           <button className="hc-control" onClick={() => onOpenComp({...comp, initialLevel:plan.level, initialPlan:plan,
@@ -98,5 +114,5 @@ export function CompPanels({ comp, stats, traitMeta = {}, itemMeta = {}, champio
         </div>}
       </div>
     </div>
-  );
+  </>;
 }

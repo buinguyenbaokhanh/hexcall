@@ -1,7 +1,7 @@
 import React from "react";
 import { Crown, Layers } from "lucide-react";
 import { UnitPortrait } from "./UnitsPane.jsx";
-import { pct } from "./table.jsx";
+import { levelPercent, unreportedBoards } from "./compEvidence.js";
 import "./comp-context.css";
 
 function SampleLineup({ view, championMeta }) {
@@ -23,23 +23,25 @@ function SampleLineup({ view, championMeta }) {
   </section>;
 }
 
-export function FinalLevels({ levels, view, championMeta }) {
+export function FinalLevels({ levels, total, view, championMeta }) {
   if (!levels?.length) return <p className="ug-note">No final levels reached the reporting threshold.</p>;
   const peak = Math.max(...levels.map((l) => l.pct));
+  const omitted = unreportedBoards(levels, total);
   return <div className="cc-levels">
     <section className="cc-card">
       <h3><Layers size={17} />Final Levels</h3>
-      {levels.length === 1 && peak === 1 ? (
+      {levels.length === 1 && levels[0].all ? (
         <p className="cc-only">Every sampled board finished at <strong>Level {levels[0].level}</strong> with an average placement of <strong>{levels[0].avg.toFixed(2)}</strong>.</p>
       ) : <>
       <div className="cc-level cc-label"><span>Level</span><span>Board Share</span><span>Avg. Place</span></div>
       {levels.map((l) => <div key={l.level} className="cc-level" data-peak={l.pct === peak}>
         <b>Lv. {l.level}</b>
-        <span><i><i style={{ width: pct(l.pct) }} /></i>{pct(l.pct)}</span>
+        <span><i><i style={{ width: l.pct * 100 + "%" }} /></i>{levelPercent(l.pct, l.all)}</span>
         <strong>{l.avg.toFixed(2)}</strong>
       </div>)}
       </>}
-      <p>Final boards only. Players who survive longer have more time to level up.</p>
+      {omitted > 0 && <p>{omitted.toLocaleString()} of {total.toLocaleString()} boards {omitted === 1 ? "has" : "have"} no reported level. Levels with fewer than 12 boards are omitted.</p>}
+      <p>These are finishing levels. Players who survive longer have more time to level up.</p>
     </section>
     {view && <SampleLineup view={view} championMeta={championMeta} />}
   </div>;

@@ -1,3 +1,4 @@
+import ActionButton from "./ActionButton.jsx";
 import { useListingState } from "./browse.jsx";
 import React, { useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Info, RefreshCw, Search, X, Zap } from "lucide-react";
@@ -108,15 +109,15 @@ function AugmentEntry({ row, hasRarity }) {
 function Pagination({ page, pages, onChange }) {
   if (pages <= 1) return null;
   return <div className="aug-pages">
-    <button className="icon-btn" disabled={page === 1} aria-label="Previous Page" onClick={() => onChange(page - 1)}>
+    <ActionButton className="icon-btn" disabled={page === 1} aria-label="Previous Page" onClick={() => onChange(page - 1)}>
       <ChevronLeft size={16} />
-    </button>
+    </ActionButton>
     <select aria-label="Augment Page" value={page} onChange={(e) => onChange(Number(e.target.value))}>
       {Array.from({ length: pages }, (_, i) => <option value={i + 1} key={i}>{i + 1} of {pages}</option>)}
     </select>
-    <button className="icon-btn" disabled={page === pages} aria-label="Next Page" onClick={() => onChange(page + 1)}>
+    <ActionButton className="icon-btn" disabled={page === pages} aria-label="Next Page" onClick={() => onChange(page + 1)}>
       <ChevronRight size={16} />
-    </button>
+    </ActionButton>
   </div>;
 }
 

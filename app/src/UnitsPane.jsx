@@ -1,6 +1,6 @@
 import React, { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Crown, Search, X } from "lucide-react";
-import { ChampionIcon, ItemIcon } from "./icons.jsx";
+import { ChampionIcon, ItemButton, ItemIcon } from "./icons.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { COST_COLORS, pct } from "./table.jsx";
 import { unitGuide } from "./unitGuide.js";
@@ -277,25 +277,28 @@ export default function UnitsPane({ view, championMeta, itemMeta = {}, onPickIte
                 return <Fragment key={u.id}>
                   <div className="ug-row" data-active={current} data-unit-id={u.id}>
                     <UnitPortrait unit={u} />
-                    <button className="ug-select" type="button" aria-pressed={current}
-                            onClick={() => choose(u)}>
-                      <span className="ug-name">
-                        <strong>{u.name}</strong>
-                        {u.role && <small>{u.role}</small>}
-                      </span>
-                      {holder ? <>
-                        <span>{count(holder.copies)}</span>
-                        <span>{item.total ? pct(holder.copies / item.total) : "—"}</span>
-                        <Result value={holder.avg} />
-                      </> : <>
-                        {u.carry ? <span className="ug-carry"><Crown size={13} /> Carry</span> :
-                          <span className={u.rate >= 0.9 ? "ug-core" : ""}>{u.rate == null ? "—" : <Frequency rate={u.rate} />}</span>}
-                        {three ? <Frequency rate={u.stars[3].pct} /> : <Stars level={u.tiers[0]?.[0]} />}
-                        <span className="ug-mini">{u.items.length ? u.items.slice(0, 3).map((it) =>
-                          <ItemIcon key={it.id} src={it.icon} name={it.name} size={24} meta={it.meta} />) : "—"}</span>
-                      </>}
-                      <ChevronRight className="ug-arrow" size={15} />
-                    </button>
+                    <div className="ug-row-content">
+                      <button className="ug-select" type="button" aria-pressed={current}
+                              onClick={() => choose(u)}>
+                        <span className="ug-name">
+                          <strong>{u.name}</strong>
+                          {u.role && <small>{u.role}</small>}
+                        </span>
+                        {holder ? <>
+                          <span>{count(holder.copies)}</span>
+                          <span>{item.total ? pct(holder.copies / item.total) : "—"}</span>
+                          <Result value={holder.avg} />
+                        </> : <>
+                          {u.carry ? <span className="ug-carry"><Crown size={13} /> Carry</span> :
+                            <span className={u.rate >= 0.9 ? "ug-core" : ""}>{u.rate == null ? "—" : <Frequency rate={u.rate} />}</span>}
+                          {three ? <Frequency rate={u.stars[3].pct} /> : <Stars level={u.tiers[0]?.[0]} />}
+                        </>}
+                        <ChevronRight className="ug-arrow" size={15} />
+                      </button>
+                      {!holder && <span className="ug-mini">{u.items.length ? u.items.slice(0, 3).map(it =>
+                        <ItemButton key={it.id} itemId={it.id} src={it.icon} name={it.name} meta={it.meta} />
+                      ) : "—"}</span>}
+                    </div>
                   </div>
                   {current && narrow && detail}
                 </Fragment>;

@@ -81,3 +81,84 @@ test("changing levels preserves board orientation and label preference", async (
     await expect(mirror).toHaveAttribute("aria-pressed", "true");
   }
 });
+
+test("Ranked Mode reserves the guide and rows while a phone or laptop waits for data", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hexcall:ranked", "1"));
+  let resume;
+  const gate = new Promise(resolve => { resume = resolve; });
+  await page.route("**/data/manifest.json", async route => { await gate; await route.continue(); });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const rail = page.locator(".sk-reference.rk-side");
+  const strip = page.locator(".sk-reference.rk-strip");
+  const row = page.locator(".sk-ranked").first();
+  await expect(rail).toBeVisible();
+  await expect(strip).toBeHidden();
+  await expect(rail.locator(".sk-board i")).toHaveCount(28);
+  const box = await row.boundingBox();
+  expect(box.x + box.width).toBeLessThan((await rail.boundingBox()).x);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(rail).toBeHidden();
+  await expect(strip).toBeVisible();
+  const phone = await row.boundingBox();
+  expect(phone.width).toBeGreaterThan(270);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  resume();
+  const ready = page.locator(".rk-row").first();
+  await expect(ready).toBeVisible();
+  await expect(page.locator(".sk-reference, .loading-boards")).toHaveCount(0);
+  expect((await ready.boundingBox()).width).toBeCloseTo(phone.width, 0);
+});
+
+test("inline and full guides reserve Quick Start space and replace the loading status", async ({ page }) => {
+  let resume;
+  const gate = new Promise(resolve => { resume = resolve; });
+  await page.route("**/data/comps/**/*", async route => { await gate; await route.continue(); });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  const row = page.locator(".comp-entry").first();
+  await row.locator(".comp-title button").click();
+  await expect(row.locator(".sk-detail")).toContainText("Loading Detail");
+  await expect(row.locator(".sk-priorities")).toBeVisible();
+  await button(row, "Full Build Guide").click();
+  const modal = page.getByRole("dialog");
+  await expect(modal.locator(".sk-detail")).toContainText("Loading Build Data");
+  await expect(modal.locator(".sk-board i")).toHaveCount(28);
+  const width = await modal.evaluate(el => el.offsetWidth);
+  resume();
+  await expect(modal.locator(".quick-start")).toBeVisible();
+  await expect(page.locator(".sk-detail")).toHaveCount(0);
+  expect(await modal.evaluate(el => el.offsetWidth)).toBe(width);
+  await page.keyboard.press("Escape");
+  await expect(row.locator(".quick-start")).toBeVisible();
+});
+
+for (const [layout, placeholder, result] of [
+  ["cards", ".sk-card", ".comp-entry"],
+  ["tiers", ".sk-tile", ".tier-tile"],
+]) {
+  test("loading respects the saved " + layout + " layout until Ranked Mode takes over", async ({ page }) => {
+    await page.addInitScript(id => localStorage.setItem("hexcall:comp-layout", id), layout);
+    let resume;
+    const gate = new Promise(resolve => { resume = resolve; });
+    await page.route("**/data/manifest.json", async route => { await gate; await route.continue(); });
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const first = page.locator(placeholder).first();
+    await expect(first).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const toggle = button(page, "Ranked Mode").first();
+    await toggle.click();
+    await expect(page.locator(".sk-ranked").first()).toBeVisible();
+    await expect(first).toHaveCount(0);
+    await toggle.click();
+    await expect(first).toBeVisible();
+    const width = await first.evaluate(el => el.offsetWidth);
+    resume();
+    const rendered = page.locator(result).first();
+    await expect(rendered).toBeVisible();
+    await expect(page.locator(".loading-lineups")).toHaveCount(0);
+    expect(await rendered.evaluate(el => el.offsetWidth)).toBe(width);
+  });
+}

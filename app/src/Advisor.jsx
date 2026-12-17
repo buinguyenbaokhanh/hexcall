@@ -6,14 +6,16 @@ import { AugmentIcon, ChampionIcon, ItemIcon, carryIdFromSig } from "./icons.jsx
 import { EntryHover, Pairings } from "./Pairings.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { CompName, Playstyle } from "./CompLabels.jsx";
+import { compRate, sampleEvidence } from "./compEvidence.js";
 import { lineupProfile, lineupUnits, matchesSearch, metricColor, normalize, playstyle, matchesStyle, styleOptions, searchTerm } from "./compRanking.js";
-import { GamePanel, GameAdvice, useGame } from "./AdvisorBoard.jsx";
-import { hasGame, matchesForPlan, rankForGame } from "./boardAdvice.js";
+import { GamePanel, GameAdvice } from "./AdvisorBoard.jsx";
+import { buildUnlocks, hasGame, matchesForPlan, rankForGame } from "./boardAdvice.js";
 import { rankComps, pivotAdvice, augmentTypes, fitScore } from "./fit.jsx";
 import { TeamCodeButton } from "./TeamCodeButton.jsx";
 import "./advisor.css";
 import Planner from "./Planner.jsx";
 import BuildExplanation from "./BuildExplanation.jsx";
+import BuildUnlocks from "./BuildUnlocks.jsx";
 
 const RARITY = { Silver: "#bbccde", Gold: "#ffcf76", Prismatic: "#96eddf" };
 const STAGES = ["2-1", "3-2", "4-2"];
@@ -170,20 +172,30 @@ function BuildPlan({ comp, itemMeta, stats }) {
   );
 }
 
-function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game, pivotFrom, trait, explanation }) {
+function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game, pivotFrom, trait, explanation, recommended }) {
   const carry = comp.board?.find((u) => u.carry);
   const carryId = carry?.id || carryIdFromSig(comp.sig);
   const p = comp.profile;
+  const top4 = compRate(comp, "top4_rate");
+  const { label, caution } = sampleEvidence(comp);
   const traitRate = trait && comp.traits?.find((t) => (t.display || stats.trait_names?.[t.name]) === trait)?.pct;
   return (
     <article className="advisor-board advisor-panel" data-featured={featured || undefined}>
       <div className="advisor-line">
-        <button className="advisor-open" onClick={() => onOpen(comp)} aria-label={`View Build for ${comp.name}`}>
+        <button className="advisor-open" onClick={() => onOpen(comp)} aria-label={`View Build for ${comp.name}`}
+          aria-description={caution || undefined}>
           <ChampionIcon unitId={carryId} src={championMeta[carryId]?.icon || carry?.icon || stats.champion_icons?.[carryId]}
                         name={carry?.name || stats.champion_names?.[carryId] || comp.name} size={42} />
           <span>
             <strong><CompName comp={comp} /> <ArrowUpRight size={14} /></strong>
-            <small><Playstyle comp={comp} /> <b style={{ color: metricColor("top4_rate", comp.top4_rate) }}>{(comp.top4_rate * 100).toFixed(1)}%</b> Top 4 · {comp.n.toLocaleString()} Boards</small>
+            <small className="advisor-metrics">
+              <Playstyle comp={comp} />
+              <span><b style={{ color: metricColor("top4_rate", top4) }}>
+                {Number.isFinite(top4) ? (top4 * 100).toFixed(1) + "%" : "—"}
+              </b> Top 4</span>
+              <span>{comp.n.toLocaleString()} Final Boards</span>
+              {label && <span className="advisor-evidence" title={caution}>{label}</span>}
+            </small>
             {Number.isFinite(traitRate) && <small>{trait} appears on {(traitRate * 100).toFixed(1)}% of these boards</small>}
           </span>
         </button>
@@ -204,6 +216,7 @@ function CompCard({ comp, stats, onOpen, featured, itemMeta, championMeta, game,
         </div>}
         <TeamCodeButton code={comp.lineup_code || comp.team_code} />
       </div>
+      {!recommended && <BuildUnlocks rules={buildUnlocks(comp, game, comp.match?.gear?.map(r => r.holder.id))} />}
       {explanation}
       {comp.match && <GameAdvice {...{ comp, game, stats, championMeta, itemMeta, featured, pivotFrom, onOpen }} />}
       {featured && <>
@@ -291,7 +304,7 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
       </p>}
       {!comps.length && <p className="advisor-empty">No comps in this sample. Try a different sample above.</p>}
       {best ? <>
-        <CompCard key={best.sig} comp={best} {...cardProps} featured
+        <CompCard key={best.sig} comp={best} {...cardProps} featured recommended={recommended}
           explanation={!recommended && <BuildExplanation comp={best} runnerUp={(custom ? ranked : matches)[1]}
             {...{ stats, itemMeta, championMeta, game, analysis, excluded }} />} />
         {advice && <p className="advisor-note">
@@ -313,7 +326,7 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
       </> : ranked.slice(0, 3).map((c) => <CompCard key={c.sig} comp={c} {...cardProps} />)}
       {best && <div className="advisor-note"><Info size={15} /><p>
         {game.items.length > 0 && "Coverage counts distinct items that fit into the lineup’s slots. Fit considers how often each holder used the item, their placement and your optional inputs. "}
-        The comp’s Avg. Place and Top 4 cover all its boards.{picks.length > 0 && " Augment fit is inferred from descriptions."}
+        Avg. Place and Top 4 include all final boards for the comp, even with different items or champions.{picks.length > 0 && " Augment fit is inferred from descriptions."}
       </p></div>}
     </section>
   );
@@ -516,15 +529,13 @@ function Draft({ entries, storageKey, ...props }) {
   </div>;
 }
 
-export default function Advisor({ inventory, stats, augmentMeta, itemMeta = {}, championMeta = {}, traitMeta, onOpenComp, catalogLoading, onRetry, itemsLoading, retryItems }) {
+export default function Advisor({ inventory, storageKey, game, change, stats, augmentMeta, itemMeta = {}, championMeta = {}, traitMeta, onOpenComp, catalogLoading, onRetry, itemsLoading, retryItems }) {
   const ctx = useMemo(() => ({
     championNames: stats.champion_names || {},
     traitNames: { ...stats.trait_names, ...Object.fromEntries(
       Object.entries(traitMeta || {}).map(([key, m]) => [key, m.name || key])) },
   }), [stats, traitMeta]);
   const entries = useMemo(() => catalogue(augmentMeta, ctx), [augmentMeta, ctx]);
-  const storageKey = `hexcall:advisor:${stats.tft_set || stats.patch}`;
-  const { game, change } = useGame(storageKey, inventory);
   const open = comp => onOpenComp(Number(game.level) >= 4 ? { ...comp, initialLevel: Number(game.level) } : comp);
   return <Draft key={storageKey} storageKey={storageKey} entries={entries}
     {...{ ctx, stats, itemMeta, championMeta, game, change, inventory, catalogLoading, onRetry, itemsLoading, retryItems }}

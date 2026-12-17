@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 test("the sample selector and comp filters use title case", async ({ page }) => {
   const samples = page.getByLabel("Ranked Match Sample", { exact: true });
   await expect(samples.locator('option[value="global-all"]')).toHaveText("All Regions, All Ranks");
-  await expect(page.getByPlaceholder("Comp, Champion, Trait or Item", { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Filter Current Comps", { exact: true })).toBeVisible();
   await expect(button(page, "All Tiers")).toBeVisible();
   await expect(page.getByLabel("Playstyle").locator("option:checked")).toHaveText("All Styles");
   await expect(page.getByLabel("Minimum Boards").locator("option:checked")).toHaveText("All Samples");
@@ -93,7 +93,8 @@ test("More opens a mobile directory without invoking search", async ({ page }) =
   await page.setViewportSize({ width: 375, height: 770 });
   await button(page, "More").click();
   const menu = page.getByRole("dialog", { name: "Browse HexCall" });
-  await expect(menu.getByRole("link")).toHaveCount(8);
+  await expect(menu.getByRole("link")).toHaveCount(9);
+  await expect(menu.getByRole("link", { name: "Saved Comps", exact: true })).toHaveAttribute("href", "#/saved");
   await expect(menu.getByRole("link", { name: "Build Advisor" })).toHaveCount(1);
   await expect(page.getByRole("searchbox")).toHaveCount(0);
   await menu.getByRole("link", { name: "Traits", exact: true }).click();

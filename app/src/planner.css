@@ -12,8 +12,8 @@
 }
 .ip-sort select { scroll-margin-block: calc(var(--header) + 12px) 95px; }
 .item-planner {
-  --ip-active: color-mix(in srgb, var(--accent) 9%, var(--surface));
-  --ip-border: color-mix(in srgb, var(--accent) 48%, var(--line));
+  --ip-active: var(--selected-fill);
+  --ip-border: var(--selected-edge);
   --ip-pad: clamp(12px, 1.5vw, 20px);
   container-type: inline-size;
   display: grid;
@@ -98,7 +98,7 @@
 .ip-tabs { display: grid; grid-template-columns: 1fr .85fr 1fr; padding: 4px; background: var(--bg); border-radius: 9px; }
 .ip-tabs button { display: flex; justify-content: center; align-items: center; gap: 5px; padding: 7px 2px; color: var(--dim); font-size: 12px; font-weight: 600; border-radius: 6px; }
 .ip-tabs button:hover { color: var(--text); }
-.ip-tabs button[aria-pressed=true] { background: var(--ip-active); color: var(--accent); }
+.ip-tabs button[aria-pressed=true] { background: var(--selected-fill); box-shadow: var(--selected-ring); color: var(--accent); }
 .ip-tabs span { min-width: 19px; padding: 2px 4px; font-size: 11px; color: var(--muted); border-radius: 5px; background: var(--raised); }
 .ip-tabs [aria-pressed=true] span { color: var(--bg); background: var(--accent); }
 .ip-search {

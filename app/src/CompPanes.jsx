@@ -5,6 +5,7 @@ import { ChampionButton } from "./ChampionPeek.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { COST_COLORS, num, pct } from "./table.jsx";
 import { matchesSearch, metricColor } from "./compRanking.js";
+import { levelPercent, modalTrait } from "./compEvidence.js";
 import "./comp-insights.css";
 
 function Place({ value, average }) {
@@ -176,7 +177,7 @@ export function ItemsPane({ view, itemMeta, championMeta, initialItem, initialHo
   );
 }
 
-export function TraitsPane({ view, traitMeta, championMeta }) {
+export function TraitsPane({ view, traitMeta, championMeta, comp, lineup, level }) {
   // The pipeline reports a modal count and its average, not an all-count
   // average. Pair each placement only with its corresponding count.
   const entries = (view.traits || []).map(t => ({
@@ -184,8 +185,10 @@ export function TraitsPane({ view, traitMeta, championMeta }) {
     caption: pct(t.pct) + " of Boards",
   }));
   if (!entries.length) return <p className="ci-note">No trait counts are available for these boards.</p>;
-  // Unique one-unit traits often lead the list. Open a comparison if available.
-  const first = entries.find(t => t.levels?.length > 1) || entries[0];
+  const first = entries.find(t => t.name === comp.main_trait?.id || t.label === comp.main_trait?.name)
+    || entries.find(t => t.levels?.length > 1) || entries[0];
+  const displayed = lineup?.length && lineup.every(id => Array.isArray(championMeta[id]?.traits))
+    ? [...new Set(lineup)].map(id => championMeta[id]) : null;
   const badge = (t, size) => (
     <TraitBadge name={t.label} meta={traitMeta?.[t.name]} size={size} showName={false} />
   );
@@ -193,26 +196,38 @@ export function TraitsPane({ view, traitMeta, championMeta }) {
     <Browser kind="Trait" entries={entries} first={first.key} columns={["Most Used", "Active On"]}
              row={t => <>
                <span>{badge(t, 23)}{t.label}</span>
-               <span>{t.units}</span>
+               <span>{t.units}{t.label === "K/DA" && "★"}</span>
                <span className="ci-volume">{pct(t.pct)}
                  <span className="ci-track"><span style={{ width: pct(t.pct) }} /></span>
                </span>
              </>}>
       {trait => {
         const champions = (view.units || []).filter(u => championMeta?.[u.id]?.traits?.includes(trait.label));
+        const matching = displayed?.filter(u => u.traits.includes(trait.label));
+        const modal = modalTrait(trait, view.boards);
         return <>
           <div className="ci-title">
             {badge(trait, 36)}
             <div>
               <h3>{trait.label}</h3>
-              <p>Active on {trait.caption.toLowerCase()}</p>
+              <p>Active on {trait.caption.toLowerCase()} across all reported counts</p>
             </div>
           </div>
-          {trait.levels?.filter(l => l.units === trait.units).map(l => (
-            <p className="ci-answer" key={l.units}>
-              <strong>{l.units} {trait.label}</strong> was most common, appearing on <b>{num(l.n)} of {num(view.boards)}</b> boards ({pct(l.pct)}).
-            </p>
-          ))}
+          {modal && <div className="ci-answer ci-trait-scope">
+            {matching && <div>
+              <span>Displayed Lineup{level && " · Lv. " + level}</span>
+              <strong>{matching.length} {trait.label} {matching.length === 1 ? "champion" : "champions"}</strong>
+              {matching.map(u => u.name).join(" · ") || "No matching champions"}
+            </div>}
+            <div>
+              <span>This Comp · Final Boards</span>
+              <strong>{modal.units}{trait.label === "K/DA" && "★"} {trait.label} most common</strong>
+              {num(modal.n)} of {num(view.boards)} boards ({pct(modal.pct)})
+            </div>
+          </div>}
+          {matching && <p className="ci-note ci-count-help">{trait.label === "K/DA"
+            ? "The lineup shows natural K/DA members. Ranked totals count their combined stars, including Sona if she chooses K/DA."
+            : "The lineup counts champions. Ranked totals include other lineups, emblems and trait bonuses."}</p>}
           {champions.length > 0 && (
             <div className="ci-team">
               <span>Common Units</span>
@@ -220,19 +235,19 @@ export function TraitsPane({ view, traitMeta, championMeta }) {
             </div>
           )}
           <div className="ci-row ci-label">
-            <span>Trait Count</span><span>Boards</span><span>Share</span><span>Avg. Place</span>
+            <span>{trait.label === "K/DA" ? "Total Stars" : "Trait Count"}</span><span>Boards</span><span>Share</span><span>Avg. Place</span>
           </div>
           {(trait.levels || []).map(l => (
             <div className="ci-row ci-level" data-modal={l.units === trait.units} key={l.units}>
               <span>
-                <strong>{l.units}</strong>
+                <strong>{l.units}{trait.label === "K/DA" && "★"}</strong>
                 <span className="ci-track"><span style={{ width: pct(l.pct) }} /></span>
               </span>
-              <span>{num(l.n)}</span><span>{pct(l.pct)}</span>
+              <span>{num(l.n)}</span><span>{pct(l.n / view.boards)}</span>
               <Place value={l.avg} average={view.avg_placement} />
             </div>
           ))}
-          <p className="ci-note">Trait counts can differ from the number of champions. Counts seen on fewer than 12 boards are omitted, including from the active rate.</p>
+          <p className="ci-note">Counts seen on fewer than 12 boards are omitted, including from the active rate.</p>
         </>;
       }}
     </Browser>
@@ -313,15 +328,17 @@ function SharedCarry({ stats, comp, view }) {
 export function StatsPane({ view, comp, stats, contested = [], commonFinish }) {
   const hist = view.placements || [];
   const total = view.boards ?? comp.n;
-  const filtered = comp.n != null && total !== comp.n;
+  const filtered = view.carry_changed != null || (comp.n != null && total !== comp.n);
   const contestedRate = Math.min(1, contested.reduce((sum, c) => sum + (c.others > 0 ? c.pct : 0), 0));
   const avg = view.avg_placement ?? comp.avg_placement;
   return (
     <div className="ci">
       <div className="ci-context">
         <Layers3 size={17} aria-hidden />
-        <p>{commonFinish?.level > 0 && <strong>{commonFinish.pct === 1 ? "All " + num(total) + " boards" : pct(commonFinish.pct) + " of " + num(total) + " boards"} finished at level {commonFinish.level}. </strong>}
-          Results describe final boards. Players who aimed for this comp and missed it may be absent.</p>
+        <p><strong>{commonFinish?.level > 0 ? <>
+          {commonFinish.all ? "All " + num(total) + " boards" : levelPercent(commonFinish.pct) + " of " + num(total) + " boards"} finished at level {commonFinish.level}.
+        </> : num(total) + " final boards."}</strong>{" "}
+          Results include lineup variants with the same carry and main trait. They can’t tell you how often players who aimed for this comp reached it.</p>
       </div>
       <div className="ci-grid ci-stats">
         <section className="ci-panel">

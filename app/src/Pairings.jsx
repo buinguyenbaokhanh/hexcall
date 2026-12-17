@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useMemo } from "react";
-import { Hexagon, Sparkles, Swords } from "lucide-react";
+import React, { createContext, useContext, useMemo, useState } from "react";
+import { ChevronDown, Hexagon, Sparkles, Swords } from "lucide-react";
 import { HoverCard } from "./HoverCard.jsx";
 import { fitScore } from "./fit.jsx";
 import { augmentMatches } from "./augmentMatches.js";
@@ -65,8 +65,7 @@ function entity(data, kind, id) {
   };
 }
 
-export function Pairings({ kind, id }) {
-  const data = useContext(Data);
+function pairGroups(data, kind, id) {
   if (!id || !data) return null;
   const { stats } = data;
   const observed = stats.pairings?.[kind]?.[id] || {};
@@ -92,23 +91,30 @@ export function Pairings({ kind, id }) {
         </>}
       </span>);
     }
-    if (rows.length) (measured ? ranked : suggested).push(
-      <span className="pair-group" key={type}>
-        <span className="pair-label"><Icon size={13} aria-hidden />{title}</span>
-        <span className="pair-rows">{rows}</span>
-      </span>
-    );
+    if (rows.length) (measured ? ranked : suggested).push({ type, title, Icon, rows });
   }
+  return { ranked, suggested, noPicks };
+}
+
+function PairList({ kind, groups, brief = false }) {
+  if (!groups) return null;
+  const { ranked, suggested, noPicks } = groups;
+  const renderGroup = ({ type, title, Icon, rows }) => (
+    <span className="pair-group" key={type}>
+      <span className="pair-label"><Icon size={13} aria-hidden />{title}</span>
+      <span className="pair-rows">{brief ? rows[0] : rows}</span>
+    </span>
+  );
   return <>
     {!!ranked.length && <span className="pair-block pair-ranked">
       <span className="pair-heading"><strong>Frequently Paired</strong><span>Boards</span><span>Win Rate</span></span>
-      {ranked}
-      <span className="pair-note">Win rate is the share of boards with both that placed first. Items can be on different champions.</span>
+      {ranked.map(renderGroup)}
+      {!brief && <span className="pair-note">Win rate shows how often final boards with both took first across all comps. Items can be on different champions.</span>}
     </span>}
     {!!suggested.length && <span className="pair-block pair-ideas" data-single={kind !== "augments"}>
       <strong>{kind === "augments" ? "Suggested Pairings" : "Suggested Augments"}</strong>
-      {suggested}
-      <span className="pair-note">Based on effects and team builds. Ranked matches omit augment picks.</span>
+      {suggested.map(renderGroup)}
+      {!brief && <span className="pair-note">Based on effects and team builds. Ranked matches omit augment picks.</span>}
     </span>}
     {!suggested.length && !ranked.length && kind === "augments" &&
       <span className="pair-note">{noPicks ? "No clear matches for this effect. Ranked games don’t report augment picks."
@@ -116,7 +122,13 @@ export function Pairings({ kind, id }) {
   </>;
 }
 
-function Preview({ kind, id, name, src, meta, children }) {
+export function Pairings({ kind, id }) {
+  const data = useContext(Data);
+  return <PairList kind={kind} groups={pairGroups(data, kind, id)} />;
+}
+
+function Preview({ kind, id, name, src, meta, children, tipId }) {
+  const [expanded, setExpanded] = useState(false);
   const data = useContext(Data);
   const key = id || data?.lookup[kind](name, src || meta?.icon);
   const entry = meta || data?.meta[kind][key];
@@ -125,21 +137,34 @@ function Preview({ kind, id, name, src, meta, children }) {
   const total = results.reduce((sum, r) => sum + (r.n || 0), 0);
   const win = total > 0 && results.every(r => Number.isFinite(r.win_rate))
     ? results.reduce((sum, r) => sum + r.n * r.win_rate, 0) / total : null;
+  const groups = pairGroups(data, kind, key);
+  const available = groups && [...groups.ranked, ...groups.suggested];
+  // Show one entry from each category first. A measured pair and a
+  // suggested pairing must never share a win rate or a table heading.
+  const more = available?.reduce((sum, group) => sum + group.rows.length - 1, 0);
   return <>
-    <span className="pair-title">
-      <Art src={entry?.icon || src} kind={kind} />
-      <span><strong>{entry?.name || name}</strong>
-        {total > 0 && <small>{number(total)} Boards{kind === "traits" ? " · All Active Levels" : ""}</small>}
-        {kind === "augments" && entry?.rarity && <small>{entry.rarity} Augment</small>}
+    <span role="tooltip" id={tipId} data-brief={!expanded}>
+      <span className="pair-title">
+        <Art src={entry?.icon || src} kind={kind} />
+        <span><strong>{entry?.name || name}</strong>
+          {total > 0 && <small><span className="pair-scope">All Comps</span> · {number(total)} Ranked Boards</small>}
+          {total > 0 && kind === "traits" && <small>Reported active levels combined</small>}
+          {kind === "augments" && entry?.rarity && <small>{entry.rarity} Augment</small>}
+        </span>
+        {win != null && <span className="pair-win"><b>{percent(win)}</b><small>Win Rate</small></span>}
       </span>
-      {win != null && <span className="pair-win"><b>{percent(win)}</b><small>Win Rate</small></span>}
+      {children || (entry?.description && <span className="pair-effect">{entry.description}</span>)}
+      <PairList kind={kind} groups={groups} brief={!expanded} />
     </span>
-    {children || (entry?.description && <span className="pair-effect">{entry.description}</span>)}
-    <Pairings kind={kind} id={key} />
+    {!!available?.length && <button className="pair-toggle" type="button" aria-expanded={expanded}
+      aria-controls={tipId} onClick={() => setExpanded(!expanded)}>
+      {expanded ? "Show Summary" : more ? "Show " + more + " More Pairing" + (more === 1 ? "" : "s") : "Pairing Details"}
+      <ChevronDown size={15} aria-hidden />
+    </button>}
   </>;
 }
 
 export function EntryHover({ kind, id, name, src, meta, detail, ...props }) {
   return <HoverCard {...props}
-    card={<Preview {...{ kind, id, name, src, meta }}>{detail}</Preview>} />;
+    card={tipId => <Preview {...{ kind, id, name, src, meta, tipId }}>{detail}</Preview>} />;
 }

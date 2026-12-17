@@ -21,8 +21,7 @@
 .ci-pick:is(:hover,:focus-visible) > svg { transform: translateX(2px); }
 .ci-pick:hover { background: var(--raised); }
 .ci-pick[aria-pressed=true], .ci-row[aria-current=true] {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 4%, transparent));
-  box-shadow: inset 3px 0 var(--accent);
+  background: var(--selected-fill); box-shadow: var(--selected-ring), inset 3px 0 var(--accent);
 }
 .ci-pick[aria-pressed=true] > :is(:first-child,svg), .ci-row[aria-current=true] .ci-champ, .ci-level[data-modal=true] > :first-child { color: var(--accent); }
 .ci-pick:focus-visible { outline-offset: -3px; }
@@ -148,3 +147,9 @@
   .ci-recipe, .ci-team, .ci-title, .ci-note { padding-inline: 10px; }
   .ci-recipe span { font-size: 11px; }
 }
+
+.ci-trait-scope { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 173px), 1fr)); gap: 12px; }
+.ci-trait-scope span { display: block; color: var(--muted); font-weight: 530; }
+.ci-trait-scope strong { display: block; margin: 3px 0; font-size: 14px; font-weight: 650; }
+.ci-trait-scope div + div strong { color: var(--text); }
+.ci-count-help { padding-top: 0; text-wrap: pretty; }

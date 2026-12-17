@@ -52,7 +52,6 @@ test("the overview counts champions and previews contributors alongside measured
   await expect(summary.locator('[data-contributor="true"]')).toHaveCount(3);
   await page.keyboard.press("Escape");
   await expect(tip).toHaveCount(0);
-  await summary.locator(".comp-title button").click();
   await expect(summary.locator(".trait-label")).toHaveCount(4);
   await expect(badge(summary, "Bodyguard").locator(".trait-count")).toHaveText("3");
   await expect(badge(summary, "Juggernaut").locator(".trait-count")).toHaveText("2");
@@ -76,12 +75,11 @@ test("tier and card views share traits with the full guide", async ({ page }) =>
 
 test("trait labels fit their lineups and the toggle stays beside the last trait", async ({ page }) => {
   const summary = page.locator(".comp-summary");
-  await summary.locator(".comp-title button").click();
-  const groups = page.locator('.comp-summary .lineup-traits, .qs-option[data-active="true"] .lineup-traits');
-  await expect(groups).toHaveCount(2);
-  for (const width of [320, 390, 1280, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const group of await groups.all()) {
+  const toggleRow = summary.locator(".comp-title button");
+  for (const group of [summary.locator(".lineup-traits"), page.locator(".quick-start .lineup-traits")]) {
+    for (const width of [320, 390, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(group).toBeVisible();
       const fits = await group.evaluate(el => {
         const bounds = el.getBoundingClientRect();
         return [...el.querySelectorAll(".lineup-trait")].every(button => {
@@ -93,8 +91,8 @@ test("trait labels fit their lineups and the toggle stays beside the last trait"
       });
       expect(fits, `Trait labels at ${width}px`).toBe(true);
     }
+    await toggleRow.click();
   }
-  await summary.locator(".comp-title button").click();
   await button(page, "Tier View").click();
   const tile = page.locator(".tier-tile");
   for (const name of ["Show 2 More Traits", "Show Fewer Traits"]) {
@@ -110,27 +108,37 @@ test("trait labels fit their lineups and the toggle stays beside the last trait"
 
 test("Quick Start traits follow the displayed level and custom swaps independently of the overview", async ({ page }) => {
   await page.locator(".comp-title button").click();
-  const active = page.locator('.qs-option[data-active="true"]');
+  const quick = page.locator(".quick-start");
+  const active = quick.locator(".lineup-traits");
   await expect(badge(active, "K/DA").locator(".trait-count")).toHaveText("5");
-  await button(page, "Plan Level 4").click();
-  await expect(page.locator(".qs-option .lineup-traits")).toHaveCount(3);
-  for (const opener of await page.locator(".qs-option").all()) {
-    const kda = (await opener.locator(".qs-name").allTextContents()).filter(name => kdaNames.has(name));
-    await expect(badge(opener, "K/DA").locator(".trait-count")).toHaveText(String(kda.length));
+  for (const level of [4, 5, 6]) {
+    await button(quick, "Level " + level).click();
+    await expect(active).toHaveAccessibleName("Level " + level + " Traits");
+    const champions = await quick.locator("button.position-hex").evaluateAll(nodes =>
+      nodes.map(n => n.getAttribute("aria-label").split(",")[0]));
+    expect(champions).toHaveLength(level);
+    const kda = champions.filter(name => kdaNames.has(name));
+    await expect(badge(active, "K/DA").locator(".trait-count")).toHaveText(String(kda.length));
   }
-  await button(page, "Plan Level 7").click();
-  const alternative = page.locator(".qs-option").filter({ has: button(page, "Alternative 1") });
-  await badge(alternative, "K/DA").click();
-  await expect(button(page, "Ranked Example")).toHaveAttribute("aria-pressed", "true");
+  await button(quick, "Level 7").click();
+  await expect(active).toHaveAccessibleName("Ranked Lineup Traits");
+  await badge(active, "K/DA").hover();
+  await expect(quick.locator('button.position-hex[data-contributor="true"]')).toHaveCount(5);
+  await expect(quick.locator('button.position-hex[data-contributor="false"]')).toHaveCount(2);
+  await expect(quick.locator(".qs-board-source")).toHaveText("Ranked Example");
   await page.keyboard.press("Escape");
+  await expect(quick.locator("button.position-hex[data-contributor]")).toHaveCount(0);
+  await expect(quick.locator(".qs-board-source")).toHaveText("Ranked Example");
   await button(page, "Custom Board").click();
   await page.getByLabel("Champion to Replace").selectOption("DA_Leona19");
   await button(page, "Swap in Alistar").click();
-  const editor = page.locator(".qs-build > .lineup-traits");
-  await expect(badge(editor, "K/DA").locator(".trait-count")).toHaveText("4");
-  await expect(badge(editor, "Bodyguard").locator(".trait-count")).toHaveText("2");
+  await expect(active).toHaveAccessibleName("Custom Lineup Traits");
+  await expect(badge(active, "K/DA").locator(".trait-count")).toHaveText("4");
+  await expect(badge(active, "Bodyguard").locator(".trait-count")).toHaveText("2");
   await button(page, "Done Editing").click();
   await expect(badge(active, "K/DA").locator(".trait-count")).toHaveText("4");
+  await expect(page.locator(".comp-entry .lineup-traits")).toHaveCount(1);
+  await page.locator(".comp-title button").click();
   await expect(badge(page.locator(".comp-summary"), "K/DA").locator(".trait-count")).toHaveText("5");
 });
 

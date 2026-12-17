@@ -2,20 +2,26 @@ import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, ChevronDown, GitCompareArrows, Sparkles } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { CompName, Playstyle } from "./CompLabels.jsx";
+import { compRate, sampleEvidence } from "./compEvidence.js";
 import { metricColor } from "./compRanking.js";
 import { adjustCounts, componentList } from "./inventory.js";
 import BuildExplanation from "./BuildExplanation.jsx";
+import BuildUnlocks from "./BuildUnlocks.jsx";
+import { buildUnlocks } from "./boardAdvice.js";
 import "./recommended-build.css";
 
 function Results({ comp }) {
-  return <span className="rb-results" role="group" aria-label="Comp Results">
+  const top4 = compRate(comp, "top4_rate");
+  const { label, caution } = sampleEvidence(comp);
+  return <span className="rb-results" role="group" aria-label="Comp Results" aria-description={caution || undefined}>
     <span><small>Avg. Place</small><b style={{ color: metricColor("avg_placement", comp.avg_placement) }}>
       {comp.avg_placement?.toFixed(2) ?? "—"}
     </b></span>
-    <span><small>Top 4 Rate</small><b style={{ color: metricColor("top4_rate", comp.top4_rate) }}>
-      {Number.isFinite(comp.top4_rate) ? (100 * comp.top4_rate).toFixed(1) + "%" : "—"}
+    <span><small>Top 4 Rate</small><b style={{ color: metricColor("top4_rate", top4) }}>
+      {Number.isFinite(top4) ? (100 * top4).toFixed(1) + "%" : "—"}
     </b></span>
-    <span><small>Comp Boards</small><b>{comp.n?.toLocaleString() ?? "—"}</b></span>
+    <span><small>Final Boards</small><b>{comp.n?.toLocaleString() ?? "—"}</b></span>
+    <small className="rb-scope">Across Comp Variants{label && <> · <span title={caution}>{label}</span></>}</small>
   </span>;
 }
 
@@ -60,6 +66,7 @@ export default function RecommendedBuild({ comp, plan, plans, ranked, ready, ran
   const item = id => itemMeta[id]?.name || stats.item_names?.[id] || id;
   const short = id => components.find(c => c.id === id)?.short || item(id);
   const assignments = plan ? plan.crafts : comp.match.gear;
+  const unlocks = buildUnlocks(comp, game, assignments.map(row => row.holder.id));
   const first = assignments[0];
   const recipe = itemMeta[first.id]?.recipe || [];
   const remaining = plan ? plan.left : first.held ? have : adjustCounts(have, recipe, -1);
@@ -103,7 +110,7 @@ export default function RecommendedBuild({ comp, plan, plans, ranked, ready, ran
           <ArrowRight size={19} aria-hidden />
           <ChampionIcon src={championMeta[row.holder.id]?.icon || stats.champion_icons?.[row.holder.id]}
             name={unit(row.holder.id)} size={42} />
-          <span><small>Give To</small><strong>{unit(row.holder.id)}</strong></span>
+          <span><small>{unlocks.some(rule => rule.id === row.holder.id) ? "If Unlocked" : "Give To"}</small><strong>{unit(row.holder.id)}</strong></span>
         </span>)}
         <ChevronDown size={16} aria-hidden />
       </button>
@@ -113,6 +120,7 @@ export default function RecommendedBuild({ comp, plan, plans, ranked, ready, ran
         <span>·</span>
         {spare ? <>Leaves <b>{spare}</b></> : first.held ? "No loose components" : "Uses all components"}
       </div>
+      <BuildUnlocks rules={unlocks} />
       <div className="rb-actions">
         {canCompare && <button type="button" className="rb-compare" ref={toggle}
           aria-expanded={compare} aria-controls={compareId} onClick={() => setCompare(!compare)}>

@@ -19,11 +19,6 @@ export function useChampionPreview(unitId, name, unit) {
       // Only actual pointer motion should open a card and take over Escape.
       onPointerMove: (e) => {
         if (e.pointerType === "touch") return;
-        if (e.target.closest(".comp-gear .item-hover")) {
-          hovered.current = null;
-          actions.leave();
-          return;
-        }
         if (hovered.current === unitId) return;
         if (inspect(e, false, { x: e.clientX, y: e.clientY })) hovered.current = unitId;
       },

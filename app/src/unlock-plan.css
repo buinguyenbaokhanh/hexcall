@@ -1,0 +1,50 @@
+.unlock-plan {
+  background: linear-gradient(115deg, #ffcf760a, transparent), var(--surface);
+  border: 1px solid #5c4c32; border-radius: 11px; padding: 0 13px; font-size: 13px;
+  color: var(--dim); line-height: 1.48; overflow-wrap: anywhere;
+}
+.unlock-plan header, .unlock-plan summary, .unlock-plan button {
+  display: flex; align-items: center; gap: 7px; min-height: 40px;
+}
+.unlock-plan header { color: #ffda8f; flex-wrap: wrap; }
+.unlock-plan h4 { font-weight: 680; font-size: 14px; }
+.unlock-plan header button { margin-left: auto; }
+.unlock-plan > details { border-top: 1px solid var(--line); }
+.unlock-plan summary { cursor: pointer; list-style: none; padding: 7px 0; }
+.unlock-plan summary::-webkit-details-marker { display: none; }
+.unlock-plan summary span { flex: 1; }
+.unlock-plan summary svg { margin-left: auto; flex-shrink: 0; }
+.unlock-plan details[open] > summary svg { transform: rotate(180deg); }
+.unlock-plan summary strong { color: var(--text); margin-right: 8px; }
+.unlock-plan summary small { color: #ffda8f; margin-right: 8px; font-size: 11px; font-weight: 630; }
+.unlock-plan summary:hover, .unlock-plan button, .collab-picker summary { color: var(--accent); }
+.unlock-plan button { font-size: 12px; font-weight: 640; }
+.unlock-plan button:disabled { opacity: .5; }
+.unlock-hint { font-size: 12.5px; padding: 0 0 9px; }
+.unlock-hint p + p { margin-top: 5px; }
+.unlock-steps { display: grid; gap: 6px; padding-left: 19px; list-style: decimal; }
+.unlock-steps li::marker { color: #ffda8f; font-weight: 670; }
+.unlock-steps strong { color: var(--text); }
+.unlock-plan footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; padding: 8px 0; }
+.collab-picker { margin-top: 5px; }
+.collab-picker > div { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 7px; }
+.collab-picker select { min-width: 0; flex: 1 1 105px; padding: 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; min-height: 40px; }
+.collab-picker select:focus-visible { outline: 1px solid var(--accent); }
+.collab-picker button, .unlock-hint > button {
+  margin-top: 8px; padding: 0 11px; background: var(--selected-fill); box-shadow: var(--selected-ring); border-radius: 7px;
+}
+@media (pointer: coarse) {
+  .unlock-plan :is(summary, button, select) { min-height: 44px; }
+}
+.unlock-return, .unlock-return button { display: flex; align-items: center; gap: 6px; }
+.unlock-return { justify-content: space-between; margin-bottom: 8px; color: #ffda8f; font-size: 13px; }
+.unlock-return button { color: var(--accent); padding: 7px 10px; min-height: 40px; border-radius: 7px; background: var(--selected-fill); font-size: 12px; }
+.unlock-trio { color: var(--accent); padding-top: 8px; font-size: 13px; }
+.unlock-levels { margin-bottom: 10px; }
+.unlock-levels button { min-height: 42px; font-size: 11px; }
+.unlock-reminder { display: grid; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--dim); }
+.unlock-reminder strong { color: #ffda8f; font-size: 12px; }
+.collab-picker .clear-collab { float: right; padding: 0 5px; background: transparent; box-shadow: none; color: var(--dim); }
+@container build (max-width: 320px) {
+  .collab-picker .clear-collab { float: none; }
+}

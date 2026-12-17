@@ -470,7 +470,9 @@ def build_stats(conn: sqlite3.Connection, **filters) -> dict:
     baseline = sum(s.placement_sum for s in comp_stats.values()) / max(total, 1)
 
     comps = {
-        sig: {**s.to_dict(), "play_rate": round(s.n / max(total, 1), 4)}
+        # Keep counts alongside rounded rates for the comp list and evidence view.
+        sig: {**s.to_dict(), "wins": s.first, "top4": s.top4,
+              "play_rate": round(s.n / max(total, 1), 4)}
         for sig, s in comp_stats.items() if s.n >= MIN_SAMPLES_COMP
     }
     augments = {

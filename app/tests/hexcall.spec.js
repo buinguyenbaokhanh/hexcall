@@ -87,7 +87,7 @@ test("Search Team Comps deep-links to the filtered rankings and filters can be c
   const search = page.getByRole("searchbox", { name: "Search Pages and Game Data" });
   await search.fill(name);
   await button(page, "Search Team Comps").click();
-  const query = page.getByLabel("Search Comps, Champions, Traits or Items");
+  const query = page.getByLabel("Filter Current Comps", { exact: true });
   await expect(query).toHaveValue(name);
   await page.reload();
   await expect(query).toHaveValue(name);

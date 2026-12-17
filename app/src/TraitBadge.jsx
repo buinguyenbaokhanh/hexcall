@@ -77,7 +77,7 @@ export function TraitBadge({ name, units, meta, size = 26, showName = true, pct,
       )}
       {pct != null && (
         <span className="mono text-[10.5px]" style={{ color: "var(--dim)" }}>
-          {(pct * 100).toFixed(0)}%
+          {(pct * 100).toFixed(1)}%
         </span>
       )}
     </span>

@@ -3,7 +3,7 @@
 .site-search .jump-results { max-height: min(54dvh, 490px); }
 .site-search .jump-results:empty { display: none; }
 .site-search .jump-results button { min-height: 46px; }
-.site-search .jump-results button[aria-selected=true] { background: #59e4d016; color: var(--accent); }
+.site-search .jump-results button[aria-selected=true] { background: var(--selected-fill); box-shadow: var(--selected-ring); color: var(--accent); }
 .site-search .jump-results small { font-size: 11.5px; }
 .site-search .jump-results span, .site-search .jump-empty { overflow-wrap: anywhere; }
 .site-search .search-icon { pointer-events: none; }

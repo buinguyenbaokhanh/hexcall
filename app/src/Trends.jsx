@@ -1,3 +1,4 @@
+import ActionButton from "./ActionButton.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
@@ -183,15 +184,15 @@ export default function Trends({ stats, apiBase, staticMode, sliceId, traitMeta 
           <p>{METRICS[metric]} · {caption[metric]}</p>
           <LineChart {...{ rows, days, metric, index, inspect, format }} focus={selected} patches={data.day_patches || {}} />
           <div className="trend-day">
-            <button className="icon-btn" aria-label="Previous Match Day" disabled={!index}
-                    onClick={() => inspect(index - 1)}><ChevronLeft size={18} /></button>
+            <ActionButton className="icon-btn" aria-label="Previous Match Day" disabled={!index}
+                    onClick={() => inspect(index - 1)}><ChevronLeft size={18} /></ActionButton>
             <label><CalendarDays size={15} />
               <select aria-label="Inspect Match Day" value={days[index]} onChange={(e) => setDay(e.target.value)}>
                 {days.map((d) => <option key={d} value={d}>{date(d, true)}</option>)}
               </select>
             </label>
-            <button className="icon-btn" aria-label="Next Match Day" disabled={index === days.length - 1}
-                    onClick={() => inspect(index + 1)}><ChevronRight size={18} /></button>
+            <ActionButton className="icon-btn" aria-label="Next Match Day" disabled={index === days.length - 1}
+                    onClick={() => inspect(index + 1)}><ChevronRight size={18} /></ActionButton>
             <span aria-live="polite">{num(data.day_samples[days[index]])} Boards · {patch ? `Patch ${patch}` : "Patch Unavailable"}</span>
           </div>
         </div>

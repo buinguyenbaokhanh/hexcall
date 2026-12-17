@@ -57,7 +57,7 @@
     animation: hc-fade-in var(--motion-fast) ease-out;
   }
   .workspace-shell[data-focus=false] :is(.comp-entry[data-open=true] .comp-detail, .comp-options[data-open=true],
-    .compare-bar, .comp-empty, .comp-results, .comp-entry[data-open=true] .unit-name) {
+    .compare-bar, .comp-empty, .comp-results) {
     animation: hc-fade-in var(--motion-fast) ease-out;
   }
   .comp-entry[data-selected=true] .comp-summary { animation: hc-confirm var(--motion-enter) ease-out; }

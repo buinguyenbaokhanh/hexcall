@@ -11,6 +11,30 @@ test.afterEach(async ({ page }) => {
   expect((await page.pageErrors()).map(error => error.message)).toEqual([]);
 });
 
+test("global search and the current list filter have independent text and Escape handling", async ({ page }) => {
+  await page.goto("/#/comps");
+  const local = page.getByLabel("Filter Current Comps", { exact: true });
+  await expect(page.getByRole("button", { name: "Search HexCall", exact: true })).toBeVisible();
+  await expect(search(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Tier A", exact: true }).click();
+  await local.fill("Ahri");
+  await expect(page).toHaveURL(/#\/comps\?q=Ahri$/);
+  for (const shortcut of ["Control+k", "Meta+k"]) {
+    await local.press(shortcut);
+    await expect(search(page)).toBeFocused();
+    await expect(search(page)).toHaveValue("");
+    await search(page).fill("Blue Buff");
+    await search(page).press("Escape");
+    await expect(search(page)).toHaveCount(0);
+    await expect(local).toHaveValue("Ahri");
+    await expect(page).toHaveURL(/#\/comps\?q=Ahri$/);
+  }
+  await local.press("Escape");
+  await expect(local).toHaveValue("");
+  await expect(page).toHaveURL(/#\/comps$/);
+  await expect(page.getByRole("button", { name: "Tier A", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
 test("search opens a comp guide in place and Back restores the same filtered list and position", async ({ page }) => {
   await page.goto("/#/comps");
   const name = await page.locator(".comp-title button").first().innerText();

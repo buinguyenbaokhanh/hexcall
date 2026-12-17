@@ -1,0 +1,39 @@
+.ranked-inventory { display: grid; gap: 5px; min-width: 0; font-variant-numeric: tabular-nums; }
+.ri-header, .ri-header h3, .ri-header button, .ri-remove, .ri-remove button, .ri-advisor {
+  display: flex; align-items: center; gap: 5px;
+}
+.ri-header h3 { margin: 0 auto 0 0; color: var(--text); font-size: 13px; font-weight: 670; gap: 7px; }
+.ri-header h3 span {
+  min-width: 20px; padding: 2px 5px; color: var(--accent); background: #59e4d016;
+  border-radius: 5px; font-size: 11px; line-height: 15px; text-align: center;
+}
+.ri-header button, .ri-remove button, .ri-advisor {
+  min-height: 32px; justify-content: center; border-radius: 7px; padding-inline: 7px;
+  font-size: 11.5px; font-weight: 570; color: var(--dim);
+}
+.ri-header button:last-child { min-width: 32px; }
+.ri-header button:disabled { opacity: .45; }
+.ri-header button:hover:enabled { background: var(--raised); color: var(--text); }
+.ri-parts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.ri-parts button {
+  display: grid; place-items: center; align-content: center; gap: 3px; position: relative;
+  min-height: 49px; border: 1px solid var(--line); background: #0d1016; border-radius: 7px;
+  font-size: 10.5px; line-height: 13px; font-weight: 550; color: var(--dim);
+}
+.ri-parts button:hover { color: var(--text); background: var(--raised); border-color: var(--ink-3); }
+.ri-parts button[data-held] { color: var(--accent); background: var(--selected-fill); border-color: var(--selected-edge); }
+.ri-parts b {
+  position: absolute; top: 1px; right: 1px; min-width: 16px; padding-inline: 3px;
+  font-size: 10.5px; line-height: 16px; font-weight: 750; background: var(--accent);
+  color: var(--bg); border-radius: 5px; box-shadow: 0 0 0 1px var(--surface);
+}
+.ri-remove { flex-wrap: wrap; }
+.ri-remove button { background: var(--raised); gap: 3px; }
+.ri-remove button:hover, .ri-header button:last-child:hover:enabled { color: var(--danger); }
+.ri-advisor { border: 1px solid #b69aff33; color: #dacbff; background: #b69aff0d; font-size: 12px; }
+.ri-advisor:hover { color: var(--text); background: #b69aff1a; }
+.ranked-inventory > p { color: var(--muted); font-size: 12px; }
+@media (pointer: coarse) {
+  .ri-header button, .ri-remove button, .ri-advisor { min-height: 42px; }
+  .ri-header button:last-child { min-width: 42px; }
+}

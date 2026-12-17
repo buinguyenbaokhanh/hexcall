@@ -14,14 +14,31 @@ DEST="data"
 
 [ -e "$SRC" ] || { echo "no published build at $SRC -- run the publish step first"; exit 1; }
 
-rm -rf "$DEST"
-mkdir -p "$DEST"
+# Manual runs may arrive here even when the publisher chose the same patch
+# and the current board sample is better. Respect the same decision as cron.
+if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
+  status=$(python3 pipeline/daily.py --candidate "$SRC/manifest.json")
+  if [ "$status" = "hold" ]; then
+    echo "Keeping the last good ranked sample. No newer eligible games yet."
+    exit 0
+  fi
+fi
+
+# Copy the entire candidate before moving the previous snapshot. A failed
+# copy must not leave an incomplete data directory for the next deployment.
+work=$(mktemp -d ./.stage-data.XXXXXXXX)
+trap 'if [ -d "$work/previous" ] && [ ! -e "$DEST" ]; then mv "$work/previous" "$DEST"; fi; rm -rf "$work"' EXIT
+mkdir "$work/new"
 # -L follows the `current` symlink into the timestamped build directory.
 (cd "$SRC" && find -L . -name "*.json" -print0) \
   | while IFS= read -r -d '' f; do
-      mkdir -p "$DEST/$(dirname "$f")"
-      cp "$SRC/$f" "$DEST/$f"
+      mkdir -p "$work/new/$(dirname "$f")"
+      cp "$SRC/$f" "$work/new/$f"
     done
+
+test -s "$work/new/manifest.json"
+if [ -d "$DEST" ]; then mv "$DEST" "$work/previous"; fi
+mv "$work/new" "$DEST"
 
 patch=$(python3 -c "import json;print(json.load(open('$DEST/manifest.json'))['patch'])" 2>/dev/null || echo "?")
 slices=$(python3 -c "import json;print(len(json.load(open('$DEST/manifest.json'))['slices']))" 2>/dev/null || echo "?")

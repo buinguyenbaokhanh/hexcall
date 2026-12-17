@@ -6,9 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
+from aggregate import iter_participants
 from ingest import collect_ladder_puuids, open_db
-from publish import (UNASSIGNED, assign_calendar_patches, calendar_patch, current_patch,
-                     current_set, patch_source, publish, slice_scope)
+from publish import (MIN_PATCH_MATCHES, UNASSIGNED, assign_calendar_patches, calendar_patch,
+                     current_patch, current_set, patch_counts, patch_source, publish, slice_scope)
 from static_data import live_set
 from trends import build_trends
 
@@ -30,8 +31,11 @@ class PatchCalendarTests(unittest.TestCase):
             ("2026-11-19", "18.7"),
             ("2026-12-02", None),
             ("2026-12-03", "19.1"),
+            ("2026-12-14 11:59", "19.1"),
+            ("2026-12-14 12:00", None),
             ("2026-12-15", None),
-            ("2026-12-16", None),
+            ("2026-12-16 23:59", None),
+            ("2026-12-17", "19.2"),
         ]:
             with self.subTest(when=when):
                 self.assertEqual(calendar_patch(utc_ms(when)), expected)
@@ -55,6 +59,25 @@ class PatchCalendarTests(unittest.TestCase):
         self.assertEqual(current_patch(conn, min_matches=1, tft_set=18), "18.5")
         self.assertEqual(current_patch(conn, min_matches=1, tft_set=19), "19.1")
         self.assertEqual(patch_source(conn, "19.1", 19), "calendar")
+
+    def test_19_2_recovery_crawl_switches_only_at_the_ranked_match_threshold(self):
+        conn = open_db(":memory:")
+        self.addCleanup(conn.close)
+
+        def seed(when, count):
+            conn.executemany("INSERT INTO matches VALUES (?, 'sg2', ?, 'TFT Unreal Version ?.?.?.?', "
+                             "19, 1100, '{}', 0)", [(f"{when}-{i}", utc_ms(when)) for i in range(count)])
+
+        seed("2026-12-14 11:56", MIN_PATCH_MATCHES + 500)
+        seed("2026-12-16", 10)
+        seed("2026-12-17 02:00", MIN_PATCH_MATCHES - 1)
+        assign_calendar_patches(conn)
+        self.assertEqual(current_patch(conn, tft_set=19), "19.1")
+        seed("2026-12-17 10:00", 1)
+        assign_calendar_patches(conn)
+        self.assertEqual(current_patch(conn, tft_set=19), "19.2")
+        self.assertEqual(patch_counts(conn, 19), {(19, 1): MIN_PATCH_MATCHES + 500,
+                                                 (19, 2): MIN_PATCH_MATCHES})
 
     def test_unassigned_days_can_still_extend_trends(self):
         conn = open_db(":memory:")
@@ -96,6 +119,32 @@ class PatchCalendarTests(unittest.TestCase):
 
 
 class RolloverTests(unittest.TestCase):
+    def test_single_set_cache_restricts_apex_boards_to_the_sampled_ladder(self):
+        conn = open_db(":memory:")
+        self.addCleanup(conn.close)
+        players = ["early", "ladder", "late", "other_region"]
+        raw = json.dumps({"metadata": {"participants": players}, "info": {
+            "queue_id": 1100, "participants": [{"puuid": p} for p in players]}})
+        conn.execute("INSERT INTO matches VALUES ('game', 'na1', 500000, 'Calendar Version 19.2.0', "
+                     "19, 1100, ?, 650)", (raw,))
+        conn.executemany("INSERT INTO players VALUES (?, ?, 'CHALLENGER', 100, ?)", [
+            ("early", "na1", 450), ("ladder", "na1", 610), ("late", "na1", 700),
+            ("other_region", "sg2", 610),
+        ])
+        for mixed in (False, True):
+            if mixed:
+                conn.execute("INSERT INTO matches VALUES ('old', 'na1', 50000, 'Calendar Version 18.7.0', "
+                             "18, 1100, '{}', 100)")
+            for platform in (None, "na1"):
+                with self.subTest(mixed=mixed, platform=platform):
+                    scope = {"platform": platform, "tiers": ["CHALLENGER"]}
+                    filters, tiers, last = slice_scope(conn, scope, "19.2", 19)
+                    self.assertEqual(tiers, {"CHALLENGER": 1})
+                    self.assertEqual(last, 500)
+                    self.assertEqual(list(iter_participants(conn, **filters)), [{"puuid": "ladder"}])
+        all_ranks, _, _ = slice_scope(conn, {}, "19.2", 19)
+        self.assertEqual(len(list(iter_participants(conn, **all_ranks))), 4)
+
     def test_ranked_build_and_population_use_the_selected_set(self):
         conn = open_db(":memory:")
         self.addCleanup(conn.close)

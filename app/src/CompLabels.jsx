@@ -1,6 +1,9 @@
+import ActionButton from "./ActionButton.jsx";
 import React from "react";
 import { AlertTriangle, ChevronsUp, Gem, Info, Repeat2, ShieldCheck, Shuffle, TrendingUp } from "lucide-react";
+import { compCount, compRate, levelPercent, reportedLevels, unreportedBoards } from "./compEvidence.js";
 import { categories } from "./compRanking.js";
+import { sampleLabel } from "./feed.js";
 import Dialog from "./Dialog.jsx";
 
 export function CompName({ comp, name = comp.name }) {
@@ -18,7 +21,7 @@ function styleHint(comp) {
   const targets = comp.profile?.three_stars || [];
   if (comp.style.endsWith("Reroll")) return targets.length
     ? "Frequent three-star upgrades · " + targets.join(", ") : "Based on reported finishes";
-  const levels = (comp.levels || []).map(l => `Lv. ${l.level} · ${format(l.pct)}`);
+  const levels = reportedLevels(comp).map(l => `Lv. ${l.level} · ${levelPercent(l.pct, l.all)}`);
   return levels.length ? "Final levels\n" + levels.join("\n") : "Most common finishing level";
 }
 
@@ -41,8 +44,8 @@ export function CategoryFilters({ value, choose, explain }) {
         <Icon size={15} aria-hidden />{label}
       </button>;
     })}
-    <button type="button" aria-haspopup="dialog" aria-label="How comp categories work"
-      title="How comp categories work" onClick={explain}><Info size={15} /></button>
+    <ActionButton type="button" aria-haspopup="dialog" aria-label="How comp categories work"
+      onClick={explain}><Info size={15} /></ActionButton>
   </div>;
 }
 
@@ -60,31 +63,80 @@ export function CategoryButton({ comp, onClick }) {
     onClick={onClick}><Icon size={17} strokeWidth={2.2} aria-hidden />{comp.category}</button>;
 }
 
-export function RankingGuide({ comp, onClose }) {
+function RankedEvidence({ comp, stats }) {
+  const levels = reportedLevels(comp);
+  const omitted = unreportedBoards(levels, comp.n);
+  const { skewed, small, reason, tenOnly } = comp.evidence;
+  const Icon = icons[comp.category];
+  const patch = stats.patch_label || stats.patch;
+  const latest = stats.last_match_at && new Date(stats.last_match_at * 1000)
+    .toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const count = comp.n.toLocaleString("en-US");
+  const total = stats.sample_size;
+  return <section className="rank-evidence" data-category={comp.category}>
+    <h3><Icon size={18} aria-hidden />{comp.category} <Playstyle comp={comp} /></h3>
+    {(skewed || small) && <div className="rank-caution">
+      <h4><AlertTriangle size={15} aria-hidden />{skewed ? "Late-Game Sample" : "Small Sample"}</h4>
+      {skewed && <p><strong>{reason}</strong>{" "}
+        {tenOnly ? "Treat this as a late upgrade when you’re ahead. The win rate can’t tell you how often you’ll get there."
+          : "Players who survive longer can afford more levels. Check your health and gold before committing."}</p>}
+      {small && <p>{skewed && "Small sample. "}Fewer than 300 boards qualify, so results can shift quickly.</p>}
+    </div>}
+    <div>
+      <h4>This Comp · {count} Final Boards</h4>
+      <div className="rank-outcomes">
+        <div>Avg. Place<b>{comp.avg_placement.toFixed(2)}</b><small>Lower is better</small></div>
+        {["win_rate", "top4_rate"].map(key => {
+          const n = compCount(comp, key);
+          return <div key={key}>{key === "win_rate" ? "Win Rate" : "Top 4 Rate"}
+            <b>{format(compRate(comp, key))}</b>
+            {n != null && <small>{n.toLocaleString("en-US")} of {count}</small>}
+          </div>;
+        })}
+      </div>
+      <p>These lineups share a main trait and an estimated carry. Attempts that ended on another comp are excluded.</p>
+    </div>
+    {total >= comp.n && <div>
+      <h4>All Ranked Boards · {total.toLocaleString("en-US")}</h4>
+      <p>{count} boards matched this comp ({(comp.n / total * 100).toFixed(2)}% play rate).</p>
+      <p className="rank-source">{[sampleLabel(stats.slice_label || ""), patch && "Patch " + patch, latest && "Latest match " + latest].filter(Boolean).join(" · ")}</p>
+    </div>}
+    {!!levels.length && <div className="rank-levels">
+      <h4>Reported Finishing Levels</h4>
+      {levels.map(l => <div key={l.level}>
+        <span>Lv. {l.level}</span><meter min="0" max="1" value={l.pct} aria-label={`Level ${l.level} share`} />
+        <b>{levelPercent(l.pct, l.all)}</b>
+      </div>)}
+      {omitted > 0 && <p className="rank-source">{omitted.toLocaleString("en-US")} {omitted === 1 ? "board has" : "boards have"} no reported level. Shares use all {count} boards.</p>}
+    </div>}
+    {!!comp.profile?.three_stars?.length && <p>Frequent three-star upgrades include {comp.profile.three_stars.join(", ")}.</p>}
+  </section>;
+}
+
+function RankingRules() {
+  return <>
+    <p>Tiers rank average placement on completed boards. They don’t account for how hard a comp is to reach.</p>
+    <dl>{Object.entries(categories).map(([label, description]) => {
+      const Icon = icons[label];
+      return <div key={label} data-category={label}>
+        <dt><Icon size={15} aria-hidden />{label}</dt><dd>{description}</dd>
+      </div>;
+    })}</dl>
+    <p>We flag samples under 300 boards and late finishes when at least 90% finished at level 9 or higher, or 30% finished at level 10.</p>
+    <p>Level ranges show two adjacent finishes with at least 30% each and a gap of at most 10 percentage points. Reroll costs follow the three-star carry or the cost shared by frequent three-star targets.</p>
+  </>;
+}
+
+export function RankingGuide({ comp, stats, onClose }) {
   return <Dialog title={comp ? <CompName comp={comp} /> : "How to Read the Rankings"} onClose={onClose}>
     <div className="ranking-guide">
-      {comp && <section>
-        <h3>{comp.category} <Playstyle comp={comp} /></h3>
-        <p>{comp.n.toLocaleString()} boards · {format(comp.top4_rate)} Top 4 · {format(comp.win_rate)} wins</p>
-        {comp.caution && <p className="sample-caution"><AlertTriangle size={15} />{comp.caution}</p>}
-        {!!comp.profile?.three_stars?.length && <p>Frequent three-star upgrades include {comp.profile.three_stars.join(", ")}.</p>}
-        {!!comp.levels?.length && <div className="rank-levels">
-          <h4>Reported Finishing Levels</h4>
-          {comp.levels.map(({ level, pct }) => <div key={level}>
-            <span>Lv. {level}</span><meter min="0" max="1" value={pct} aria-label={`Level ${level} share`} />
-            <b>{format(pct)}</b>
-          </div>)}
-        </div>}
-      </section>}
-      <p>Tiers rank average placement on completed boards. Players who aimed for a comp but never built it are missing from its results.</p>
-      <dl>{Object.entries(categories).map(([label, description]) => {
-        const Icon = icons[label];
-        return <div key={label} data-category={label} data-active={comp?.category === label}>
-          <dt><Icon size={15} aria-hidden />{label}</dt><dd>{description}</dd>
-        </div>;
-      })}</dl>
-      <p>We flag samples under 300 boards and late finishes when at least 90% finished at level 9 or higher, or 30% finished at level 10.</p>
-      <p>Level ranges show two adjacent finishes with at least 30% each and a gap of at most 10 percentage points. Reroll costs follow the three-star carry or the cost shared by frequent three-star targets.</p>
+      {comp ? <>
+        <RankedEvidence comp={comp} stats={stats} />
+        <details className="rank-rules">
+          <summary>How to Read the Rankings</summary>
+          <RankingRules />
+        </details>
+      </> : <RankingRules />}
     </div>
   </Dialog>;
 }

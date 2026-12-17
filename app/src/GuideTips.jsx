@@ -8,6 +8,8 @@ import { ChampionButton } from "./ChampionPeek.jsx";
 import { levelPlans } from "./levelPlans.js";
 import { lineupUnits } from "./compRanking.js";
 import { unitGuide } from "./unitGuide.js";
+import BuildUnlocks from "./BuildUnlocks.jsx";
+import { boardUnlocks } from "./unlocks.js";
 
 export default function GuideTips({ comp, view, stats, championMeta, itemMeta, augmentMeta }) {
   const [chosen, setChosen] = useState("");
@@ -55,6 +57,7 @@ export default function GuideTips({ comp, view, stats, championMeta, itemMeta, a
     </section>
     <section>
       <h4 className="section-title">Game Plan</h4>
+      <BuildUnlocks rules={boardUnlocks(view.lineup?.units, carry?.id)} />
       {carry && <article>
         <strong>{transfer ? "Move Items to " : "Build Around "}{carry.name}</strong>
         <div>{transfer && <>{portrait(holder)}<ArrowRight size={15}/></>}{portrait(carry.id)}
