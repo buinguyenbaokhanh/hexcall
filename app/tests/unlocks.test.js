@@ -32,6 +32,14 @@ test("the Set 19 planner resolves the exact 32 quest IDs, including both Akali f
     [SONA, "DA_Alune19"]);
 });
 
+test("Rakan shows both streak targets without telling players to force a loss", () => {
+  const quest = unlockFor("DA_Rakan19");
+  assert.equal(quest.level, 8);
+  assert.match(quest.requirement, /4 straight wins.*3 straight losses/);
+  assert.match(quest.hint, /either streak.*in-game quest/);
+  assert.doesNotMatch(quest.requirement, /complete both/i);
+});
+
 test("all published guides preserve the ranked board and keep unrelated or premature quests out of suggestions", set19, t => {
   // Earliest suggested board per quest champion cost, before individual level requirements.
   const firstLevel = { 1: 5, 2: 5, 3: 6, 4: 7, 5: 8, 7: 9 };
