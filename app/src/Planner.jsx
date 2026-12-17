@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { matchesSearch, metricColor } from "./compRanking.js";
-import { adjustCounts, craftCombination, inventoryView, missingFrom } from "./inventory.js";
+import { adjustCounts, componentList, craftCombination, inventoryView, missingFrom } from "./inventory.js";
 import { carryOf } from "./boardAdvice.js";
 import { recipeGroups } from "./itemChoices.js";
 import "./planner.css";
@@ -13,6 +13,7 @@ import { optimiseCombinations } from "./itemCombinations.js";
 import { ItemCombination } from "./ItemCombination.jsx";
 import { analyseLoadout, craftToDelay, itemReach } from "./itemFlex.js";
 import ItemFlexibility from "./ItemFlexibility.jsx";
+import RecommendedBuild from "./RecommendedBuild.jsx";
 
 function Average({ value }) {
   return <strong className="ip-average" style={{ color: metricColor("avg_placement", value) }}>
@@ -142,9 +143,7 @@ function ObservedComps({ row, stats, championMeta, onOpenComp }) {
 }
 
 function leftovers(row, have, components) {
-  const remaining = adjustCounts(have, row.recipe, -1);
-  return components.filter(c => remaining[c.id]).map(c =>
-    c.short + (remaining[c.id] > 1 ? " × " + remaining[c.id] : "")).join(", ");
+  return componentList(adjustCounts(have, row.recipe, -1), components);
 }
 
 function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuilt, inventory, readyRows, target, withMatches, choice, coverage }) {
@@ -308,8 +307,8 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
     return optimiseCombinations({ comps: contextComps, ready, have: before.have, built: before.built,
       itemMeta, targetSig: target?.sig });
   }, [allowPlan, applied, previousCounts, components, recipes, stats, itemMeta, have, built, rows, contextComps, target]);
-  const choice = plans.find(p => p.key === view.planKey) || (!applied && plans[0]);
-  const plan = !explicit && choice;
+  const choice = plans.find(p => p.key === view.planKey) || (applied ? null : plans[0]);
+  const plan = explicit ? null : choice;
   // Keep the list stable while inspecting a single recipe from a plan.
   const planned = !applied && choice ? choice.crafts.map(r => r.id) : [];
   if (planned.length && !flexible) {
@@ -325,11 +324,11 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
   const ranked = useMemo(() => showPicks ? rank(focusId, target) : [], [showPicks, rank, focusId, target]);
   const lead = ranked[0]?.match?.gear[0];
   const active = combine && lead ? matches.find(r => r.id === lead.id) : preview;
-  const firstMatch = (focusId || combine) && lead?.id === active?.id ? lead : null;
   const showDetails = !plan && !!(active && (!showPicks || focusId || combine || explicit || term || held || target));
   const singlePart = held === 1 && !showPicks && !plan;
-  const holderId = firstMatch?.holder.id;
-  const holderName = stats.champion_names?.[holderId] || championMeta[holderId]?.name || holderId;
+  // The featured result already accounts for board context, held items and pinned comps.
+  // A receipt or an unsupported recipe is not a new craft recommendation.
+  const recommended = plan ? !applied : !!lead;
   const source = plan?.comp || ranked[0] || target?.comp;
   const craftId = focusId && !active?.missing.length ? focusId : null;
   const planFlex = useMemo(() => plans.map(p => analyseLoadout({
@@ -415,7 +414,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
           {components.map((c) => (
             <button key={c.id} data-held={have[c.id] || undefined} onClick={() => edit([c], 1)}
                     aria-label={"Add " + c.name} title={c.name}>
-              <ItemIcon src={c.icon} name={c.name} size={38}
+              <ItemIcon src={c.icon} name={c.name} size={38} tap={false}
                         meta={c.meta?.description || c.meta?.stats?.length ? c.meta : null} />
               <span>{c.short}</span>
               {have[c.id] ? <b key={have[c.id]}>{have[c.id]}</b> : <Plus size={13} aria-hidden />}
@@ -432,7 +431,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
                   </button>
                 ))}
               </div>
-            ) : !crafted.length && <p>Pick <b>2 components</b> for a recipe or <b>4+</b> to compare builds.</p>}
+            ) : !crafted.length && <p>Pick <b>2 components</b> for a recommended build or <b>4+</b> to compare combinations.</p>}
             {!!crafted.length && <div className="ip-built" role="group" aria-label="Built Items">
               <h3>Built Items</h3>
               {crafted.map(item => <div key={item.id}>
@@ -446,20 +445,10 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
             </div>}
           </div>
           {singlePart && <p className="ip-tip">Add a second component to see matching comps.</p>}
-          {plan && <button className="ip-jump ic-jump" type="button" onClick={jumpToResult}>
+          {applied && plan && <button className="ip-jump ic-jump" type="button" onClick={jumpToResult}>
             <span aria-hidden className="ic-icons">{plan.crafts.slice(0, 3).map((r, i) =>
               <ItemIcon key={i} src={r.icon} size={24} name={r.name} plain />)}</span>
-            {applied ? "View Crafted Items" : "View Combination"}<ChevronDown size={16} aria-hidden />
-          </button>}
-          {firstMatch && <button className="ip-jump" type="button" onClick={jumpToResult}
-              aria-label={"View " + active.name + " on " + holderName + " in " + ranked[0].name}>
-            <ItemIcon src={active.icon} name={active.name} size={25} />
-            <span>{active.name}</span>
-            <ArrowRight size={14} aria-hidden />
-            <ChampionIcon unitId={holderId} src={championMeta[holderId]?.icon || stats.champion_icons?.[holderId]}
-                          name={holderName} size={25} />
-            <span>{holderName}</span>
-            <ChevronDown size={16} aria-hidden />
+            View Crafted Items<ChevronDown size={16} aria-hidden />
           </button>}
         </div>
         <span className="sr-only" role="status">{undone && "Last change undone."}</span>
@@ -467,8 +456,20 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
           {held} components, {rows.ready.length} ready to build, {rows.close.length} one away.
           {crafted.map(item => item.name + " × " + built[item.id]).join(", ")}
           {plan && !applied && ("Suggested combination for " + plan.comp.name + ". " + plan.crafts.map(r => r.name).join(", "))}
+          {!plan && lead && ((lead.held ? "Equip " : "Craft ") + (itemMeta[lead.id]?.name || stats.item_names?.[lead.id] || lead.id)
+            + " for " + (stats.champion_names?.[lead.holder.id] || championMeta[lead.holder.id]?.name || lead.holder.id)
+            + " in " + source.name + ".")}
         </span>
       </section>
+
+      {recommended && <RecommendedBuild
+        comp={source} explicit={explicit} ready={rows.ready} onDetails={jumpToResult}
+        {...{ plan, plans, ranked, rank, target, inventory, analysis, game, delay,
+          excluded, stats, championMeta, itemMeta, onOpenComp }} />}
+      {!recommended && focusId && !ranked.length && <p className="ip-tip" role="status">
+        No reported holder for {active.name}{target ? " in " + target.name : " in this sample"}.
+        {target ? " Try All Comps or another recipe." : " Try another recipe."}
+      </p>}
 
       {controls}
       <div className="ip-layout" data-combination={!!plan || undefined}>
@@ -515,6 +516,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
             {matches.map((row) => {
               const open = showDetails && active?.id === row.id;
               const inPlan = !!plan && planned.includes(row.id);
+              const left = currentTab === "ready" && leftovers(row, have, components);
               const holder = inPlan ? plan.crafts.find(r => r.id === row.id).holder : row.holder;
               return <button key={row.id} data-in-plan={inPlan || undefined} ref={open ? selectedRow : null} className="ip-row" aria-label={row.name} aria-expanded={open}
                         onClick={() => {
@@ -526,7 +528,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
                   <span>
                     <b>{row.name}{built[row.id] && <em> × {built[row.id]}</em>}</b>
                     <small>{inPlan ? "In This Combination" : currentTab === "close" ? "Needs " + row.missing[0].name :
-                      currentTab === "ready" ? (leftovers(row,have,components) ? "Leaves " + leftovers(row,have,components) : "Uses all components") :
+                      currentTab === "ready" ? (left ? "Leaves " + left : "Uses all components") :
                       row.stat ? row.stat.n.toLocaleString() + " Boards" : "No Sample"}</small>
                   </span>
                   <RecipePair recipe={row.recipe} />
@@ -577,7 +579,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
           {details}
           {analysis && <ItemFlexibility delay={delay}
             {...{ analysis, stats, championMeta, itemMeta, onOpenComp }} />}
-          {showPicks && renderResults({ focusId, target, ranked, combine, analysis, excluded })}
+          {showPicks && renderResults({ focusId, target, ranked, combine, analysis, excluded, recommended })}
           {!plan && !showPicks && !details && !singlePart && <p className="ip-panel ip-empty">Choose a recipe to see its holders and compatible comps.</p>}
         </div>
       </div>

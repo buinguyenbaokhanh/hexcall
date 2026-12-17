@@ -45,6 +45,11 @@ export function missingFrom(have, recipe) {
   });
 }
 
+export function componentList(counts, components) {
+  return components.filter(c => counts[c.id]).map(c =>
+    c.short + (counts[c.id] > 1 ? " × " + counts[c.id] : "")).join(", ");
+}
+
 export function adjustCounts(counts, parts, delta) {
   const next = { ...counts };
   for (const { id } of parts) {

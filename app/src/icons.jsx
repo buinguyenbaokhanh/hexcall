@@ -101,7 +101,7 @@ export function ItemHover({ itemId, name, src, meta, children, ...props }) {
   );
 }
 
-export function ItemIcon({ src, name, size = 20, className = "", meta = null, itemId, plain = false }) {
+export function ItemIcon({ src, name, size = 20, className = "", meta = null, itemId, plain = false, tap = true }) {
   const [failed, setFailed] = useState(null);
   const broken = failed === src;
   const img = !src || broken ? (
@@ -121,7 +121,7 @@ export function ItemIcon({ src, name, size = 20, className = "", meta = null, it
   );
 
   if (plain || !name && !meta && !itemId) return img;
-  return <ItemHover className="inline-flex item-hover" data-initial={name?.[0]} {...{ itemId, src, name, meta }}>{img}</ItemHover>;
+  return <ItemHover className="inline-flex item-hover" data-initial={name?.[0]} {...{ itemId, src, name, meta, tap }}>{img}</ItemHover>;
 }
 
 function AugmentArt({ src, name, size = 24, className = "" }) {
