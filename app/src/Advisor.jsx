@@ -257,7 +257,7 @@ function sampleComps(stats, championMeta, itemMeta) {
   }));
 }
 
-function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game, comps, ranked, focusId, target, combine, analysis, excluded }) {
+function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game, comps, ranked, focusId, target, combine, analysis, excluded, recommended }) {
   const picks = chosen.filter(Boolean);
   const custom = hasGame(game);
   const itemName = itemMeta[focusId]?.name || stats.item_names?.[focusId];
@@ -292,7 +292,7 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
       {!comps.length && <p className="advisor-empty">No comps in this sample. Try a different sample above.</p>}
       {best ? <>
         <CompCard key={best.sig} comp={best} {...cardProps} featured
-          explanation={<BuildExplanation comp={best} runnerUp={(custom ? ranked : matches)[1]}
+          explanation={!recommended && <BuildExplanation comp={best} runnerUp={(custom ? ranked : matches)[1]}
             {...{ stats, itemMeta, championMeta, game, analysis, excluded }} />} />
         {advice && <p className="advisor-note">
           {advice.kind === "reinforce" ? "Your opening comp is still the closest match." :

@@ -1,0 +1,118 @@
+.recommended-build {
+  scroll-margin-top: calc(var(--header) + 12px);
+  min-width: 0; overflow-wrap: anywhere; padding: var(--ip-pad); border-radius: 14px;
+  background: linear-gradient(110deg, #12403f88, transparent 56%), var(--surface);
+  border: 1px solid var(--ip-border);
+}
+.rb-body {
+  display: grid; align-items: center; gap: 8px 20px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-areas: "heading actions" "pick comp" "pick results" "spare results";
+}
+.rb-body h2, .rb-comp, .rb-actions, .rb-actions button, .rb-option > span:last-child {
+  display: flex; align-items: center; gap: 7px;
+}
+.recommended-build .rb-body h2 { grid-area: heading; color: var(--accent); font-size: 15px; letter-spacing: -.01em; }
+.rb-comp { grid-area: comp; justify-content: center; flex-wrap: wrap; }
+.rb-comp strong { font-size: 16px; letter-spacing: -.02em; }
+.rb-actions { grid-area: actions; justify-content: end; }
+.rb-actions button {
+  min-height: 37px; padding: 7px 12px; justify-content: center;
+  border-radius: 8px; font-size: 12.5px; font-weight: 640;
+}
+.rb-open { background: var(--accent); color: var(--bg); }
+.rb-open:hover { background: #84f3df; }
+.rb-compare { border: 1px solid var(--faint); color: var(--dim); }
+.rb-compare:is(:hover, [aria-expanded=true]) { background: var(--ip-active); color: var(--accent); border-color: var(--ip-border); }
+.rb-body .rb-pick {
+  grid-area: pick; margin: 0; width: 100%; display: grid; grid-template-columns: minmax(0,1fr) auto;
+  padding: 7px; border-radius: 10px; color: var(--text); text-align: left; gap: 6px;
+  background: #080c1290; border: 1px solid #ffffff16;
+}
+.rb-body .rb-pick:hover { border-color: var(--ip-border); }
+.rb-pick > svg { grid-area: 1 / 2; color: var(--accent); }
+.rb-pair {
+  display: grid; grid-column: 1; grid-template-columns: auto minmax(0,1.15fr) auto auto minmax(0,1fr);
+  align-items: center; gap: 9px;
+}
+.rb-pair svg { color: var(--accent); }
+.rb-pair small { display: block; font-size: 11px; font-weight: 540; }
+.rb-pair strong { display: block; font-size: clamp(15px, 1.7cqw, 20px); font-weight: 680; letter-spacing: -.025em; line-height: 1.25; }
+.rb-pair > span:last-child strong { color: var(--ip-gold); }
+.rb-spare { grid-area: spare; font-size: 12.5px; color: var(--dim); }
+.rb-spare span { padding-inline: 7px; }
+.rb-spare b { color: var(--ip-gold); }
+.rb-results {
+  grid-area: results; display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
+  text-align: center; gap: 2px;
+}
+.rb-results > span { display: flex; flex-direction: column-reverse; row-gap: 4px; }
+.rb-results > span + span { border-left: 1px solid #ffffff18; }
+.rb-results small { font-size: 12px; font-weight: 520; color: var(--dim); }
+.rb-results b { font-size: 21px; font-weight: 690; line-height: 1.15; letter-spacing: -.025em; }
+.recommended-build .ad-coach {
+  margin-top: 13px; padding: 12px 0 0; background: transparent; border-radius: 0;
+  border: none; border-top: 1px solid #ffffff17;
+}
+.recommended-build .coach-answer p { color: var(--dim); font-size: 13px; }
+.recommended-build .coach-answer p:first-child { color: var(--text); }
+.recommended-build .coach-answer button {
+  color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+}
+.rb-alternatives h3 { margin: 14px 0 6px; font-size: 13px; }
+.rb-option {
+  scroll-margin-block: calc(var(--header) + 12px) 86px;
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(280px, .9fr) 110px; align-items: center;
+  width: 100%; padding: 10px 12px; border-radius: 8px; background: var(--bg); gap: 12px; text-align: left;
+}
+.rb-option + .rb-option { margin-top: 5px; }
+.rb-option:hover { background: var(--raised); }
+.rb-option > span:first-child > strong { display: block; font-size: 14px; }
+.rb-option > span:first-child > span { display: block; color: var(--dim); font-size: 12px; }
+.rb-option > span:last-child { justify-self: end; color: var(--accent); font-size: 12px; font-weight: 600; }
+.rb-option .rb-results { grid-area: auto; }
+.rb-option b { font-size: 15px; }
+.rb-option small { font-size: 11px; }
+@container (max-width: 1020px) {
+  .rb-body {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0,1fr);
+    gap: 8px 14px;
+  }
+  .rb-pair { gap: 6px; }
+  .rb-actions button { padding-inline: 9px; }
+}
+@container (max-width: 780px) {
+  .rb-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "heading" "pick" "spare" "comp" "results" "actions"; gap: 10px;
+  }
+  .rb-comp { justify-content: start; gap: 5px 9px; }
+  .rb-actions button { flex: 1; }
+  .rb-pair strong { font-size: 16px; }
+  .rb-results b { font-size: 18px; }
+  .rb-option { grid-template-columns: minmax(0,1fr) auto; gap: 10px 4px; }
+  .rb-option .rb-results { grid-area: 2 / 1 / 3 / -1; }
+  .rb-option b { font-size: 14px; }
+}
+@container (max-width: 470px) {
+  .rb-body { gap: 8px; }
+  .recommended-build .ad-coach { margin-top: 10px; padding-top: 8px; row-gap: 5px; }
+  .rb-body .rb-pick { padding: 6px; gap: 3px; }
+  .rb-pair { gap: 5px; }
+  .rb-pair > :is(img, [role=img], :first-child) { max-width: 32px; max-height: 32px; }
+  .rb-pair strong { font-size: 14px; }
+  .rb-results small { font-size: 11px; }
+  .rb-actions .rb-compare { flex: 1.5; }
+  .rb-actions button { font-size: 12px; padding-inline: 4px; gap: 4px; }
+  .rb-actions button svg { width: 14px; }
+  .rb-comp strong { font-size: 14px; }
+  .rb-comp .comp-playstyle { font-size: 12px; }
+  .rb-option { padding-inline: 6px; }
+}
+@container (max-width: 335px) {
+  .rb-actions button svg, .rb-pick > svg { display: none; }
+  .rb-pair strong { font-size: 13px; }
+  .rb-pair > :is(img, [role=img], :first-child) { max-width: 27px; max-height: 27px; }
+  .rb-pair svg { width: 13px; }
+  .rb-results small { font-size: 10.5px; }
+}

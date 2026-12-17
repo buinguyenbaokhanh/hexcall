@@ -48,6 +48,8 @@ Hover an item, trait or augment to check pairings. On a phone, expand its catalo
 
 ### Understanding a build
 
+Add two compatible components in **Build Advisor**. When there’s a reported holder, **Recommended Build** shows who to equip, what you’ll have left and which comp to play. The average placement, Top 4 rate and board count describe that comp across the selected sample. Select the item and holder to see the recipe, or **View Build** for the full guide. **Compare Alternatives** lets you preview other recipes and check other lineups without using your components.
+
 **Why This Pick** explains the displayed lineup using the selected ranked sample. It can compare the next comp, identify which champion held an item or show the other items from a recorded build. **Risks** flags contested champions, unassigned items and level or economy constraints. **Pivot** shows an example transfer and which craft you could wait on while deciding. A reported holder means a champion used the item in the sample. It does not establish a win rate for the suggested combination.
 
 The instant answers work without AI. **AI Brief** asks a model to select and order up to three facts from the current build. HexCall renders the original facts and drops invalid or stale answers. On GitHub Pages the button requires an already available on-device browser model. The app never initiates a model download. See [local setup](START-HERE.md) for optional server summaries and chat.

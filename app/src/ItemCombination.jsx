@@ -58,7 +58,7 @@ export function ItemCombination({ plan, plans, planFlex, applied, choose, craft,
       {applied ? <button className="ip-action" type="button" onClick={done}>Done</button> :
         <button className="ip-action ic-craft" type="button" onClick={craft}><Hammer size={15} />Craft {crafts.length} Items</button>}
     </div>
-    <BuildExplanation {...{ plan, comp, game, analysis, delay, stats, championMeta, itemMeta }} />
+    {applied && <BuildExplanation {...{ plan, comp, game, analysis, delay, stats, championMeta, itemMeta }} />}
     <details className="ip-evidence">
       <summary>Item Counts & Ranking <ChevronDown size={14} /></summary>
       <p>HexCall reserves slots for built items, then looks for the most crafts that fit one lineup. Your board, augments and how often each champion held an item help rank the options.</p>

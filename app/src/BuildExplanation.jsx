@@ -10,8 +10,9 @@ const topics = [
   ["fit", "Why This Pick", Lightbulb], ["risk", "Risks", ShieldAlert], ["pivot", "Pivot", GitFork],
 ];
 
-function Answer({ topic, facts, instant, enabled, options }) {
+function Answer({ topic, facts, instant, enabled, options, summary }) {
   const request = useRef(null);
+  const [expanded, expand] = useState(false);
   const [selection, select] = useState(null);
   const [status, setStatus] = useState("");
   useEffect(() => () => request.current?.abort(), []);
@@ -51,7 +52,12 @@ function Answer({ topic, facts, instant, enabled, options }) {
     </button>}
     <div className="coach-answer" aria-live="polite" aria-atomic="true">
       {ai && <small>AI Summary · {staticMode ? "On Device" : "Server"} · Selected from this build</small>}
-      {(ai ? selection : instant).map(({ id, text }) => <p key={id}>{text}</p>)}
+      {!ai && summary && <p>{!expanded && summary + " "}
+        <button type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+          {expanded ? "Hide Evidence" : "Evidence"}
+        </button>
+      </p>}
+      {(ai || !summary || expanded) && (ai ? selection : instant).map(({ id, text }) => <p key={id}>{text}</p>)}
       {!ai && topic === "risk" && options.length > instant.length && <details>
         <summary>More Risks ({options.length - instant.length})</summary>
         {options.slice(instant.length).map(({ id, text }) => <p key={id}>{text}</p>)}
@@ -100,6 +106,7 @@ export default function BuildExplanation(props) {
           <Icon size={14} aria-hidden />{label}
         </button>)}
     </div>
-    <Answer key={key} {...{ facts, enabled, instant, options }} topic={active} />
+    <Answer key={key} {...{ facts, enabled, instant, options }} topic={active}
+      summary={active === "fit" && ["comparison", "holder_1"].includes(instant[0].id) ? props.summary : null} />
   </section>;
 }

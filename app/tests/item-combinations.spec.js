@@ -74,7 +74,11 @@ test("on a narrow phone, comparing alternative plans leaves the inventory untouc
   await expect(options.first()).toHaveAttribute("aria-pressed", "true");
   await expect(options.nth(1)).toHaveAttribute("aria-pressed", "false");
   const original = await rows.locator(".ic-item, .ic-holder b").allTextContents();
-  await options.nth(1).click();
+  const card = page.locator(".recommended-build");
+  await button(card, "Compare Alternatives").click();
+  await card.locator(".rb-option").first().click();
+  await expect(card.locator("h2")).toHaveText("Alternative Build");
+  await expect(card.locator(".rb-pair")).toHaveCount(await rows.count());
   await expect(options.nth(1)).toHaveAttribute("aria-pressed", "true");
   await expect(options.first()).toHaveAttribute("aria-pressed", "false");
   expect(await rows.locator(".ic-item, .ic-holder b").allTextContents()).not.toEqual(original);
@@ -82,10 +86,12 @@ test("on a narrow phone, comparing alternative plans leaves the inventory untouc
   const alternate = await rows.locator(".ic-item, .ic-holder b").allTextContents();
   await page.locator(".ic-craft").click();
   await expect(page.locator(".ic-plan h2")).toHaveText("Items Crafted");
+  await expect(card).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".ic-plan h2")).toHaveText("Items Crafted");
   expect(await rows.locator(".ic-item, .ic-holder b").allTextContents()).toEqual(alternate);
   await button(page, "Undo").click();
+  await expect(card.locator("h2")).toHaveText("Alternative Build");
   await expect(options.nth(1)).toHaveAttribute("aria-pressed", "true");
   expect(await rows.locator(".ic-item, .ic-holder b").allTextContents()).toEqual(alternate);
   await options.first().click();

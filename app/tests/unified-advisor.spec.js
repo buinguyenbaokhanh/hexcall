@@ -13,6 +13,51 @@ test.afterEach(async ({ page }) => {
   expect((await page.pageErrors()).map(e => e.message)).toEqual([]);
 });
 
+test("the first screen gives the same build, item holder and results as the detailed picks", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const card = page.getByRole("region", { name: "Recommended Build" });
+  await button(page, "Add B.F. Sword").click();
+  await expect(card).toHaveCount(0);
+  for (const part of ["Recurve Bow", "Sparring Gloves"]) await button(page, "Add " + part).click();
+  const featured = page.locator(".advisor-board[data-featured]");
+  const name = (await featured.locator(".advisor-open strong").innerText()).trim();
+  await expect(card.locator(".rb-comp strong")).toHaveText(name);
+  await expect(card.locator(".rb-results b").first()).toHaveText(await featured.locator(".advisor-stat strong").innerText());
+  await expect(card.locator(".rb-results b").nth(1)).toHaveText(await featured.locator(".advisor-open small b").first().innerText());
+  await expect(card.locator(".rb-spare")).toContainText(await selectedRecipe(page).locator("small").innerText());
+  await expect(card.locator(".rb-pair")).toContainText(await itemFit(page).locator("b").innerText());
+  await expect(button(card, "Why This Pick")).toHaveAttribute("aria-pressed", "true");
+  await expect(card.locator(".coach-answer")).toBeInViewport({ ratio: 1 });
+  await button(card, "View Build").click();
+  await expect(page.getByRole("dialog")).toContainText(name);
+});
+
+test.describe("touch advisor", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("tapping the artwork and previewing another recipe never spends components", async ({ page }) => {
+    const card = page.locator(".recommended-build");
+    for (const part of ["B.F. Sword", "Recurve Bow", "Sparring Gloves"])
+      await button(page, "Add " + part).locator(".item-hover").tap();
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await expect(card.locator(".rb-results")).toBeInViewport({ ratio: 1 });
+    const compare = button(card, "Compare Alternatives");
+    await expect(compare).toBeInViewport({ ratio: 1 });
+    await compare.tap();
+    const recipe = card.locator(".rb-option").filter({ hasText: "Preview" }).first();
+    await expect(recipe).toBeInViewport({ ratio: 1 });
+    const preview = await recipe.innerText();
+    const [item, holder] = (await recipe.locator("strong").innerText()).split(" → ");
+    await recipe.tap();
+    await expect(compare).toHaveAttribute("aria-expanded", "false");
+    await expect(card.locator(".rb-pair strong")).toHaveText([item, holder]);
+    await expect(card.locator(".rb-pair")).toBeInViewport({ ratio: 1 });
+    await expect(selectedRecipe(page)).toHaveAccessibleName(item);
+    expect(preview).toContain(await selectedRecipe(page).locator("small").innerText());
+    await expect(page.locator(".ip-header h2 span")).toHaveText("3");
+    await expect(page.locator(".ip-built")).toHaveCount(0);
+  });
+});
+
 test("a single component suggests pairs, then each possible craft drives the same comp results", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await button(page, "Add B.F. Sword").click();
@@ -50,6 +95,8 @@ test("a single component suggests pairs, then each possible craft drives the sam
   await expect(itemFit(page)).toContainText("Craft " + focused + " for");
   await button(page, "Use Components").click();
   await expect(itemFit(page)).toContainText("Equip " + focused + " for");
+  await expect(page.locator(".rb-pair small").first()).toHaveText("Equip");
+  await expect(page.locator(".rb-comp strong")).toHaveText(target);
   await expect(page.locator(".ip-header h2")).toContainText("1");
   await page.reload();
   await expect(compare.locator("option:checked")).toHaveText(target);
@@ -57,6 +104,7 @@ test("a single component suggests pairs, then each possible craft drives the sam
   await button(page, "Undo").click();
   await expect(page.locator(".ip-header h2")).toContainText("3");
   await expect(itemFit(page)).toContainText("Craft " + focused + " for");
+  await expect(page.locator(".rb-pair small").first()).toHaveText("Craft");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
