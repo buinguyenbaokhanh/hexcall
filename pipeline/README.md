@@ -16,6 +16,8 @@ The default set selection prefers the newest set with at least 200 ranked matche
 
 When a match has no usable game version, the publisher consults [the patch calendar](providers.py). It excludes ambiguous rollout dates and checks the set number before assigning a patch. A stored calendar estimate can change when the calendar is updated. Missing patch coverage prevents a new mixed-patch ranking from replacing the previous publication. Trends may show later days with an unknown patch.
 
+When the scheduled Challenger and Grandmaster pass finds 1–1,199 ranked games on a new patch and the previous patch has enough games, it can also check Master lobbies in the same regions. This pass starts after the rollout window. It uses the existing rate limits, checks up to 500 players per region and divides the remaining match shortfall plus a 15% allowance across regions. It stops by the two-hour mark to leave time for publication. Master boards count toward All Ranks. The restricted views still require confirmed Challenger or Grandmaster membership.
+
 Inspect `last_match_at` for the newest match in a sample. The build timestamp records when the aggregates were created. The two can differ substantially when a new set launches, collection is interrupted or the calendar needs an update.
 
 ## Interpretation

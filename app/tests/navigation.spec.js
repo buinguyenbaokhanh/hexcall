@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { mockApexSample } from "./mock-sample.js";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const link = (page, name) => page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name, exact: true });
@@ -154,7 +155,32 @@ test("mobile navigation keeps the primary tabs visible and labels the secondary 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+test("a missing bookmark survives a one-sample patch without suggesting an unavailable switch", async ({ page }) => {
+  const first = page.locator(".comp-entry").first();
+  const name = await first.locator(".comp-title button").innerText();
+  await button(first, "Save " + name).click();
+  await link(page, "Saved Comps").click();
+  await page.route("**/data/manifest.json*", async route => {
+    const manifest = await (await route.fetch()).json();
+    manifest.slices = manifest.slices.filter(s => s.id === manifest.default_slice);
+    await route.fulfill({ json: manifest });
+  });
+  await page.route("**/data/global-all.json*", async route => {
+    const stats = await (await route.fetch()).json();
+    stats.comps = Object.fromEntries(Object.entries(stats.comps)
+      .filter(([sig]) => (stats.comp_names?.[sig] || sig) !== name).slice(0, 5));
+    await route.fulfill({ json: stats });
+  }, { times: 1 });
+  await page.reload();
+  await expect(page.getByLabel("Ranked Match Sample").locator("option")).toHaveCount(1);
+  await expect(page.locator(".comp-empty")).toContainText("These comps will reappear");
+  await page.reload();
+  await expect(page.locator(".comp-title button")).toHaveText([name]);
+});
+
 test("changing ranked samples retires links to old lists and keeps the inventory", async ({ page }) => {
+  await mockApexSample(page);
+  await page.reload();
   await compSearch(page).fill("Ahri");
   await button(page, "Tier A").click();
   await link(page, "Build Advisor").click();

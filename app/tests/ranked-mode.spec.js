@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { mockApexSample } from "./mock-sample.js";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const mode = page => button(page.locator(".site-header"), "Ranked Mode");
@@ -20,15 +21,12 @@ function comp(name, avg, item) {
 test.use({ viewport: { width: 1366, height: 768 } });
 test.beforeEach(async ({ page }) => {
   await page.route(/^https:\/\//, route => route.abort());
-  for (const sample of ["global-all", "global-apex"]) {
-    await page.route("**/data/" + sample + ".json*", async route => {
-      const stats = await (await route.fetch()).json();
-      stats.comps = { vayne: comp("Vayne", 3.6, "DA_InfinityEdge") };
-      if (sample === "global-all") stats.comps[sig] = comp("Sona", 3.1, "DA_BlueBuff");
-      stats.comp_names = { [sig]: "K/DA Sona", vayne: "Demon Vision Vayne" };
-      await route.fulfill({ json: stats });
-    });
-  }
+  await page.route("**/data/global-all.json*", async route => {
+    const stats = await (await route.fetch()).json();
+    stats.comps = { vayne: comp("Vayne", 3.6, "DA_InfinityEdge"), [sig]: comp("Sona", 3.1, "DA_BlueBuff") };
+    stats.comp_names = { [sig]: "K/DA Sona", vayne: "Demon Vision Vayne" };
+    await route.fulfill({ json: stats });
+  });
 });
 test.afterEach(async ({ page }) => {
   expect((await page.pageErrors()).map(error => error.message)).toEqual([]);
@@ -122,6 +120,10 @@ test("the Advisor shares components and undo while a recipe link leaves the pin 
 });
 
 test("changing samples never substitutes a different board for an unavailable pin", async ({ page }) => {
+  await mockApexSample(page, stats => {
+    stats.comps = { vayne: comp("Vayne", 3.6, "DA_InfinityEdge") };
+    stats.comp_names = { vayne: "Demon Vision Vayne" };
+  });
   await page.goto("/#/comps");
   await mode(page).click();
   await button(desk(page), "Pin K/DA Sona").click();

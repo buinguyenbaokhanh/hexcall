@@ -28,7 +28,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from riot_client import RiotTFTClient, PLATFORM_TO_REGION
+from riot_client import RiotTFTClient, PLATFORM_TO_REGION, RateLimiter
 
 log = logging.getLogger("ingest")
 
@@ -89,7 +89,8 @@ DIVISIONS = ["I", "II", "III", "IV"]
 
 
 def collect_ladder_puuids(client: RiotTFTClient, platform: str,
-                          tiers: list[str], limit_per_tier: int) -> list[tuple[str, str, int]]:
+                          tiers: list[str], limit_per_tier: int, *,
+                          allow_fallback: bool = True) -> list[tuple[str, str, int]]:
     """Returns [(puuid, tier, leaguePoints)].
 
     Tries the requested apex tiers, then walks down the regular ladder if those
@@ -112,7 +113,7 @@ def collect_ladder_puuids(client: RiotTFTClient, platform: str,
                 out.append((puuid, tier.upper(), e.get("leaguePoints", 0)))
         log.info("%s %s -> %d players", platform, tier, min(len(entries), limit_per_tier))
 
-    if out:
+    if out or not allow_fallback:
         return out
 
     log.warning("%s: every apex ladder is empty -- this is normal for the first "
@@ -159,17 +160,25 @@ def collect_ladder_puuids(client: RiotTFTClient, platform: str,
 
 
 def crawl(platform: str, tiers: list[str], players_per_tier: int,
-          matches_per_player: int, lookback_days: int, db_path: Path = DB_PATH) -> None:
-    client = RiotTFTClient()
-    conn = open_db(db_path)
+          matches_per_player: int, lookback_days: int, db_path: Path = DB_PATH, *,
+          limiter: RateLimiter | None = None, min_start: int = 0,
+          max_new: int | None = None, deadline: float | None = None,
+          allow_fallback: bool = True) -> int:
+    """Return the number of new match lookups, including missing responses."""
+    client = RiotTFTClient(limiter=limiter)
     now = int(time.time())
-    start_time = now - lookback_days * 86400
+    start_time = max(min_start, now - lookback_days * 86400)
 
-    players = collect_ladder_puuids(client, platform, tiers, players_per_tier)
+    players = collect_ladder_puuids(client, platform, tiers, players_per_tier,
+                                    allow_fallback=allow_fallback)
     if not players:
+        if not allow_fallback:
+            log.info("no %s players on %s for supplemental crawl", tiers, platform)
+            return 0
         raise RuntimeError(f"no ladder players found on {platform}")
     log.info("collected %d ladder players on %s", len(players), platform)
 
+    conn = open_db(db_path)
     conn.executemany(
         "INSERT OR REPLACE INTO players(puuid, platform, tier, lp, seen_at) VALUES (?,?,?,?,?)",
         [(p, platform, t, lp, now) for p, t, lp in players],
@@ -180,8 +189,16 @@ def crawl(platform: str, tiers: list[str], players_per_tier: int,
     log.info("%d matches already stored", len(known))
 
     new_count = 0
+    looked_up = 0
+
+    def at_limit():
+        return ((max_new is not None and looked_up >= max_new)
+                or (deadline is not None and time.monotonic() >= deadline))
+
     empty_streak = 0
     for i, (puuid, tier, _lp) in enumerate(players, 1):
+        if at_limit():
+            break
         ids = client.match_ids(platform, puuid, count=matches_per_player,
                                start_time=start_time) or []
         # A wrong regional cluster returns HTTP 200 with an empty list, which is
@@ -192,7 +209,7 @@ def crawl(platform: str, tiers: list[str], players_per_tier: int,
         # success and stores nothing.
         if not ids:
             empty_streak += 1
-            if empty_streak == 15:
+            if empty_streak == 15 and not min_start:
                 log.error(
                     "15 consecutive ladder players on %s returned no matches. "
                     "These are ranked players, so they have games -- this is "
@@ -201,8 +218,12 @@ def crawl(platform: str, tiers: list[str], players_per_tier: int,
                     platform, platform, PLATFORM_TO_REGION.get(platform, "?"))
         else:
             empty_streak = 0
-        todo = [m for m in ids if m not in known]
-        for mid in todo:
+        for mid in dict.fromkeys(ids):
+            if at_limit():
+                break
+            if mid in known:
+                continue
+            looked_up += 1
             m = client.match(platform, mid)
             if not m:
                 continue
@@ -227,7 +248,9 @@ def crawl(platform: str, tiers: list[str], players_per_tier: int,
         if i % 10 == 0:
             log.info("player %d/%d, %d new matches stored", i, len(players), new_count)
 
+    conn.close()
     log.info("done: %d new matches on %s", new_count, platform)
+    return looked_up
 
 
 def main() -> None:
