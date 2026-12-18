@@ -74,10 +74,11 @@ function WatchRow({ row, context, single = false }) {
   const [expanded, setExpanded] = useState(single);
   const saved = bookmarks.saved.has(sig);
   const patch = stats.patch_label || stats.patch;
+  const partial = n && stats.emerging_comps[sig].partial;
   const body = <>
     <ChampionIcon name={stats.champion_names?.[carry] || name} src={championMeta[carry]?.icon || stats.champion_icons?.[carry]} size={36} />
     <span className="pc-name"><strong>{name}</strong>
-      <small>{ranked ? "Ranked" : n ? n + " / " + floor + " boards" : "Awaiting data"} · {patch}</small>
+      <small>{ranked ? "Ranked" : partial ? "At least " + n + " boards" : n ? n + " / " + floor + " boards" : "Awaiting data"} · {patch}</small>
       {!!n && <span className="pc-meter" aria-hidden><i style={{width: n / floor * 100 + "%"}} /></span>}
     </span>
     {guide && !single && <span className="pc-history"><History size={14} aria-hidden />
