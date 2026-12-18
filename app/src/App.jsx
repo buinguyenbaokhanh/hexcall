@@ -3,7 +3,7 @@ import { isEarlyPatch, patchLists, previousGuides, resolveGuide } from "./patchC
 import ActionButton from "./ActionButton.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import {
-  AlertTriangle, Clock3, ChevronDown, Database, Globe2,
+  AlertTriangle, Clock3, ChevronDown, Database, Globe2, Hammer, Shuffle,
   RefreshCw, Search, WifiOff, Layers, PanelLeftClose, PanelLeftOpen, Gamepad2,
 } from "lucide-react";
 import { ChampionProvider } from "./ChampionPeek.jsx";
@@ -101,7 +101,7 @@ function SampleTime({ lastMatch, published, warningOnly = false, patch }) {
   </span>;
 }
 
-function PageHero({ tab, page, stats, setNumber, patch, demo, region }) {
+function PageHero({ tab, page, stats, setNumber, patch, demo, region, pivot }) {
   const showSample = stats && !["trends", "augments"].includes(tab);
   return (
     <header className="page-hero" data-set={setNumber} data-page={tab}>
@@ -124,6 +124,10 @@ function PageHero({ tab, page, stats, setNumber, patch, demo, region }) {
         ) : <p className="hero-description">{tab === "review" && staticMode
           ? "Track your placements against ranked players on the same comps." : page.description}</p>}
       </div>
+      {tab === "advisor" && <nav className="pv-tabs" aria-label="Build Advisor Tools">
+        <a href="#/advisor" aria-current={!pivot ? "page" : undefined}><Hammer size={16} />Item Planner</a>
+        <a href="#/advisor?mode=pivot" aria-current={pivot ? "page" : undefined}><Shuffle size={16} />Pivot Assistant</a>
+      </nav>}
     </header>
   );
 }
@@ -186,6 +190,7 @@ export default function App() {
   const traits = useCatalog("trait-meta", version);
   const { visit, leave, link, mountKey } = useBrowseHistory(currentPage(), sliceId);
   const tab = visit.page;
+  const pivot = tab === "advisor" && new URLSearchParams(window.location.hash.split("?")[1]).get("mode") === "pivot";
   const [searchOpen, setSearchOpen] = useState(false);
   const [guideCode, setGuideCode] = useState();
   const [openComp, setOpenComp] = useState(null);
@@ -384,7 +389,7 @@ export default function App() {
           {ranked.enabled && busy && !stats && <LoadingReference listing={listing} />}
           {ranked.enabled && stats && <RankedMode {...{ ranked, stats, listing, inventory, game }} {...catalogs} onOpenComp={changeComp} />}
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
-            <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region }} />
+            <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region, pivot }} />
             {replaced && <div className="pc-fallback" role="status">
               {sampleLabel(replaced)} isn’t available on Patch {patch}. Showing {label}.
             </div>}
@@ -408,7 +413,7 @@ export default function App() {
                 onlySaved={tab === "saved"} patchContext={patchContext}
                 {...{ bookmarks, hiddenComps, savedCount }} version={version} onOpenComp={changeComp} />}
               {tab === "advisor" && <React.Suspense fallback={<LoadingBoards tab={tab} title={page.title} />}>
-                <Advisor {...{ inventory, stats, storageKey, game, change }} {...catalogs} onOpenComp={changeComp}
+                <Advisor {...{ inventory, stats, storageKey, game, change, pivot }} {...catalogs} onOpenComp={changeComp}
                                              catalogLoading={augments.loading} onRetry={augments.retry}
                                              itemsLoading={items.loading} retryItems={items.retry} />
               </React.Suspense>}

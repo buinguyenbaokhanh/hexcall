@@ -377,3 +377,24 @@
     .ip-jump:hover > svg:last-child { transform: translateY(2px); }
   }
 }
+
+/* Use the existing banner height so recipe advice stays above the fold. */
+.page-hero[data-page=advisor] { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.pv-tabs {
+  display: flex; gap: 3px; padding: 4px; border-radius: 11px; margin: 8px 18px;
+  width: fit-content; font-size: 13px; background: #0e141ef5; border: 1px solid #ffffff32;
+}
+.pv-tabs a {
+  display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--dim);
+  font-weight: 640; border-radius: 7px; padding: 7px 14px; min-height: 36px;
+  border: 1px solid transparent;
+}
+.pv-tabs a:hover { color: var(--text); background: var(--raised); }
+.pv-tabs a[aria-current] { background: var(--selected-fill); border-color: var(--selected-edge); color: var(--accent); }
+.workspace-shell[data-focus=true] .pv-tabs { margin: 0; }
+@media (max-width: 900px) {
+  .page-hero[data-page=advisor] .hero-copy { flex: 1 0 100%; }
+  .pv-tabs { margin: 0 12px 10px; flex: 1; display: grid; grid-template-columns: 1fr 1.12fr; }
+  .pv-tabs a { font-size: 12px; padding: 4px 0; gap: 4px; }
+  .workspace-shell[data-focus=true] .pv-tabs { margin-block: 6px; }
+}

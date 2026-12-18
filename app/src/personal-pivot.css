@@ -1,20 +1,9 @@
-.pv-tabs, .pv-tabs a, .pv-title, .pv-position, .pv-position span, .pv-actions, .pv-actions > *,
+.pv-title, .pv-position, .pv-position span, .pv-actions, .pv-actions > *,
 .pv-quests summary, .pv-filter, .pv-filter button, .pv-current, .pv-blocked summary,
 .pv-money b, .pv-unit, .pv-units > div, .pv-more, .pv-empty {
   display: flex; align-items: center;
 }
-.pv-tabs {
-  gap: 3px; padding: 4px; background: var(--surface); border: 1px solid var(--line);
-  border-radius: 11px; width: fit-content; margin-bottom: 12px; max-width: 100%;
-}
-.pv-tabs a {
-  justify-content: center; gap: 8px; color: var(--dim); font-weight: 640; border-radius: 7px;
-  padding: 7px 16px; min-height: 36px; border: 1px solid transparent;
-}
-.pv-tabs a:hover { color: var(--text); background: var(--raised); }
-.pv-tabs a[aria-current], .pv-choice[aria-pressed=true] {
-  background: var(--selected-fill); border-color: var(--selected-edge); color: var(--accent);
-}
+.pv-choice[aria-pressed=true] { background: var(--selected-fill); border-color: var(--selected-edge); color: var(--accent); }
 .pv-shell { --pv-gold: #ffcf83; --pv-red: #ffab94; --pv-blue: #9bcaff; }
 .pv-shell select, .pv-filter {
   background: var(--bg); color: var(--text); font-size: 13px; border: 1px solid var(--line);
@@ -114,8 +103,6 @@
   .pv-shell select, .pv-filter input { font-size: 16px; }
 }
 @container (max-width: 520px) {
-  .pv-tabs { display: grid; grid-template-columns: 1fr 1.12fr; width: 100%; }
-  .pv-tabs a { font-size: 12px; padding: 4px 0; gap: 5px; }
   .pv-plan h2 { font-size: 18px; }
   .pv-title { gap: 4px 8px; }
   .pv-current { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; }

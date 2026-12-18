@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
-  ArrowUpRight, Check, ChevronDown, Hammer, Shuffle, Info, Plus, RotateCcw, Search, X, Zap,
+  ArrowUpRight, Check, ChevronDown, Info, Plus, RotateCcw, Search, X, Zap,
 } from "lucide-react";
 import { AugmentIcon, ChampionIcon, ItemIcon, carryIdFromSig } from "./icons.jsx";
 import { EntryHover, Pairings } from "./Pairings.jsx";
@@ -458,7 +458,7 @@ function Draft({ entries, storageKey, ...props }) {
   }, [withAugments, game, itemMeta]);
   const canPick = entries.some(a => a.description || a.refs?.champions?.length || a.refs?.traits?.length);
   const hasContext = filled > 0 || hasGame({ ...game, items: [] });
-  const pivot = new URLSearchParams(window.location.hash.split("?")[1]).get("mode") === "pivot";
+  const { pivot } = props;
   const assignments = useItemHolders(storageKey, game, itemMeta);
   const augments = canPick && <button className="advisor-panel ad-augments" type="button"
         aria-label="Your Augments" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -503,10 +503,6 @@ function Draft({ entries, storageKey, ...props }) {
   </>;
 
   return <div className="advisor" data-current={hasGame(game) || undefined}>
-    <nav className="pv-tabs" aria-label="Build Advisor Tools">
-      <a href="#/advisor" aria-current={!pivot ? "page" : undefined}><Hammer size={16} />Item Planner</a>
-      <a href="#/advisor?mode=pivot" aria-current={pivot ? "page" : undefined}><Shuffle size={16} />Pivot Assistant</a>
-    </nav>
     {pivot ? <PivotAssistant {...props} comps={withAugments} controls={controls} assignments={assignments} /> : <>
       <Planner {...props} contextComps={contextComps} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
         renderResults={selection => <BoardResults noPlayable={comps.length > 0 && !contextComps.length} {...props} {...selection} comps={comps} entries={entries}
@@ -517,7 +513,7 @@ function Draft({ entries, storageKey, ...props }) {
   </div>;
 }
 
-export default function Advisor({ inventory, storageKey, game, change, stats, augmentMeta, itemMeta = {}, championMeta = {}, traitMeta, onOpenComp, catalogLoading, onRetry, itemsLoading, retryItems }) {
+export default function Advisor({ inventory, storageKey, pivot, game, change, stats, augmentMeta, itemMeta = {}, championMeta = {}, traitMeta, onOpenComp, catalogLoading, onRetry, itemsLoading, retryItems }) {
   const ctx = useMemo(() => ({
     championNames: stats.champion_names || {},
     traitNames: { ...stats.trait_names, ...Object.fromEntries(
@@ -527,7 +523,7 @@ export default function Advisor({ inventory, storageKey, game, change, stats, au
   const open = comp => onOpenComp(!comp.initialLevel && Number(game.level) >= 4 ? { ...comp, initialLevel: Number(game.level) } : comp);
   return <UnlockActions.Provider value={(id, state) => change(updateUnlock(game, id, state))}>
     <Draft key={storageKey} storageKey={storageKey} entries={entries}
-      {...{ ctx, stats, itemMeta, championMeta, game, change, inventory, catalogLoading, onRetry, itemsLoading, retryItems }}
+      {...{ ctx, stats, itemMeta, championMeta, game, change, inventory, pivot, catalogLoading, onRetry, itemsLoading, retryItems }}
       onOpenComp={open} />
   </UnlockActions.Provider>;
 }

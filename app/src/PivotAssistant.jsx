@@ -235,7 +235,7 @@ export default function PivotAssistant(ctx) {
           </select>
         </label>
         <label className="pv-filter"><Search size={16} /><input type="search" aria-label="Filter Directions"
-          placeholder="Find a Comp, Carry or Trait" value={query} onChange={e => { filter(e.target.value); select(""); expand(false); }} />
+          placeholder="Find a Comp, Carry or Trait" value={query} onChange={e => { filter(e.target.value); expand(false); }} />
           {query && <button aria-label="Clear Direction Filter" onClick={() => filter("")}><X size={15} /></button>}</label>
         <div className="pv-list">
           {lost && <p role="status" className="pv-lost">{lost.comp.name} is unavailable. {lost.missed[0]?.requirement || "No complete lineup."}</p>}
