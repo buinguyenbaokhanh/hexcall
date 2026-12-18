@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { ArrowRight, ChevronRight, Sparkles } from "lucide-react";
-import { catalogue } from "./Advisor.jsx";
+import { catalogue } from "./augmentCatalogue.js";
 import { fitScore } from "./fit.jsx";
 import { AugmentIcon, ChampionIcon, ItemIcon } from "./icons.jsx";
 import { EntryHover, Pairings } from "./Pairings.jsx";

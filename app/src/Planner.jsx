@@ -8,7 +8,6 @@ import { matchesSearch, metricColor } from "./compRanking.js";
 import { adjustCounts, componentList, craftCombination, inventoryView, missingFrom } from "./inventory.js";
 import { buildUnlocks, carryOf, unlockState } from "./boardAdvice.js";
 import { recipeGroups } from "./itemChoices.js";
-import "./planner.css";
 import { craftAlternatives, craftTiming, sampleHolders } from "./craftAdvice.js";
 import { ItemAdvice, RecipeCosts, SampleHolders } from "./CraftAdvice.jsx";
 import { optimiseCombinations } from "./itemCombinations.js";

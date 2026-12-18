@@ -3,7 +3,7 @@ import { isEarlyPatch, patchLists, previousGuides, resolveGuide } from "./patchC
 import ActionButton from "./ActionButton.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import {
-  AlertTriangle, Clock3, ChevronDown, Database, Globe2,
+  AlertTriangle, Clock3, ChevronDown, Database, Globe2, Hammer, Shuffle,
   RefreshCw, Search, WifiOff, Layers, PanelLeftClose, PanelLeftOpen, Gamepad2,
 } from "lucide-react";
 import { ChampionProvider } from "./ChampionPeek.jsx";
@@ -17,7 +17,7 @@ import { LoadingBoards, LoadingReference } from "./Loading.jsx";
 import { CompName } from "./CompLabels.jsx";
 import useInventory from "./useInventory.js";
 import { withEmblemRecipes } from "./inventory.js";
-import Advisor from "./Advisor.jsx";
+import "./planner.css";
 import { useGame } from "./AdvisorBoard.jsx";
 import AugmentsTab from "./Augments.jsx";
 import ChampionsTab from "./Champions.jsx";
@@ -34,6 +34,13 @@ import { apiBase, staticMode, sampleLabel, useCatalog, useStatsFeed } from "./fe
 import { timeAgo } from "./table.jsx";
 import RankedMode, { PinTarget, useRankedMode } from "./RankedMode.jsx";
 
+// Load the planner and transition tools only when needed. A stale Pages tab
+// may point at an expired asset after a release. Offer a manual retry.
+const Advisor = React.lazy(() => import("./Advisor.jsx").catch(() => ({
+  default: () => <div className="feed-message" role="status">
+    Build Advisor couldn’t load. <button onClick={() => window.location.reload()}>Reload</button>
+  </div>,
+})));
 const SETS = { 18: "Enchanted Wilds", 19: "Prismatic Tour" };
 const exactTime = (seconds) => new Date(seconds * 1000).toLocaleString("en-US", {
   month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
@@ -94,7 +101,7 @@ function SampleTime({ lastMatch, published, warningOnly = false, patch }) {
   </span>;
 }
 
-function PageHero({ tab, page, stats, setNumber, patch, demo, region }) {
+function PageHero({ tab, page, stats, setNumber, patch, demo, region, pivot }) {
   const showSample = stats && !["trends", "augments"].includes(tab);
   return (
     <header className="page-hero" data-set={setNumber} data-page={tab}>
@@ -117,6 +124,10 @@ function PageHero({ tab, page, stats, setNumber, patch, demo, region }) {
         ) : <p className="hero-description">{tab === "review" && staticMode
           ? "Track your placements against ranked players on the same comps." : page.description}</p>}
       </div>
+      {tab === "advisor" && <nav className="pv-tabs" aria-label="Build Advisor Tools">
+        <a href="#/advisor" aria-current={!pivot ? "page" : undefined}><Hammer size={16} />Item Planner</a>
+        <a href="#/advisor?mode=pivot" aria-current={pivot ? "page" : undefined}><Shuffle size={16} />Pivot Assistant</a>
+      </nav>}
     </header>
   );
 }
@@ -143,6 +154,7 @@ function Guide({ onClose, stats, label, region }) {
         <p>Base stats describe a one-star champion before items. Ranked results cover all boards containing that champion in the selected sample. Gold stars in Quick Start mark champions that reached three stars more than half the time in this comp. Items in This Comp shows a recorded combination for that comp. Ranked Build shows an example from the wider sample.</p>
         <h3>Building a Team</h3>
         <p>Open a comp for its units, items and positioning. Coloured portrait borders show cost when available. The crown marks the carry. The overlapping squares copy the sampled lineup. Use Copy Board Code to import the champions you are currently viewing. The codes include champions only. The chain icon copies a link to the guide with the same ranked sample. Use Show Hidden to restore a comp you hid.</p>
+        <p>Use Pivot Assistant in Build Advisor to compare your current champions and finished items with ranked lineups. Set your stage and mark any completed unlocks. Unit costs cover one copy of each missing champion. Keep your active units until you have replacements.</p>
         <p>Build Advisor combines the Item Planner and comp matches. Choose components to compare recipes, or search for a finished item. Select a recipe to see its holders and what would be left over. Use Components moves it to Built Items. Undo restores your previous inventory, recipe, search and comp selection.</p>
         <p>Ready recipes with a reported holder come first. All Comps sorts these by average placement. Choose a comp to prioritise its carry, then other holders in that lineup, by number of copies. Select an item in a match to see the holder data. Comp placements cover all sampled boards and don’t measure an augment’s effect.</p>
         <p>Why This Pick explains the selected build. Check Risks for contested units or item gaps, then Pivot for a transfer example. Where available, AI Brief selects a short summary from the same build facts. {staticMode ? "It runs on your device with an installed browser model." : "It sends those facts to the configured model when you ask."}</p>
@@ -178,6 +190,7 @@ export default function App() {
   const traits = useCatalog("trait-meta", version);
   const { visit, leave, link, mountKey } = useBrowseHistory(currentPage(), sliceId);
   const tab = visit.page;
+  const pivot = tab === "advisor" && new URLSearchParams(window.location.hash.split("?")[1]).get("mode") === "pivot";
   const [searchOpen, setSearchOpen] = useState(false);
   const [guideCode, setGuideCode] = useState();
   const [openComp, setOpenComp] = useState(null);
@@ -376,7 +389,7 @@ export default function App() {
           {ranked.enabled && busy && !stats && <LoadingReference listing={listing} />}
           {ranked.enabled && stats && <RankedMode {...{ ranked, stats, listing, inventory, game }} {...catalogs} onOpenComp={changeComp} />}
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
-            <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region }} />
+            <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region, pivot }} />
             {replaced && <div className="pc-fallback" role="status">
               {sampleLabel(replaced)} isn’t available on Patch {patch}. Showing {label}.
             </div>}
@@ -399,9 +412,11 @@ export default function App() {
               {listing && <CompsTab ranked={ranked.enabled ? ranked : null} stats={stats} {...catalogs} {...source}
                 onlySaved={tab === "saved"} patchContext={patchContext}
                 {...{ bookmarks, hiddenComps, savedCount }} version={version} onOpenComp={changeComp} />}
-              {tab === "advisor" && <Advisor {...{ inventory, stats, storageKey, game, change }} {...catalogs} onOpenComp={changeComp}
+              {tab === "advisor" && <React.Suspense fallback={<LoadingBoards tab={tab} title={page.title} />}>
+                <Advisor {...{ inventory, stats, storageKey, game, change, pivot }} {...catalogs} onOpenComp={changeComp}
                                              catalogLoading={augments.loading} onRetry={augments.retry}
-                                             itemsLoading={items.loading} retryItems={items.retry} />}
+                                             itemsLoading={items.loading} retryItems={items.retry} />
+              </React.Suspense>}
               {tab === "augments" && <AugmentsTab {...catalogs} catalogLoading={augments.loading} onRetry={augments.retry} />}
               {tab === "champions" && <ChampionsTab stats={stats} {...catalogs} />}
               {tab === "items" && <ItemsTab stats={stats} {...catalogs} />}
