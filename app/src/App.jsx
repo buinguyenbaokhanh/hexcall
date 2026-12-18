@@ -38,15 +38,36 @@ const exactTime = (seconds) => new Date(seconds * 1000).toLocaleString("en-US", 
   second: "2-digit", timeZoneName: "short",
 });
 
-// Global covers the three platforms sampled by the hosted daily workflow.
-// A private API or a synthetic feed can be built with other regions.
 const REGIONS = {
-  global: { short: "NA · EUW · SG", long: "North America, EU West and Singapore (SG2)" },
   na1: { short: "NA", long: "North America" },
   euw1: { short: "EUW", long: "EU West" },
-  sg2: { short: "Singapore", long: "Singapore (SG2)" },
+  sg2: { short: "SG", long: "Singapore (SG2)" },
   kr: { short: "KR", long: "Korea" },
+  jp1: { short: "JP", long: "Japan" },
+  vn2: { short: "VN", long: "Vietnam" },
+  br1: { short: "BR", long: "Brazil" },
+  tw2: { short: "TW", long: "Taiwan" },
+  eun1: { short: "EUNE", long: "EU Nordic & East" },
 };
+
+function sampleRegion(sliceId, counts) {
+  const platform = sliceId?.split("-")[0];
+  // Only the old hosted snapshot has a known fallback. New snapshots
+  // describe the boards in this sample, including partial regional crawls.
+  if (!counts) {
+    if (platform !== "global") return REGIONS[platform];
+    if (!staticMode) return null;
+    return { short: "NA · EUW · SG", long: "North America, EU West and Singapore (SG2)" };
+  }
+  const regions = Object.keys(counts).filter(id => counts[id] > 0)
+    .sort((a, b) => counts[b] - counts[a] || a.localeCompare(b))
+    .map(id => REGIONS[id] || { short: id.toUpperCase(), long: id.toUpperCase() });
+  if (!regions.length) return null;
+  return {
+    short: regions.length > 3 ? regions.length + " Regions" : regions.map(r => r.short).join(" · "),
+    long: new Intl.ListFormat("en").format(regions.map(r => r.long)),
+  };
+}
 
 function SampleTime({ lastMatch, published, warningOnly = false, patch }) {
   const [now, setNow] = useState(Date.now);
@@ -99,8 +120,8 @@ function PageHero({ tab, page, stats, setNumber, patch, demo, region }) {
 }
 
 function Guide({ onClose, stats, label, region }) {
-  const tiers = Object.keys(stats?.population?.tiers || {}).sort()
-    .map((t) => t.charAt(0) + t.slice(1).toLowerCase()).join(" and ");
+  const tiers = new Intl.ListFormat("en").format(Object.keys(stats?.population?.tiers || {}).sort()
+    .map((t) => t.charAt(0) + t.slice(1).toLowerCase()));
   return (
     <Dialog title="How HexCall Works" onClose={onClose}>
       <section className="guide">
@@ -189,8 +210,7 @@ export default function App() {
   const label = sampleLabel(manifest?.slices.find((s) => s.id === sliceId)?.label);
   const shortSample = label.replace("All Regions, All Ranks", "All Ranks")
     .replace("Challenger + GM", "GM+").replace(", All Ranks", " All");
-  const platform = sliceId?.split("-")[0];
-  const region = manifest?.is_synthetic || (platform === "global" && !staticMode) ? null : REGIONS[platform];
+  const region = manifest?.is_synthetic ? null : sampleRegion(sliceId, stats?.population?.boards_by_platform);
   const comp = openComp && stats?.comps[openComp.sig];
   const catalogs = {
     itemMeta, championMeta: champions.data,

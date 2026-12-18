@@ -38,3 +38,7 @@ crawl.log
 
 app/test-results/
 app/playwright-report/
+
+# Private research snapshots, including local restores and SQLite sidecars
+tft-research*.db*
+*.hxenc
