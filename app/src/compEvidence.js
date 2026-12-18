@@ -38,6 +38,27 @@ export function reportedLevels(comp, view) {
   });
 }
 
+// The guide file only decorates the most common items and a few holders.
+// Extend the paged item browser from the same comp's complete results. Even
+// when the board totals match, augment cuts must use their own evidence.
+export function reportedItems(comp, view) {
+  const top = view.top_items || [];
+  if (!comp?.item_uses || !view.boards || comp.n !== view.boards || view.carry_changed != null) return top;
+  const rows = new Map(top.map(item => [item.id, item]));
+  for (const [id, use] of Object.entries(comp.item_uses)) {
+    if (!(use?.n > 0)) continue;
+    const item = rows.get(id);
+    if (!item) {
+      rows.set(id, { ...use, id });
+    } else if (item.n === use.n && item.avg === use.avg) {
+      const holders = new Map((item.holders || []).map(h => [h.id, h]));
+      for (const h of use.holders || []) if (!holders.has(h.id)) holders.set(h.id, h);
+      rows.set(id, { ...item, holders: [...holders.values()] });
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.n - a.n);
+}
+
 // Suppressed levels still count toward the denominator. Never scale the
 // remaining bars up to 100%, or round "nearly all" into a claim about everyone.
 export function unreportedBoards(levels, n) {

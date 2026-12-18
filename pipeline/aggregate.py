@@ -48,7 +48,6 @@ MIN_SAMPLES_CHAMPION = 40
 # Comps listed per champion on the champion page. Enough to show the real
 # spread of where a unit gets played without turning into a second tier list.
 TOP_COMPS_PER_CHAMPION = 4
-TOP_HOLDERS_PER_ITEM = 8
 TOP_PAIRINGS_PER_GROUP = 3
 
 MIN_SAMPLES_ITEM = 40
@@ -558,8 +557,13 @@ def build_stats(conn: sqlite3.Connection, **filters) -> dict:
         })
     slot_pairs.sort(key=lambda r: r["lift_vs_comp"])
 
+    # Play rate counts distinct boards. Holder shares count equipped copies,
+    # including copies on champions below the reporting floor.
+    item_copies = Counter()
+    for (iid, _), s in item_holder_stats.items():
+        item_copies[iid] += s.n
     item_rows = {
-        iid: {**s.to_dict(), "play_rate": round(s.n / max(total, 1), 4)}
+        iid: {**s.to_dict(), "copies": item_copies[iid], "play_rate": round(s.n / max(total, 1), 4)}
         for iid, s in item_stats.items() if s.n >= MIN_SAMPLES_ITEM
     }
 
@@ -570,10 +574,9 @@ def build_stats(conn: sqlite3.Connection, **filters) -> dict:
         if s.n < MIN_SAMPLES_PAIR or iid not in item_rows:
             continue
         item_holders[iid].append({"champion": cid, **s.to_dict(),
-                                  "share": round(s.n / item_rows[iid]["n"], 4)})
+                                  "share": round(s.n / item_copies[iid], 4)})
     for rows in item_holders.values():
         rows.sort(key=lambda r: r["avg_placement"])
-        del rows[TOP_HOLDERS_PER_ITEM:]
 
     # Trait performance per breakpoint: 4 of a trait and 6 of it are different
     # decisions, and averaging them together hides which one is worth playing.

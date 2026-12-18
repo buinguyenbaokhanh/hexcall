@@ -1,5 +1,33 @@
 import { expect, test } from "@playwright/test";
 
+test("a Bramble Vest pairing below the guide display cutoff opens the exact item and holder", async ({ page }) => {
+  await page.route(/^https:\/\//, route => route.abort());
+  const manifest = await (await page.request.get("/data/manifest.json")).json();
+  const slice = manifest.default_slice || manifest.slices[0].id;
+  const stats = await (await page.request.get("/data/" + slice + ".json")).json();
+  const item = Object.keys(stats.item_names).find(id => stats.item_names[id] === "Bramble Vest" && stats.items[id]);
+  const comp = Object.values(stats.comps).find(c => c.lineup_ids?.length && c.item_uses);
+  const id = comp.lineup_ids[0];
+  const holder = stats.champion_names[id];
+  for (const c of Object.values(stats.comps)) delete c.item_uses?.[item];
+  comp.item_uses[item] = { n: 29, avg: 4.11, holders: [{ id, n: 17, avg: 3.82 }] };
+  await page.route("**/data/" + slice + ".json*", route => route.fulfill({ json: stats }));
+  await page.route("**/data/comps/*/*.json*", async route => {
+    const doc = await (await route.fetch()).json();
+    doc.base.top_items = doc.base.top_items.filter(i => i.id !== item);
+    await route.fulfill({ json: doc });
+  });
+  await page.goto("/#/advisor");
+  await page.getByRole("button", { name: "Add Chain Vest", exact: true }).click({ clickCount: 2 });
+  await page.locator(".advisor-board[data-featured] .ad-equipped").first().click();
+  const guide = page.getByRole("dialog");
+  await expect(guide.locator(".ci-title h3")).toHaveText("Bramble Vest");
+  await expect(guide.locator(".ci-answer")).toContainText(holder + " held 17 of 29");
+  await expect(guide.locator(".ci-row[aria-current=true]")).toContainText("3.82");
+  await expect(guide.locator(".ci-other")).toContainText("12");
+  expect((await page.pageErrors()).map(e => e.message)).toEqual([]);
+});
+
 test("the guide distinguishes the selected holder from the most frequent holder for that item", async ({ page }) => {
   await page.route(/^https:\/\//, route => route.abort());
   const manifest = await (await page.request.get("/data/manifest.json")).json();

@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compCount, compRate, modalTrait, reportedLevels, sampleEvidence, unreportedBoards } from "../src/compEvidence.js";
+import { compCount, compRate, modalTrait, reportedItems, reportedLevels, sampleEvidence, unreportedBoards } from "../src/compEvidence.js";
+
+test("guide item coverage extends the base view only and preserves the copy denominator", () => {
+  const holders = Array.from({ length: 7 }, (_, i) => ({ id: "unit" + i, n: 12, avg: 3 + i / 10 }));
+  const comp = { n: 220, item_uses: {
+    common: { n: 90, avg: 3.35, holders },
+    rare: { n: 27, avg: 4.4, holders: [holders[6]] },
+  } };
+  const top = [{ id: "common", name: "Common", n: 90, avg: 3.35, holders: holders.slice(0, 6) }];
+  const view = { boards: 220, top_items: top };
+  const [common, rare] = reportedItems(comp, view);
+  assert.deepEqual(common, { ...top[0], holders });
+  assert.deepEqual(rare, { id: "rare", ...comp.item_uses.rare });
+  assert.equal(top[0].holders.length, 6);
+  assert.deepEqual(reportedItems(comp, { ...view, boards: 100 }), top);
+  assert.deepEqual(reportedItems(comp, { ...view, carry_changed: false }), top);
+  assert.deepEqual(reportedItems({ n: 220 }, view), top);
+});
 
 test("legacy rates recover only uniquely determined counts and round once", () => {
   const sona = { n: 302, win_rate: .596, top4_rate: .8377 };

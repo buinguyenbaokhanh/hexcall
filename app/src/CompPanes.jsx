@@ -5,7 +5,7 @@ import { ChampionButton } from "./ChampionPeek.jsx";
 import { TraitBadge } from "./TraitBadge.jsx";
 import { COST_COLORS, num, pct } from "./table.jsx";
 import { matchesSearch, metricColor } from "./compRanking.js";
-import { levelPercent, modalTrait } from "./compEvidence.js";
+import { levelPercent, modalTrait, reportedItems } from "./compEvidence.js";
 import "./comp-insights.css";
 
 function Place({ value, average }) {
@@ -95,16 +95,16 @@ function Browser({ kind, entries, first, columns, row, children, onChange }) {
   );
 }
 
-export function ItemsPane({ view, itemMeta, championMeta, initialItem, initialHolder, selectedItem = initialItem, onItemChange }) {
-  const entries = (view.top_items || []).map(i => ({
-    ...i, key: i.id, label: itemMeta?.[i.id]?.name || i.name || i.id,
+export function ItemsPane({ view, comp, stats, itemMeta, championMeta, initialItem, initialHolder, selectedItem = initialItem, onItemChange }) {
+  const entries = reportedItems(comp, view).map(i => ({
+    ...i, key: i.id, label: itemMeta?.[i.id]?.name || i.name || stats.item_names?.[i.id] || i.id,
     caption: num(i.n) + " Copies",
   }));
   if (!entries.length) return <p className="ci-note">Too few items were recorded to compare.</p>;
   const most = Math.max(...entries.map(i => i.n), 1);
-  const holderName = h => championMeta?.[h.id]?.name || h.name || h.id;
+  const holderName = h => championMeta?.[h.id]?.name || h.name || stats.champion_names?.[h.id] || h.id;
   const art = (item, size) => (
-    <ItemIcon src={itemMeta?.[item.id]?.icon || item.icon} name={item.label}
+    <ItemIcon src={itemMeta?.[item.id]?.icon || item.icon || stats.item_icons?.[item.id]} name={item.label}
               size={size} meta={itemMeta?.[item.id]} />
   );
   return (
@@ -157,7 +157,7 @@ export function ItemsPane({ view, itemMeta, championMeta, initialItem, initialHo
               </div>
               {holders.map(h => (
                 <div className="ci-row" key={h.id} aria-current={h === pick || undefined}>
-                  <Unit unit={h} championMeta={championMeta} />
+                  <Unit unit={{ ...h, name: holderName(h), icon: h.icon || stats.champion_icons?.[h.id] }} championMeta={championMeta} />
                   <span>{num(h.n)}</span>
                   <span className="ci-volume">{pct(h.n / item.n)}
                     <span className="ci-track"><span style={{ width: pct(h.n / item.n) }} /></span>

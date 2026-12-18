@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { lineupUnits } from "../src/compRanking.js";
 
 const tear = { id: "tear", name: "Tear of the Goddess" };
 const items = { tear, blue: { name: "Blue Buff", recipe: [tear, tear] }, staff: { name: "Archangel’s Staff" } };
@@ -120,11 +121,14 @@ test.describe("touch disclosure", () => {
   test("a recipe keeps both parts while expanding extra pairing rows", async ({ page }) => {
     await page.route(/^https:\/\//, route => route.abort());
     await page.route("**/data/item-meta.json*", route => route.fulfill({ json: items }));
-    await page.route("**/data/global-all.json*", async route => {
+    const manifest = await (await page.request.get("/data/manifest.json")).json();
+    const slice = manifest.default_slice || manifest.slices[0].id;
+    await page.route("**/data/" + slice + ".json*", async route => {
       const stats = await (await route.fetch()).json();
       for (const comp of Object.values(stats.comps)) {
         comp.item_uses = {};
-        comp.board[0].items = ["blue"];
+        // Only the first two item holders are visible until expanded.
+        comp.board = lineupUnits(comp).map((u, i) => ({ ...u, items: i === 0 ? ["blue"] : [] }));
       }
       stats.pairings = { items: { blue: { ...groups,
         traits: [...groups.traits, { id: "mages", n: 48, win_rate: .25 }] } } };

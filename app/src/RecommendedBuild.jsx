@@ -5,6 +5,7 @@ import { CompName, Playstyle } from "./CompLabels.jsx";
 import { compRate, sampleEvidence } from "./compEvidence.js";
 import { metricColor } from "./compRanking.js";
 import { adjustCounts, componentList } from "./inventory.js";
+import { Timing } from "./CraftAdvice.jsx";
 import BuildExplanation from "./BuildExplanation.jsx";
 import BuildUnlocks from "./BuildUnlocks.jsx";
 import { buildUnlocks } from "./boardAdvice.js";
@@ -54,7 +55,7 @@ function Alternatives({ recipes, rank, target, others, plans, select, onOpenComp
   </>;
 }
 
-export default function RecommendedBuild({ comp, plan, plans, ranked, ready, rank, target,
+export default function RecommendedBuild({ comp, timing, plan, plans, ranked, ready, rank, target,
   inventory, explicit, onDetails, onOpenComp, stats, itemMeta, championMeta, game, analysis, delay, excluded }) {
   const [compare, setCompare] = useState(false);
   const compareId = useId();
@@ -106,7 +107,7 @@ export default function RecommendedBuild({ comp, plan, plans, ranked, ready, ran
         title={plan ? "View Combination" : "View Recipe & Item Details"}>
         {assignments.map((row, i) => <span className="rb-pair" key={i}>
           <ItemIcon plain src={itemMeta[row.id]?.icon || stats.item_icons?.[row.id]} name={item(row.id)} size={42} />
-          <span><small>{row.held ? "Equip" : "Craft"}</small><strong>{item(row.id)}</strong></span>
+          <span><small>{row.held ? "Equip" : timing?.wait && !timing.unlock ? "Hold" : "Craft"}</small><strong>{item(row.id)}</strong></span>
           <ArrowRight size={19} aria-hidden />
           <ChampionIcon src={championMeta[row.holder.id]?.icon || stats.champion_icons?.[row.holder.id]}
             name={unit(row.holder.id)} size={42} />
@@ -116,6 +117,7 @@ export default function RecommendedBuild({ comp, plan, plans, ranked, ready, ran
       </button>
       <Results comp={comp} />
       <div className="rb-spare">
+        {timing?.unlock && <><b>{timing.label}</b><span>·</span></>}
         {plan ? plan.crafts.length + " crafts" : first.held ? "Already built" : recipe.map(c => short(c.id)).join(" + ")}
         <span>·</span>
         {spare ? <>Leaves <b>{spare}</b></> : first.held ? "No loose components" : "Uses all components"}
@@ -131,6 +133,7 @@ export default function RecommendedBuild({ comp, plan, plans, ranked, ready, ran
         </button>
       </div>
     </div>
+    {timing && !first.held && !timing.unlock && <Timing timing={timing} />}
     <div ref={panel} id={compareId} className="rb-alternatives" hidden={!canCompare || !compare}>
       {canCompare && compare && <Alternatives plans={alternatives}
         {...{ recipes, rank, target, others, select, onOpenComp, unit, item, components, have }} />}
