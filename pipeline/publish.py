@@ -64,12 +64,12 @@ SLICES = [
     {"id": "na1-apex",       "label": "NA Challenger + GM",      "platform": "na1", "tiers": ["CHALLENGER", "GRANDMASTER"]},
     {"id": "euw1-apex",      "label": "EUW Challenger + GM",     "platform": "euw1", "tiers": ["CHALLENGER", "GRANDMASTER"]},
     {"id": "kr-apex",        "label": "KR Challenger + GM",      "platform": "kr", "tiers": ["CHALLENGER", "GRANDMASTER"]},
-    # SEA. sg2 is the Singapore platform and routes to the `sea` match cluster,
-    # not `asia` -- see PLATFORM_TO_REGION. Crawl it with
-    # `./run-crawl.sh sg2 18`; until then these skip on sample like any other
-    # slice, which costs nothing.
-    {"id": "sg2-apex",       "label": "SEA Challenger + GM",     "platform": "sg2", "tiers": ["CHALLENGER", "GRANDMASTER"]},
-    {"id": "sg2-all",        "label": "SEA, all ranks",          "platform": "sg2", "tiers": None},
+    {"id": "sg2-apex",       "label": "SG Challenger + GM",      "platform": "sg2", "tiers": ["CHALLENGER", "GRANDMASTER"]},
+    # Platforms sharing a match API route remain distinct samples.
+    *({"id": f"{platform}-all", "label": f"{label}, all ranks", "platform": platform, "tiers": None}
+      for platform, label in (("sg2", "SG"), ("na1", "NA"), ("euw1", "EUW"),
+                              ("kr", "KR"), ("jp1", "JP"), ("vn2", "VN"),
+                              ("br1", "BR"), ("tw2", "TW"), ("eun1", "EUNE"))),
 ]
 
 MIN_SAMPLE_TO_PUBLISH = 4000  # participants; below this the slice is noise
@@ -479,8 +479,10 @@ def name_comps(shapes: dict, overrides: dict | None, resolver) -> dict:
 def build_slice(conn: sqlite3.Connection, slice_def: dict, patch: str | None,
                 tft_set: int | None, resolver=None, comp_names: dict | None = None, scope=None) -> dict:
     filters, tiers, last_match = scope or slice_scope(conn, slice_def, patch, tft_set)
-    stats = build_stats(conn, **filters)
-    stats.update(tft_set=tft_set, last_match_at=last_match, population={"tiers": tiers})
+    coverage = Counter()
+    stats = build_stats(conn, boards_by_platform=coverage, **filters)
+    stats.update(tft_set=tft_set, last_match_at=last_match,
+                 population={"tiers": tiers, "boards_by_platform": dict(sorted(coverage.items()))})
 
     stats["slice_id"] = slice_def["id"]
     stats["slice_label"] = slice_def["label"]
@@ -647,7 +649,14 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
             log.exception("champion catalogue unavailable for this build")
     playable_ids = set(champion_meta)
 
+    # Global samples already count eligible boards per server. Skip a
+    # regional pass when even the full matching cohort falls below the floor.
+    coverage_by_tiers = {}
     for sd in SLICES:
+        cohort = tuple(sd.get("tiers") or ())
+        counts = coverage_by_tiers.get(cohort)
+        if sd.get("platform") and counts is not None and counts.get(sd["platform"], 0) < MIN_SAMPLE_TO_PUBLISH:
+            continue
         scope = slice_scope(conn, sd, patch, tft_set)
         filters = scope[0]
         if sd.get("tiers") and not filters["puuid_filter"]:
@@ -658,6 +667,8 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
             log.exception("slice %s failed: %s", sd["id"], e)
             continue
 
+        if not sd.get("platform"):
+            coverage_by_tiers[cohort] = stats["population"]["boards_by_platform"]
         if stats["sample_size"] < MIN_SAMPLE_TO_PUBLISH:
             log.warning("skipping %s: only %d participants (need %d)",
                         sd["id"], stats["sample_size"], MIN_SAMPLE_TO_PUBLISH)

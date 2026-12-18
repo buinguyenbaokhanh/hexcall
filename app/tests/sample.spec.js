@@ -7,6 +7,8 @@ test("sample metadata distinguishes the latest match from publication and fits a
   let age = 5;
   await page.route("**/data/global-all.json*", async route => {
     const stats = await (await route.fetch()).json();
+    // Old hosted snapshots predate per-platform board counts.
+    if (stats.population) delete stats.population.boards_by_platform;
     stats.generated_at = now / 1000;
     stats.last_match_at = age ? now / 1000 - age * 3600 : null;
     await route.fulfill({ json: stats });
@@ -43,6 +45,35 @@ test("sample metadata distinguishes the latest match from publication and fits a
   await expect(meta.locator("time")).toHaveText("Published just now");
   await expect(meta.locator(".historical")).toHaveCount(0);
   await expect(warning).toHaveCount(0);
+});
+
+test("coverage names follow the actual regional sample and fit a phone", async ({ page }) => {
+  await page.route(/^https:\/\//, route => route.abort());
+  const stats = await (await page.request.get("/data/global-all.json")).json();
+  const servers = { kr: 24000, na1: 20000, euw1: 18000, vn2: 12000, sg2: 10000,
+    tw2: 6000, jp1: 5000, br1: 3000, eun1: 2000 };
+  await page.route("**/data/manifest.json*", async route => {
+    const manifest = await (await route.fetch()).json();
+    manifest.slices = [{ id: "global-all", label: "All regions, all ranks" },
+      { id: "sg2-all", label: "SG, all ranks" }];
+    await route.fulfill({ json: manifest });
+  });
+  for (const [id, counts] of [["global-all", servers], ["sg2-all", { sg2: 10000 }]]) {
+    await page.route("**/data/" + id + ".json*", route => route.fulfill({ json: {
+      ...stats, slice_id: id, sample_size: Object.values(counts).reduce((n, x) => n + x, 0),
+      population: { boards_by_platform: counts, tiers: { MASTER: 124 } },
+    } }));
+  }
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/");
+  const meta = page.locator(".dataset-line");
+  await expect(meta).toContainText("100,000 Boards");
+  await expect(meta.getByText("9 Regions")).toHaveAttribute("title", /Korea.*Vietnam.*Singapore.*Taiwan.*Japan.*Brazil.*EU Nordic/);
+  expect(await meta.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.getByLabel("Ranked Match Sample", { exact: true }).selectOption("sg2-all");
+  await expect(meta.getByText("SG", { exact: true })).toHaveAttribute("title", "Singapore (SG2)");
+  await expect(meta).toContainText("10,000 Boards");
 });
 
 test("a shared guide discloses the ranked patch and age even when it covers the page header", async ({ page }) => {

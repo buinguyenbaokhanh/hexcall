@@ -3,15 +3,15 @@ Rate-limited client for the Riot Teamfight Tactics API.
 
 Endpoints used (all documented at https://developer.riotgames.com/apis):
   tft-league-v1   -> platform routing (na1, euw1, kr, sg2, ...)
-  tft-match-v1    -> regional routing (americas, europe, asia)
+  tft-match-v1    -> regional routing (americas, europe, asia, sea)
 
 Development and personal keys are limited to:
   20 requests / 1 second
   100 requests / 2 minutes
 HexCall runs on a registered personal key (developer portal app 870684), which
 has exactly these limits but, unlike a development key, does not expire.
-Production keys are far higher. This client enforces the personal-key limits by
-default; raise them via RateLimiter if the product is moved to a production key.
+Use one shared limiter per regional cluster. Additional server or caller limits
+can reduce the budget, but never raise it above these ceilings.
 
 The API key is read from the RIOT_API_KEY environment variable. Never hardcode
 it -- Riot's security policy explicitly forbids shipping keys in distributed code.
@@ -19,11 +19,13 @@ it -- Riot's security policy explicitly forbids shipping keys in distributed cod
 
 from __future__ import annotations
 
+import math
 import os
 import time
 import threading
 import logging
-from collections import deque
+from collections import defaultdict, deque
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import requests
@@ -61,30 +63,97 @@ def account_region(platform: str) -> str:
     return "asia" if region == "sea" else region
 
 
+class BudgetExhausted(Exception):
+    """No more requests fit before this worker's monotonic deadline."""
+
+
+def _reported_limits(value: str):
+    """Parse Riot's comma-separated count:seconds pairs independently."""
+    for pair in value.split(","):
+        try:
+            count, seconds = map(int, pair.split(":"))
+        except ValueError:
+            continue
+        if count > 0 and seconds > 0:
+            yield count, seconds
+
+
+def _retry_seconds(value: str, fallback: float) -> float:
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        try:
+            seconds = parsedate_to_datetime(value).timestamp() - time.time()
+        except (TypeError, ValueError, OverflowError, OSError):
+            return fallback
+    return seconds if math.isfinite(seconds) and seconds >= 0 else fallback
+
+
 class RateLimiter:
-    """Sliding-window limiter enforcing several (count, seconds) budgets at once."""
+    """One cluster-wide budget and optional tighter windows per API method."""
 
-    def __init__(self, budgets: list[tuple[int, float]] | None = None):
-        # Default = Riot personal/development key limits.
-        self.budgets = budgets or [(20, 1.0), (100, 120.0)]
-        self._hits: list[deque] = [deque() for _ in self.budgets]
+    def __init__(self, budgets: list[tuple[int, float]] | None = None, *,
+                 deadline: float | None = None):
+        self.deadline = deadline
+        self.requests = self.throttles = 0
+        self._resume = 0.0
         self._lock = threading.Lock()
+        self._hits = defaultdict(deque)
+        self._limits = defaultdict(dict)
+        for count, window in [(20, 1.0), (100, 120.0), *(budgets or [])]:
+            if count <= 0 or window <= 0 or not math.isfinite(window):
+                raise ValueError("request windows must be positive and finite")
+            self._restrict("app", count, window)
 
-    def acquire(self) -> None:
+    def _restrict(self, scope, count, window):
+        limits = self._limits[scope]
+        limits[window] = min(count, limits.get(window, count))
+
+    def observe(self, method, headers):
+        # Every attempt is already recorded, including the request that
+        # first reveals a method limit. Never discard a previous restriction.
+        with self._lock:
+            for scope, key in (("app", "X-App-Rate-Limit"), (method, "X-Method-Rate-Limit")):
+                for count, seconds in _reported_limits(headers.get(key, "")):
+                    self._restrict(scope, count, seconds)
+
+    def defer(self, seconds: float, *, throttled: bool = False):
+        with self._lock:
+            if throttled:
+                self.throttles += 1
+            self._resume = max(self._resume, time.monotonic() + seconds)
+            if self.deadline is not None and self._resume >= self.deadline:
+                raise BudgetExhausted("regional retry would pass collection deadline") from None
+
+    def timeout(self, maximum: float) -> float:
+        if self.deadline is None:
+            return maximum
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise BudgetExhausted("regional collection deadline reached")
+        return min(remaining, maximum)
+
+    def acquire(self, method: str = "") -> None:
         while True:
             with self._lock:
                 now = time.monotonic()
-                wait = 0.0
-                for (limit, window), hits in zip(self.budgets, self._hits):
-                    while hits and now - hits[0] > window:
+                resume = max(now, self._resume)
+                for scope in ("app", method):
+                    hits, limits = self._hits[scope], self._limits[scope]
+                    longest = max(120, max(limits, default=0))
+                    while hits and now - hits[0] > longest:
                         hits.popleft()
-                    if len(hits) >= limit:
-                        wait = max(wait, window - (now - hits[0]) + 0.01)
-                if wait == 0.0:
-                    for hits in self._hits:
-                        hits.append(now)
+                    for window, limit in limits.items():
+                        if len(hits) >= limit:
+                            resume = max(resume, hits[-limit] + window + 0.01)
+                if self.deadline is not None and resume >= self.deadline:
+                    raise BudgetExhausted("no request fits before regional collection deadline")
+                if resume <= now:
+                    self._hits["app"].append(now)
+                    self._hits[method].append(now)
+                    self.requests += 1
                     return
-            time.sleep(wait)
+            time.sleep(resume - now)
 
 
 class RiotTFTClient:
@@ -103,30 +172,34 @@ class RiotTFTClient:
 
     # ---------------- core request ----------------
 
-    def _get(self, host: str, path: str, params: dict | None = None) -> Any:
+    def _get(self, host: str, path: str, params: dict | None = None, *, method: str = "") -> Any:
         url = f"https://{host}{path}"
         for attempt in range(self.max_retries):
-            self.limiter.acquire()
+            self.limiter.acquire(method)
+            backoff = 2 ** min(attempt, 5)
             try:
-                r = self.session.get(url, params=params, timeout=15)
+                r = self.session.get(url, params=params, timeout=self.limiter.timeout(15),
+                                     allow_redirects=False)
             except requests.RequestException as e:
-                log.warning("network error %s (attempt %d)", e, attempt + 1)
-                time.sleep(2 ** attempt)
+                log.warning("network error %s on %s (attempt %d)", type(e).__name__, host, attempt + 1)
+                self.limiter.defer(backoff)
                 continue
 
+            self.limiter.observe(method, r.headers)
             if r.status_code == 200:
                 return r.json()
             if r.status_code == 429:
-                # Riot tells you exactly how long to wait. Respect it.
-                retry_after = float(r.headers.get("Retry-After", "5"))
-                log.warning("429 rate limited, sleeping %.1fs", retry_after)
-                time.sleep(retry_after + 0.5)
+                # Persist the cooldown even when the last attempt failed and
+                # the next caller on this cluster is a different platform.
+                wait = _retry_seconds(r.headers.get("Retry-After", ""), max(5, backoff))
+                log.warning("429 on %s, pausing region for %.1fs", host, wait + 0.5)
+                self.limiter.defer(wait + 0.5, throttled=True)
                 continue
             if r.status_code == 404:
                 return None
             if 500 <= r.status_code < 600:
                 log.warning("server %d, backing off", r.status_code)
-                time.sleep(2 ** attempt)
+                self.limiter.defer(max(backoff, _retry_seconds(r.headers.get("Retry-After", ""), backoff)))
                 continue
             if r.status_code in (401, 403):
                 raise RuntimeError(
@@ -135,8 +208,9 @@ class RiotTFTClient:
                     "product key does not, so if RIOT_API_KEY holds one, check "
                     "it has not been regenerated on developer.riotgames.com."
                 )
-            r.raise_for_status()
-        raise RuntimeError(f"gave up on {url} after {self.max_retries} attempts")
+            # The request path may contain a player's PUUID or Riot ID.
+            raise RuntimeError(f"unexpected HTTP {r.status_code} from {host}")
+        raise RuntimeError(f"gave up on {host} after {self.max_retries} attempts")
 
     # ---------------- account-v1 ----------------
 
@@ -150,6 +224,7 @@ class RiotTFTClient:
         return self._get(
             f"{region}.api.riotgames.com",
             f"/riot/account/v1/accounts/by-riot-id/{quote(game_name)}/{quote(tag_line)}",
+            method="account",
         )
 
     # ---------------- tft-league-v1 ----------------
@@ -157,7 +232,7 @@ class RiotTFTClient:
     def apex_league(self, platform: str, tier: str) -> dict | None:
         """tier in {challenger, grandmaster, master}. Returns a LeagueListDTO."""
         return self._get(f"{platform}.api.riotgames.com",
-                         f"/tft/league/v1/{tier}")
+                         f"/tft/league/v1/{tier}", method="apex")
 
     def league_entries(self, platform: str, tier: str, division: str,
                        page: int = 1, queue: str = "RANKED_TFT") -> list | None:
@@ -165,7 +240,7 @@ class RiotTFTClient:
         return self._get(
             f"{platform}.api.riotgames.com",
             f"/tft/league/v1/entries/{tier}/{division}",
-            {"queue": queue, "page": page},
+                         {"queue": queue, "page": page}, method="league_entries",
         )
 
     # ---------------- tft-match-v1 ----------------
@@ -177,9 +252,9 @@ class RiotTFTClient:
         if start_time:
             params["startTime"] = start_time
         return self._get(f"{region}.api.riotgames.com",
-                         f"/tft/match/v1/matches/by-puuid/{puuid}/ids", params)
+                         f"/tft/match/v1/matches/by-puuid/{puuid}/ids", params, method="match_ids")
 
     def match(self, platform: str, match_id: str) -> dict | None:
         region = PLATFORM_TO_REGION[platform]
         return self._get(f"{region}.api.riotgames.com",
-                         f"/tft/match/v1/matches/{match_id}")
+                         f"/tft/match/v1/matches/{match_id}", method="match")

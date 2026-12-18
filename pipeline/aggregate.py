@@ -272,36 +272,14 @@ def iter_participants(conn: sqlite3.Connection, game_version_like: str | None = 
     players who may be Master or GM, and counting their boards would silently
     contaminate a 'Challenger only' slice.
     """
-    sql = "SELECT raw FROM matches WHERE 1=1"
-    params: list = []
-    if game_version_like:
-        sql += " AND game_version LIKE ?"
-        params.append(game_version_like)
-    if tft_set is not None:
-        sql += " AND tft_set = ?"
-        params.append(tft_set)
-    if platform:
-        sql += " AND platform = ?"
-        params.append(platform)
-    for lobby in _iter_lobbies_sql(conn, sql, params, queue_id, puuid_filter):
+    for lobby in iter_lobbies(conn, game_version_like, tft_set, queue_id, platform, puuid_filter):
         yield from lobby
-
-
-def _iter_lobbies_sql(conn, sql, params, queue_id, puuid_filter):
-    for (raw,) in conn.execute(sql, params):
-        m = json.loads(raw)
-        info = m.get("info", {})
-        if queue_id is not None and info.get("queue_id") not in (queue_id, None):
-            continue
-        lobby = [p for p in info.get("participants", [])
-                 if puuid_filter is None or p.get("puuid") in puuid_filter]
-        if lobby:
-            yield lobby
 
 
 def iter_lobbies(conn: sqlite3.Connection, game_version_like: str | None = None,
                  tft_set: int | None = None, queue_id: int | None = 1100,
-                 platform: str | None = None, puuid_filter: set[str] | None = None):
+                 platform: str | None = None, puuid_filter: set[str] | None = None,
+                 *, boards_by_platform: Counter | None = None):
     """Same filtering as iter_participants, but yields each match's participants
     together.
 
@@ -309,7 +287,7 @@ def iter_lobbies(conn: sqlite3.Connection, game_version_like: str | None = None,
     only be answered by looking at boards that actually shared a lobby, and a
     flat participant stream has thrown that away.
     """
-    sql = "SELECT raw FROM matches WHERE 1=1"
+    sql = "SELECT platform, raw FROM matches WHERE 1=1"
     params: list = []
     if game_version_like:
         sql += " AND game_version LIKE ?"
@@ -320,7 +298,20 @@ def iter_lobbies(conn: sqlite3.Connection, game_version_like: str | None = None,
     if platform:
         sql += " AND platform = ?"
         params.append(platform)
-    yield from _iter_lobbies_sql(conn, sql, params, queue_id, puuid_filter)
+    for server, raw in conn.execute(sql, params):
+        info = json.loads(raw).get("info", {})
+        if queue_id is not None and info.get("queue_id") not in (queue_id, None):
+            continue
+        lobby = [p for p in info.get("participants", [])
+                 if puuid_filter is None or p.get("puuid") in puuid_filter]
+        if lobby:
+            # Match build_stats' denominator, including the individual rank
+            # filter. A match can contribute fewer than eight placed players.
+            if boards_by_platform is not None:
+                count = sum(1 for p in lobby if p.get("placement"))
+                if count:
+                    boards_by_platform[server] += count
+            yield lobby
 
 
 def _top_pairings(boards: Counter, wins: Counter, published: dict) -> dict:

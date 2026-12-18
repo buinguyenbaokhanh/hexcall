@@ -159,6 +159,19 @@ def collect_ladder_puuids(client: RiotTFTClient, platform: str,
     return out
 
 
+def store_match(conn, platform: str, mid: str, match: dict) -> None:
+    """Use the same raw match schema for daily snapshots and private research."""
+    info = match.get("info", {})
+    conn.execute(
+        "INSERT OR IGNORE INTO matches"
+        "(match_id, platform, game_datetime, game_version, tft_set, queue_id, raw, fetched_at)"
+        " VALUES (?,?,?,?,?,?,?,?)",
+        (mid, platform, info.get("game_datetime"), info.get("game_version"),
+         info.get("tft_set_number"), info.get("queue_id"),
+         json.dumps(match, separators=(",", ":")), int(time.time())),
+    )
+
+
 def crawl(platform: str, tiers: list[str], players_per_tier: int,
           matches_per_player: int, lookback_days: int, db_path: Path = DB_PATH, *,
           limiter: RateLimiter | None = None, min_start: int = 0,
@@ -227,21 +240,7 @@ def crawl(platform: str, tiers: list[str], players_per_tier: int,
             m = client.match(platform, mid)
             if not m:
                 continue
-            info = m.get("info", {})
-            conn.execute(
-                "INSERT OR REPLACE INTO matches"
-                "(match_id, platform, game_datetime, game_version, tft_set, queue_id, raw, fetched_at)"
-                " VALUES (?,?,?,?,?,?,?,?)",
-                (
-                    mid, platform,
-                    info.get("game_datetime"),
-                    info.get("game_version"),
-                    info.get("tft_set_number"),
-                    info.get("queue_id"),
-                    json.dumps(m, separators=(",", ":")),
-                    int(time.time()),
-                ),
-            )
+            store_match(conn, platform, mid, m)
             known.add(mid)
             new_count += 1
         conn.commit()
