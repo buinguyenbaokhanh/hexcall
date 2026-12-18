@@ -1,0 +1,84 @@
+name: ranked-research
+
+# Separate store, encryption and read-only repo access. There is no path to
+# the website's publication cache, a data commit, or a Pages deployment here.
+on:
+  schedule:
+    - cron: "47 4,16 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Collection minutes per region (1 to 100)
+        required: true
+        type: number
+        default: 60
+  push:
+    branches: [main]
+    paths: [".github/workflows/research.yml"]
+
+permissions:
+  contents: read
+
+# Coordinate with the existing collector so they never spend the same quota
+# concurrently. The database and cache keys remain completely independent.
+concurrency:
+  group: crawl
+  cancel-in-progress: false
+
+jobs:
+  research:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 135
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - run: python -m pip install -r pipeline/requirements.txt
+
+      - name: Restore encrypted research cache
+        uses: actions/cache/restore@v4
+        with:
+          path: tft-research.hxenc
+          key: ranked-research-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ranked-research-v1-
+
+      - name: Open research snapshot
+        id: open
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+          RESEARCH_ARCHIVE_KEY: ${{ secrets.RESEARCH_ARCHIVE_KEY }}
+        run: |
+          test -n "$RIOT_API_KEY" || { echo "::error::Missing RIOT_API_KEY"; exit 1; }
+          if test -f tft-research.hxenc; then
+            python pipeline/research_archive.py open --archive tft-research.hxenc --db tft-research.db
+          fi
+
+      - name: Collect ranked matches
+        id: collect
+        timeout-minutes: 110
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+          # Short launch check. Both daily passes use the full hour.
+          MINUTES: ${{ github.event_name == 'push' && 4 || inputs.minutes || 60 }}
+        run: python pipeline/research.py --db tft-research.db --minutes "$MINUTES"
+
+      - name: Encrypt committed matches even after an interrupted pass
+        if: always() && steps.open.outcome == 'success' && steps.collect.outcome != 'skipped'
+        id: seal
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+          RESEARCH_ARCHIVE_KEY: ${{ secrets.RESEARCH_ARCHIVE_KEY }}
+        run: python pipeline/research_archive.py seal --db tft-research.db --archive tft-research.hxenc
+
+      - name: Save encrypted research cache
+        if: always() && steps.seal.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: tft-research.hxenc
+          key: ranked-research-v1-${{ github.run_id }}-${{ github.run_attempt }}
