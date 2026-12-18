@@ -1,4 +1,4 @@
-import { buildUnlocks, carryOf, emptyGame, lineup, pressured, shortOnGold } from "./boardAdvice.js";
+import { buildUnlocks, carryOf, emptyGame, lineup, playable, pressured, shortOnGold } from "./boardAdvice.js";
 
 const count = (n, noun) => n.toLocaleString("en") + " " + noun + (n === 1 ? "" : "s");
 const names = new Intl.ListFormat("en");
@@ -66,7 +66,12 @@ function pivotFacts({ analysis, delay, unit, item, game }) {
   const { source, routes, items } = analysis;
   const carry = carryOf(source);
   const avoid = source.match?.blocked?.includes(carry);
-  const route = avoid ? routes.find(r => !r.contested && !lineup(r.comp).includes(carry)) : routes[0];
+  const candidates = avoid ? routes.filter(r => !r.contested && !lineup(r.comp).includes(carry)) : routes;
+  const route = candidates.find(r => playable(r.comp, game));
+  if (!route && candidates.length) {
+    const missed = buildUnlocks(candidates[0].comp, game).find(rule => rule.state === "missed");
+    return [{ id: "missed", text: missed.name + " · " + missed.requirement }];
+  }
   const facts = [];
   if (delay) facts.push({ id: "delay", text: "Wait on " + delay.craft.name + " to keep "
     + count(delay.gain, "more pivot") + " open with the remaining items." });
@@ -79,13 +84,13 @@ function pivotFacts({ analysis, delay, unit, item, game }) {
   const { comp, moves, matched, keep, add } = route;
   const move = moves.find(m => m.kind === "move") || moves.find(m => m.to);
   const gates = buildUnlocks(comp, game, [move?.to?.id]);
-  const gate = gates.find(rule => rule.expired || rule.id === move?.to?.id || add.includes(rule.id));
+  const gate = gates.find(rule => rule.id === move?.to?.id || add.includes(rule.id));
   const transfer = move?.to && (move.kind === "stay" ? "Keep " + item(move.id) + " on " + unit(move.to.id)
     : move.from ? "Move " + item(move.id) + " from " + unit(move.from.id) + " to " + unit(move.to.id)
     : "Give " + item(move.id) + " to " + unit(move.to.id));
   facts.push({ id: "route", text: comp.name + (items.length === 1 ? " fits your item" : " fits " + matched + " of " + items.length + " items")
     + "." + (gate ? " " + gate.name + " · " + gate.requirement : "")
-    + (transfer && !gate?.expired ? " " + transfer + (gate?.id === move.to.id ? " once unlocked." : ".") : "") });
+    + (transfer ? " " + transfer + (gate?.id === move.to.id ? " once unlocked." : ".") : "") });
   const gap = moves.find(m => !m.to);
   if (gap) facts.push({ id: "gap", text: item(gap.id) + (gap.kind === "blocked"
     ? " is locked on " + unit(gap.from.id) + ". You need a remover to switch holders."
@@ -93,7 +98,7 @@ function pivotFacts({ analysis, delay, unit, item, game }) {
     : " has no reported holder in " + comp.name + ".") });
   if (comp.match?.blocked?.length) facts.push({ id: "rivals", text:
     "You also marked " + list(comp.match.blocked, unit) + " as contested in " + comp.name + "." });
-  if (add.length && !gate?.expired) facts.push({ id: "swap", text: "To switch to " + comp.name + ", "
+  if (add.length) facts.push({ id: "swap", text: "To switch to " + comp.name + ", "
     + (keep.length ? "keep " + count(keep.length, "champion") + " and " : "")
     + "look for " + list(add, unit) + "." });
   return facts;

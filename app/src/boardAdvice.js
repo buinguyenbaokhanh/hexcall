@@ -1,49 +1,119 @@
 import { levelPlans } from "./levelPlans.js";
-import { boardUnlocks, unlockFor } from "./unlocks.js";
+import { boardUnlocks, SERAPHINE, SONA, unlockFor } from "./unlocks.js";
 
-// Context affects recommendation order only. Never adjust reported placement,
+// Context affects eligibility and order. Never adjust reported placement,
 // top-four rates or the sample size with the player's inputs.
-export const emptyGame = { stage: "", level: "", hp: "", gold: "", owned: [], contested: [], items: [] };
+export const emptyGame = {
+  stage: "", level: "", hp: "", gold: "", owned: [], contested: [], items: [],
+  unlocked: [], missed: [], rerolls: "", inspirations: "",
+};
+export const questCounters = {
+  [SERAPHINE]: { field: "rerolls", label: "Rerolls Before 2-4", goal: 4 },
+  [SONA]: { field: "inspirations", label: "Collab Inspirations", goal: 20 },
+};
+const hyperpopQuests = new Set(["DA_Lulu19", "DA_Tristana19", "DA_Teemo19"]);
 export const hasGame = (game) => Object.values(game).some(v => v.length > 0);
-export const lineup = (c) => c.lineup_ids?.length ? c.lineup_ids : (c.board || []).map(u => u.id);
 export const carryOf = (c) => c.profile?.carry || c.board?.find(u => u.carry)?.id;
+export function lineup(comp) {
+  if (comp.lineup_ids?.length) return comp.lineup_ids;
+  if (comp.board?.length) return comp.board.map(u => u.id);
+  const carry = carryOf(comp);
+  return carry ? [carry] : [];
+}
 const finish = (c) => c.profile?.finish_level || c.lineup_level;
 export const pressured = (game) => game.hp !== "" && Number(game.hp) <= 35;
 const late = (game) => Number(game.stage.split("-")[0]) >= 4;
 export const shortOnGold = (game) => game.gold !== "" && Number(game.gold) < 20;
 
-const SERAPHINE = "DA_Seraphine19_Indie";
 const AKALIS = ["DA_AkaliKDA19", "DA_Akali_TrueDamage19"];
 export function otherAkali(id) {
   return AKALIS.includes(id) ? AKALIS.find(form => form !== id) : null;
 }
 
-// Only ownership proves which form is available. A contested unit belongs
-// to another player and must not remove a form from our candidate pool.
-export function incompatibleAkali(comp, game) {
-  const blocked = otherAkali(game.owned.find(id => AKALIS.includes(id)));
-  return blocked && lineup(comp).includes(blocked) ? blocked : null;
+// The selected stage is the only clock. A final board or an augment slot
+// cannot tell us how many rerolls a player made, or whether a quest is done.
+export function pastDeadline(id, game) {
+  if (id !== SERAPHINE || !game.stage) return false;
+  const [stage, round] = game.stage.split("-").map(Number);
+  return stage > 2 || (stage === 2 && round >= 4);
 }
 
-// Limit requirements to the board being recommended. The item sample can
-// include extra holders from other variants. An owned unit is already usable.
+function confirmed(id, game) {
+  if (game.owned.includes(id) || game.unlocked?.includes(id)) return true;
+  const counter = questCounters[id];
+  return !!counter && Number(game[counter.field]) === counter.goal
+    && Number(game.level || 0) >= unlockFor(id).level;
+}
+
+export function unlockState(id, game = emptyGame) {
+  if (!unlockFor(id) || game.owned.includes(id)) return "unlocked";
+  const other = otherAkali(id);
+  if (other && confirmed(other, game)) return "missed";
+  if (game.missed?.includes(id)) return "missed";
+  if (confirmed(id, game)) return "unlocked";
+  return pastDeadline(id, game) ? "missed" : "achievable";
+}
+
+// Check only the actual example roster. Variants can contain different units.
+export function playable(comp, game) {
+  return !lineup(comp).some(id => unlockState(id, game) === "missed");
+}
+
+export function unlockInfo(id, game = emptyGame) {
+  const rule = unlockFor(id);
+  if (!rule) return null;
+  const state = unlockState(id, game);
+  const result = { ...rule, state };
+  if (state === "unlocked") return result;
+  if (state === "achievable") {
+    if (id === SERAPHINE && Number(game.rerolls) > 0) {
+      const left = questCounters[id].goal - Number(game.rerolls);
+      result.requirement = left + " more reroll" + (left === 1 ? "" : "s") + " before the 2-4 carousel.";
+    }
+    if (id === SONA && Number(game.inspirations) > 0) {
+      const left = questCounters[id].goal - Number(game.inspirations);
+      const level = Number(game.level || 0) < rule.level ? "Reach level " + rule.level + "." : "";
+      result.requirement = left
+        ? [left + " more Collab Inspiration" + (left === 1 ? "" : "s") + " in player combat.", level].filter(Boolean).join(" ")
+        : "Collab complete. " + level;
+      result.hint = (left ? "Field 3 different Collab champions until 20/20." : "You can replace your Collab champions now.")
+        + " Reserve 7 gold for Sona.";
+    }
+    // Quest examples can mention an optional enabler the player ruled out.
+    if (hyperpopQuests.has(id) && unlockState("DA_Kobuko19", game) === "missed")
+      result.hint = "Check that your available champions can activate Hyperpop before committing.";
+    if (id === "DA_Aphelios19" && unlockState("DA_Alune19", game) === "missed") {
+      result.requirement = "Field a 2★ Yone.";
+      result.hint = "Keep three Yone copies to complete this route.";
+    }
+    return result;
+  }
+  const other = otherAkali(id);
+  if (other && confirmed(other, game)) return {
+    ...result, blocked: true, reason: "conflict",
+    requirement: "Unavailable because you " + (game.owned.includes(other) ? "own " : "unlocked ") + unlockFor(other).name + ".",
+    hint: "Only one Akali form can unlock per game. Choose a different comp.",
+  };
+  if (pastDeadline(id, game)) return {
+    ...result, expired: true, reason: "deadline",
+    requirement: "The 2-4 deadline has passed. If still locked, use a substitute.",
+    hint: "Four shop rerolls were required before the Stage 2 carousel. If you completed them, mark Seraphine as unlocked in Your Board.",
+  };
+  return {
+    ...result, blocked: true, reason: "manual", requirement: "Marked as missed in Your Board.",
+    hint: "Choose another lineup or update this champion’s status in Your Board.",
+  };
+}
+
+// Hide completed quests, surface hard stops before tips, then prioritise
+// deadlines, the carry, and the proposed item holders.
 export function buildUnlocks(comp, game = emptyGame, holders = []) {
-  const ids = lineup(comp).filter(id => !game.owned.includes(id));
-  const blocked = incompatibleAkali(comp, game);
-  const timed = game.stage && ids.includes(SERAPHINE);
-  const priority = blocked || (timed && SERAPHINE)
-    || [carryOf(comp), ...holders].find(id => ids.includes(id) && unlockFor(id));
-  return boardUnlocks(ids, priority).map(rule => {
-    if (rule.id === blocked) return {
-      ...rule, blocked: true, requirement: "Unavailable because you own " + unlockFor(otherAkali(blocked)).name + ".",
-      hint: "Only one Akali form can unlock per game. Choose a different comp.",
-    };
-    if (game.stage >= "2-4" && rule.id === SERAPHINE) return {
-      ...rule, expired: true, requirement: "The 2-4 deadline has passed. If still locked, use a substitute.",
-      hint: "Seraphine required 4 shop rerolls before the Stage 2 carousel. Keep her if you met that goal.",
-    };
-    return rule;
-  });
+  const ids = lineup(comp).filter(id => unlockState(id, game) !== "unlocked");
+  const priority = ids.find(id => unlockState(id, game) === "missed")
+    || (game.stage && ids.includes(SERAPHINE) && SERAPHINE)
+    || [carryOf(comp), ...holders].find(id => ids.includes(id));
+  return boardUnlocks(ids, priority).map(rule => unlockInfo(rule.id, game))
+    .sort((a, b) => Number(b.state === "missed") - Number(a.state === "missed"));
 }
 
 function inventoryFor(items, itemMeta) {
@@ -148,7 +218,7 @@ function itemPlan(comp, inventory, itemMeta, focusId, targetSig) {
 export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
   if (!hasGame(game)) return comps;
   const inventory = game.items.length ? inventoryFor(game.items, itemMeta) : null;
-  return comps.filter(comp => !incompatibleAkali(comp, game)).map(comp => {
+  return comps.filter(comp => playable(comp, game)).map(comp => {
     const core = lineup(comp);
     const carry = carryOf(comp);
     const keep = game.owned.filter(id => core.includes(id));
@@ -214,10 +284,10 @@ export function nextMove(comp, game, championMeta) {
       : "Prioritise upgrading your carry and frontline before buying more XP.";
   }
   // Generic level examples assume the player hasn't completed quests yet.
-  const ownedGate = game.owned.some(id => (id === SERAPHINE || id === carryOf(comp)) && unlockFor(id) && lineup(comp).includes(id));
-  if (level >= 4 && !ownedGate) {
+  const completedGate = lineup(comp).some(id => unlockFor(id) && confirmed(id, game));
+  if (level >= 4 && !completedGate) {
     const plan = levelPlans({ comp, championMeta }).find(p => p.level === level);
-    if (plan?.advice && !plan.ids.some(id => game.contested.includes(id))) return plan.advice;
+    if (plan?.advice && !plan.ids.some(id => game.contested.includes(id) || unlockState(id, game) === "missed")) return plan.advice;
   }
   if (late(game)) {
     return roll ? "Scout your reroll targets. Finish uncontested pairs first and save XP for your next useful addition."

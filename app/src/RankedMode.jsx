@@ -92,20 +92,22 @@ function ItemPriorities({ plan, inventory, itemMeta }) {
   </section>;
 }
 
-function Target({ plan, ranked, open, unlocks, showUnlocks }) {
+function Target({ plan, ranked, open, unlocks, warning, showUnlocks }) {
   if (!plan) return <div className="rk-target rk-empty">
     {ranked.pinned ? <><p>Pinned comp unavailable in this sample.</p>
       <button type="button" onClick={() => ranked.pin("")}>Unpin</button></> :
       <a href="#/comps" onClick={open}>Choose a comp to pin <ArrowUpRight size={14} /></a>}
   </div>;
   const evidence = sampleEvidence(plan.comp);
-  const warning = unlocks?.find(rule => rule.blocked || rule.expired);
+  const status = warning?.reason === "conflict" ? "Unavailable" : "Missed Unlock";
   return <div className="rk-target">
-    <button type="button" className="rk-title" onClick={() => open(plan)} aria-label={"Open guide for " + plan.name}>
-      <small><Crosshair size={13} />{ranked.pinned ? "Pinned Target" : "Preview"}
-        {warning ? <span title={warning.requirement}>{warning.blocked ? "Unavailable" : "Check Seraphine"}</span>
-          : evidence.label && <span title={evidence.caution}>{evidence.label}</span>}
-      </small>
+    <button type="button" className="rk-title" onClick={() => open(plan)} aria-label={"Open guide for " + plan.name}
+      aria-description={warning && status + " · " + warning.name + ". " + warning.requirement}>
+      {warning ? <small className="rk-unavailable" title={warning.requirement}>
+        <LockKeyhole size={13} aria-hidden />{status} · {warning.name}
+      </small> : <small><Crosshair size={13} />{ranked.pinned ? "Pinned Target" : "Preview"}
+        {evidence.label && <span title={evidence.caution}>{evidence.label}</span>}
+      </small>}
       <strong><CompName comp={plan.comp} name={plan.name} /><ArrowUpRight size={13} aria-hidden /></strong>
     </button>
     {showUnlocks && !!unlocks?.length && <ActionButton className="rk-unlocks" aria-haspopup="dialog"
@@ -116,15 +118,15 @@ function Target({ plan, ranked, open, unlocks, showUnlocks }) {
   </div>;
 }
 
-function Desk({ plan, ranked, inventory, stats, itemMeta, championMeta, open, close, panel, unlocks, mirrored, onMirror }) {
-  const board = plan && <RankedBoard key={plan.sig} board={plan.board} championMeta={championMeta}
+function Desk({ plan, ranked, inventory, stats, itemMeta, championMeta, open, close, panel, unlocks, warning, mirrored, onMirror }) {
+  const board = plan && !warning && <RankedBoard key={plan.sig} board={plan.board} championMeta={championMeta}
     sampled={!!plan.comp.lineup_ids?.length} {...{ mirrored, onMirror }} />;
   return <div className="rk-desk">
     <div className="rk-reference">
-      <Target {...{ plan, ranked, open, unlocks }} />
-      {plan && <ItemPriorities {...{ plan, inventory, itemMeta }} />}
+      <Target {...{ plan, ranked, open, unlocks, warning }} />
+      {plan && !warning && <ItemPriorities {...{ plan, inventory, itemMeta }} />}
     </div>
-    <BuildUnlocks rules={unlocks} expanded={panel === "unlocks"} />
+    <BuildUnlocks rules={unlocks} expanded={!!warning || panel === "unlocks"} />
     {panel === "board" && board}
     <RankedInventory {...{ inventory, stats, itemMeta }} targetSig={plan && ranked.pinned} onNavigate={close} />
     {panel !== "board" && board}
@@ -148,22 +150,27 @@ export default function RankedMode({ ranked, inventory, game, stats, itemMeta, c
     close();
     if (target?.sig) onOpenComp({ sig: target.sig, name: target.name });
   }
-  const unlocks = plan ? buildUnlocks(plan.comp, game, plan.holders.map(h => h.id)) : [];
-  const desk = <Desk {...{ ranked, plan, inventory, stats, itemMeta, championMeta, open, close, panel, unlocks }}
+  // Keep the pin as a reference, but stop directing the player to spend
+  // components or pursue other quests for a lineup they can no longer field.
+  const rules = plan ? buildUnlocks(plan.comp, game, plan.holders.map(h => h.id)) : [];
+  const missed = rules.filter(rule => rule.blocked || rule.expired);
+  const warning = missed[0];
+  const unlocks = warning ? missed : rules;
+  const desk = <Desk {...{ ranked, plan, inventory, stats, itemMeta, championMeta, open, close, panel, unlocks, warning }}
     mirrored={mirror === sig} onMirror={() => setMirror(mirror === sig ? null : sig)} />;
   if (wide && listing) return <aside className="rk-side scroll-thin" aria-label="Ranked Mode">{desk}</aside>;
-  const primary = plan?.holders[0];
+  const primary = !warning && plan?.holders[0];
   const held = Object.values(inventory.have).reduce((sum, n) => sum + n, 0);
   return <>
     <aside className="rk-strip" aria-label="Ranked Mode">
-      <Target {...{ plan, ranked, open, unlocks }} showUnlocks={() => setPanel("unlocks")} />
+      <Target {...{ plan, ranked, open, unlocks, warning }} showUnlocks={() => setPanel("unlocks")} />
       <div className="rk-shortcuts">
         {primary && <Options holder={primary} inventory={inventory} />}
         <div className="rk-actions">
           <button aria-haspopup="dialog" type="button" onClick={() => setPanel("inventory")}>
             <PackageOpen size={16} />Components <b>{held}</b>
           </button>
-          {plan && <button type="button" aria-haspopup="dialog" onClick={() => setPanel("board")}>
+          {plan && !warning && <button type="button" aria-haspopup="dialog" onClick={() => setPanel("board")}>
             <LayoutGrid size={15} />Board
           </button>}
         </div>

@@ -15,7 +15,8 @@ import { TeamCodeButton } from "./TeamCodeButton.jsx";
 import "./advisor.css";
 import Planner from "./Planner.jsx";
 import BuildExplanation from "./BuildExplanation.jsx";
-import BuildUnlocks from "./BuildUnlocks.jsx";
+import BuildUnlocks, { UnlockActions } from "./BuildUnlocks.jsx";
+import { updateUnlock } from "./ChampionUnlocks.jsx";
 
 const RARITY = { Silver: "#bbccde", Gold: "#ffcf76", Prismatic: "#96eddf" };
 const STAGES = ["2-1", "3-2", "4-2"];
@@ -270,12 +271,11 @@ function sampleComps(stats, championMeta, itemMeta) {
   }));
 }
 
-function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game, comps, ranked, focusId, target, combine, analysis, excluded, recommended }) {
+function BoardResults({ noPlayable, chosen, entries, stats, ctx, onOpenComp, itemMeta, championMeta, onPick, slot, game, comps, ranked, focusId, target, combine, analysis, excluded, recommended }) {
   const picks = chosen.filter(Boolean);
   const custom = hasGame(game);
   const itemName = itemMeta[focusId]?.name || stats.item_names?.[focusId];
-  const itemsOnly = game.items.length && !game.owned.length && !game.contested.length
-    && !game.stage && !game.level && !game.hp && !game.gold && !picks.length;
+  const itemsOnly = game.items.length && !hasGame({ ...game, items: [] }) && !picks.length;
   const matches = ranked.filter((c) => c.fit > 0);
   const best = custom ? ranked[0] : matches[0];
   const opening = !custom && picks.length > 1 && chosen[0] && rankComps(comps, [chosen[0]], ctx)[0];
@@ -290,7 +290,8 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
         <a className="advisor-text" href="#/comps">All Comps <ArrowUpRight size={14} /></a>
       </div>
       {comps.length > 0 && <p className="advisor-note" role="status">
-        {custom && !ranked.length ? "No supported matches yet. Try another recipe or add more details."
+        {noPlayable ? "No sampled lineup fits your champion unlocks. Review the missed champions in Your Board."
+          : custom && !ranked.length ? "No supported matches yet. Try another recipe or add more details."
           : focusId ? (target ? "Reported holders for " + itemName + " in " + target.name + "." :
             ranked.length + (ranked.length === 1 ? " lineup uses " : " lineups use ") + itemName + ". Sorted by item coverage, then fit.")
           : combine ? "Matching your built items together. Select one to require it in every result."
@@ -480,7 +481,7 @@ function Draft({ entries, storageKey, ...props }) {
   const hasContext = filled > 0 || hasGame({ ...game, items: [] });
   const controls = <>
     <div className="plan-refine">
-      <GamePanel {...props} />
+      <GamePanel {...props} excludedCount={comps.length - contextComps.length} />
       {canPick && <button className="advisor-panel ad-augments" type="button"
         aria-label="Your Augments" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <Zap size={16} /><strong>Augments</strong>
@@ -520,7 +521,7 @@ function Draft({ entries, storageKey, ...props }) {
 
   return <div className="advisor" data-current={hasGame(game) || undefined}>
     <Planner {...props} contextComps={contextComps} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
-      renderResults={selection => <BoardResults {...props} {...selection} comps={comps} entries={entries}
+      renderResults={selection => <BoardResults noPlayable={comps.length > 0 && !contextComps.length} {...props} {...selection} comps={comps} entries={entries}
           chosen={chosen} onPick={pick} slot={slot} />} />
     {!canPick && !catalogLoading && !game.items.length && !hasContext && <BoardExplorer key={stats.slice_id}
       {...{ stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry, game }} />}
@@ -535,7 +536,9 @@ export default function Advisor({ inventory, storageKey, game, change, stats, au
   }), [stats, traitMeta]);
   const entries = useMemo(() => catalogue(augmentMeta, ctx), [augmentMeta, ctx]);
   const open = comp => onOpenComp(Number(game.level) >= 4 ? { ...comp, initialLevel: Number(game.level) } : comp);
-  return <Draft key={storageKey} storageKey={storageKey} entries={entries}
-    {...{ ctx, stats, itemMeta, championMeta, game, change, inventory, catalogLoading, onRetry, itemsLoading, retryItems }}
-    onOpenComp={open} />;
+  return <UnlockActions.Provider value={(id, state) => change(updateUnlock(game, id, state))}>
+    <Draft key={storageKey} storageKey={storageKey} entries={entries}
+      {...{ ctx, stats, itemMeta, championMeta, game, change, inventory, catalogLoading, onRetry, itemsLoading, retryItems }}
+      onOpenComp={open} />
+  </UnlockActions.Provider>;
 }
