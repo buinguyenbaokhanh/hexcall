@@ -2,6 +2,7 @@ import { FallbackNotice, SharedReference } from "./PatchCoverage.jsx";
 import { isEarlyPatch, patchLists, previousGuides, resolveGuide } from "./patchCoverage.js";
 import { emergingFloor, rankingFloor } from "./rankingStats.js";
 import ActionButton from "./ActionButton.jsx";
+import GetStarted from "./GetStarted.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import {
   AlertTriangle, Clock3, ChevronDown, Database, Globe2, Hammer, Shuffle,
@@ -102,7 +103,7 @@ function SampleTime({ lastMatch, published, warningOnly = false, patch }) {
   </span>;
 }
 
-function PageHero({ tab, page, stats, setNumber, patch, demo, region, pivot }) {
+function PageHero({ tab, page, stats, setNumber, patch, demo, region, pivot, children }) {
   const showSample = stats && !["trends", "augments"].includes(tab);
   return (
     <header className="page-hero" data-set={setNumber} data-page={tab}>
@@ -125,6 +126,7 @@ function PageHero({ tab, page, stats, setNumber, patch, demo, region, pivot }) {
         ) : <p className="hero-description">{tab === "review" && staticMode
           ? "Track your placements against ranked players on the same comps." : page.description}</p>}
       </div>
+      {children}
       {tab === "advisor" && <nav className="pv-tabs" aria-label="Build Advisor Tools">
         <a href="#/advisor" aria-current={!pivot ? "page" : undefined}><Hammer size={16} />Item Planner</a>
         <a href="#/advisor?mode=pivot" aria-current={pivot ? "page" : undefined}><Shuffle size={16} />Pivot Assistant</a>
@@ -391,7 +393,9 @@ export default function App() {
           {ranked.enabled && busy && !stats && <LoadingReference listing={listing} />}
           {ranked.enabled && stats && <RankedMode {...{ ranked, stats, listing, inventory, game }} {...catalogs} onOpenComp={changeComp} />}
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
-            <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region, pivot }} />
+            <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region, pivot }}>
+              <GetStarted available={tab === "comps" && !!stats && !ranked.enabled} visitKey={visit.key} />
+            </PageHero>
             {replaced && <div className="pc-fallback" role="status">
               {sampleLabel(replaced)} isn’t available on Patch {patch}. Showing {label}.
             </div>}
