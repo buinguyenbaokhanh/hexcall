@@ -1,0 +1,62 @@
+import { compRate, sampleEvidence } from "./compEvidence.js";
+
+// A game's final trait can change when the player buys one last unit.
+// Match directly against this lineup, never through a chain of neighbours.
+// A single example isn't enough. Check recurring units across both samples.
+function describe([sig, comp]) {
+  const board = comp.board || [];
+  const ids = new Set(comp.lineup_ids || []);
+  const carry = comp.profile?.carry || board.find(u => u.carry)?.id;
+  const core = new Set(board.filter(u => ids.has(u.id) && u.play_rate >= .5).map(u => u.id));
+  return { sig, comp, ids, core, carry, late: sampleEvidence(comp).skewed };
+}
+
+function related(a, b) {
+  if (a === b || !a.carry || a.carry !== b.carry || !a.core.has(a.carry) || !b.core.has(a.carry)) return false;
+  const shared = [...a.ids].filter(id => b.ids.has(id));
+  return Math.max(a.ids.size, b.ids.size) - shared.length <= 1
+    && shared.filter(id => a.core.has(id) && b.core.has(id)).length >= 6;
+}
+
+function pooled(rows) {
+  const n = rows.reduce((sum, { comp }) => sum + comp.n, 0);
+  const weighted = value => rows.reduce((sum, { comp }) => sum + comp.n * value(comp), 0) / n;
+  const top4 = weighted(c => compRate(c, "top4_rate"));
+  return {
+    n, mean: weighted(c => c.avg_placement), top4: Number.isFinite(top4) ? top4 : null,
+    others: rows.slice(1).map(row => row.sig),
+  };
+}
+
+// A conservative ordering for choosing a plan. This is a heuristic, never
+// an estimated placement for attempts. Compute before filtering or saving.
+// An easier variant can temper an exceptional finish, but the exceptional
+// variant cannot make a struggling one look stronger.
+export function planRankings(stats) {
+  const entries = Object.entries(stats.comps || {}).map(describe);
+  const rows = entries.map(entry => {
+    const { sig, comp, late } = entry;
+    const neighbours = entries.filter(other => related(entry, other));
+    const group = neighbours.length ? pooled([entry, ...neighbours]) : null;
+    const measured = Number.isFinite(comp.stderr) && comp.stderr >= 0;
+    // With no published error, use the spread of uniform placements 1–8
+    // for ranking only. Never manufacture a confidence interval from it.
+    const margin = measured ? comp.stderr : comp.n > 0 ? Math.sqrt(5.25 / comp.n) : 0;
+    const mean = comp.avg_placement ?? 9;
+    // Once a player is ready for a late upgrade, compare the actual finishes
+    // of those upgrades. Keep the related boards as context in the details.
+    const base = late ? mean : Math.max(mean, group?.mean ?? mean);
+    const score = base + margin;
+    return { sig, late, score, margin, measured, group, n: comp.n };
+  });
+  rows.sort((a, b) => Number(a.late) - Number(b.late) || a.score - b.score
+    || b.n - a.n || a.sig.localeCompare(b.sig, "en"));
+  return new Map(rows.map((row, i) => [row.sig, { ...row, rank: i + 1 }]));
+}
+
+// Fit and explicit player choices take precedence in personalised lists.
+// Old callers without sample context still have the historical placement.
+export function comparePlans(a, b) {
+  return a.plan && b.plan ? a.plan.rank - b.plan.rank
+    : (a.avg_placement ?? 9) - (b.avg_placement ?? 9);
+}

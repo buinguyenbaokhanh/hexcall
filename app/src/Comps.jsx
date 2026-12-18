@@ -1,4 +1,5 @@
 import { PatchBar, RelatedGuides } from "./PatchCoverage.jsx";
+import { planRankings } from "./planRanking.js";
 import { VIEWS, preferredLayout } from "./compLayout.js";
 import ActionButton from "./ActionButton.jsx";
 import { useListingState } from "./browse.jsx";
@@ -25,11 +26,28 @@ import { CategoryButton, CategoryFilters, CompName, Playstyle, RankingGuide, Sam
 import { CompCopyActions } from "./TeamCodeButton.jsx";
 import "./comps.css";
 import { PinTarget } from "./RankedMode.jsx";
-import { unlockFor, SONA, SONA_GOAL } from "./unlocks.js";
+import { unlockFor, SONA, SONA_GOAL, SERAPHINE, SMEECH } from "./unlocks.js";
 
 const BATCH = 20;
-const DEFAULT_SORT = { key: "avg_placement", asc: true };
-const TIERS = ["S", "A", "B", "C", "D"];
+const DEFAULT_SORT = { key: "plan_rank", asc: true };
+const sortOptions = [{ ...DEFAULT_SORT, label: "Plan Rank" }, ...metrics];
+const TIERS = ["S", "A", "B", "C", "D", "Late"];
+const COMP_COLORS = { ...TIER_COLORS, Late: "#b6b1fa" };
+
+function TierButton({ comp, explain }) {
+  const label = comp.tier === "Late" ? "Late-game upgrade" : comp.tier + " tier";
+  return <button type="button" className="comp-tier" data-late={comp.plan.late}
+    aria-label={label + " for " + comp.name + " · Why this rank?"} title="Why this rank?"
+    aria-haspopup="dialog" onClick={() => explain(comp)}>{comp.tier}</button>;
+}
+
+function requirement(comp) {
+  const has = id => comp.board.some(unit => unit.id === id);
+  if (has(SONA)) return "Lv. " + unlockFor(SONA).level + " · " + SONA_GOAL;
+  if (has(SERAPHINE)) return comp.profile?.carry === SERAPHINE
+    ? "4 rerolls before Stage 2 carousel" : "Seraphine · 4 rerolls before Stage 2 carousel";
+  if (has(SMEECH) && comp.plan.late) return "Smeech · Lv. 9 and 9 active non-unique traits";
+}
 
 function Portrait({ unit, meta, index, compact = false, trait }) {
   const { name, icon, carry } = unit;
@@ -125,9 +143,9 @@ function RankedRow({ comp, ranked, championMeta, saved, toggle, open, sort, expl
   const { tier, sig, name, board } = comp;
   const extra = metrics.find(m => m.key === (sort.key === "play_rate" ? "play_rate" : "win_rate"));
   const values = [metrics[0], metrics.find(m => m.key === "top4_rate"), extra];
-  return <article className="comp-entry rk-row" style={{ "--tier": TIER_COLORS[tier] }}
+  return <article className="comp-entry rk-row" style={{ "--tier": COMP_COLORS[tier] }}
       data-pinned={ranked.pinned === sig} onClick={e => { if (!e.target.closest("button")) open(comp); }}>
-    <span className="comp-tier">{tier}</span>
+    <TierButton comp={comp} explain={explain} />
     <div className="rk-name">
       <button type="button" aria-label={"View Build for " + name} aria-haspopup="dialog" onClick={() => open(comp)}>
         <CompName comp={comp} />
@@ -228,12 +246,12 @@ function CompNotice({ notice, dismiss, undo }) {
 // Keep the tier boundaries of the whole sample while sorting within each
 // tier. The overview always shows all matches, including lower tiers.
 function TierOverview({ explain, rows, championMeta, traitMeta, sort, saved, toggle, chosen, selecting, onOpen, onSelect, hidden, onHide }) {
-  const metric = metrics.find((m) => m.key === sort.key);
+  const metric = metrics.find((m) => m.key === sort.key) || metrics[0];
   return <div className="tier-overview">
     {TIERS.map((tier) => {
       const group = rows.filter((c) => c.tier === tier);
       if (!group.length) return null;
-      return <section key={tier} aria-label={tier + " Tier"} style={{ "--tier": TIER_COLORS[tier] }}>
+      return <section key={tier} aria-label={tier === "Late" ? "Late-game upgrades" : tier + " Tier"} data-late={tier === "Late"} style={{ "--tier": COMP_COLORS[tier] }}>
         <h3>{tier}<small>{group.length} {group.length === 1 ? "Comp" : "Comps"}</small></h3>
         <div className="tier-tiles">
           {group.map((c) => {
@@ -317,19 +335,29 @@ export default function Comps(props) {
     filterInput.current?.focus({ preventScroll: true });
   }
 
-  const rows = useMemo(() => assignTiers(Object.entries(stats.comps).map(([sig, comp]) => {
-    const name = stats.comp_names?.[sig] || sig;
-    const board = lineupUnits(comp, championMeta, itemMeta).map(u => ({
-      ...u, name: championMeta[u.id]?.name || stats.champion_names?.[u.id] || u.name,
-    }));
-    const itemNames = Object.keys(comp.item_uses || {}).map(id => itemMeta[id]?.name || stats.item_names?.[id]);
-    const style = playstyle(comp, championMeta);
-    const tokens = [name, style, ...board.map(u => u.name), ...itemNames,
-      ...(comp.traits || []).map(t => t.display || stats.trait_names?.[t.name] || t.name)];
-    const evidence = sampleEvidence(comp);
-    return { ...comp, sig, name, board, style, evidence, profile: lineupProfile(comp, championMeta),
-      ...rankingContext(comp, evidence), search: normalize(tokens.join(" ")) };
-  })), [stats, championMeta, itemMeta]);
+  const plans = useMemo(() => planRankings(stats), [stats]);
+  const rows = useMemo(() => {
+    const all = Object.entries(stats.comps).map(([sig, comp]) => {
+      const name = stats.comp_names?.[sig] || sig;
+      const board = lineupUnits(comp, championMeta, itemMeta).map(u => ({
+        ...u, name: championMeta[u.id]?.name || stats.champion_names?.[u.id] || u.name,
+      }));
+      const itemNames = Object.keys(comp.item_uses || {}).map(id => itemMeta[id]?.name || stats.item_names?.[id]);
+      const style = playstyle(comp, championMeta);
+      const tokens = [name, style, ...board.map(u => u.name), ...itemNames,
+        ...(comp.traits || []).map(t => t.display || stats.trait_names?.[t.name] || t.name)];
+      const evidence = sampleEvidence(comp);
+      const plan = plans.get(sig);
+      return { ...comp, sig, name, board, style, evidence, plan, plan_rank: plan.rank, plan_score: plan.score, profile: lineupProfile(comp, championMeta),
+        ...rankingContext(comp, evidence), search: normalize(tokens.join(" ")) };
+    });
+    // Late-game upgrades have their own section and never consume an S/A slot.
+    const normal = assignTiers(all.filter(c => !c.plan.late), "plan_score");
+    return [
+      ...normal.map(c => c.plan.score >= 4.5 && ["S", "A"].includes(c.tier) ? { ...c, tier: "B" } : c),
+      ...all.filter(c => c.plan.late).map(c => ({ ...c, tier: "Late" })),
+    ];
+  }, [stats, plans, championMeta, itemMeta]);
   const searchItem = query && Object.keys(stats.item_names || {}).find(id =>
     normalize(itemMeta[id]?.name || stats.item_names[id]) === searchTerm(query));
   // The previous detail collapses above the next row. Position the new row
@@ -385,8 +413,8 @@ export default function Comps(props) {
   useLayoutEffect(() => { setPreview?.(preview); }, [preview, setPreview]);
   const toolCount = Number(!!style) + Number(minimum > 0) + Number(!!ranked && !!category);
   const sortMenu = <div className="comp-sort">
-    <Options label="Sort Comps" value={sort.key} onChange={(v) => sortBy(metrics.find((m) => m.key === v))}>
-      {metrics.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+    <Options label="Sort Comps" value={sort.key} onChange={(v) => sortBy(sortOptions.find((m) => m.key === v))}>
+      {sortOptions.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
     </Options>
     <ActionButton className="hc-control" aria-label="Reverse sort" hint={sort.asc ? "Sort Highest First" : "Sort Lowest First"}
             onClick={() => setSort({ ...sort, asc: !sort.asc })}>
@@ -471,8 +499,8 @@ export default function Comps(props) {
           <SlidersHorizontal size={15} /> <span>Filters</span>{toolCount > 0 && <b>{toolCount}</b>}
         </button>
         <div className="tier-group" role="group" aria-label="Filter by tier">
-          {["", ...TIERS].map((t) => <button key={t} aria-pressed={tier === t} aria-label={t ? `Tier ${t}` : "All Tiers"}
-            style={{ "--tier": TIER_COLORS[t] || "var(--accent)" }} onClick={() => { setTier(t); setLimit(BATCH); }}>
+          {["", ...TIERS].map((t) => <button key={t} aria-pressed={tier === t} aria-label={t === "Late" ? "Late Game" : t ? `Tier ${t}` : "All Tiers"}
+            style={{ "--tier": COMP_COLORS[t] || "var(--accent)" }} onClick={() => { setTier(t); setLimit(BATCH); }}>
             {t || "All Tiers"}
           </button>)}
         </div>
@@ -507,7 +535,7 @@ export default function Comps(props) {
           <span className="with-pointer">Hover for champion stats, item recipes or the champions behind each trait</span>
           <span className="with-touch">Tap a champion for class and stats · Tap an item for its recipe</span>
         </div>
-        {!hiddenCount && <span className="rank-basis">Tiers reflect final placement · {searchItem ? "Includes reported item holders" : "Open Quick Start for a game plan"}</span>}
+        {!hiddenCount && <span className="rank-basis">{searchItem ? "Includes reported item holders" : "Plan Rank separates late upgrades"} · Select a tier badge for details</span>}
         {hiddenCount > 0 && <button className="show-hidden" type="button" aria-pressed={showHidden}
           onClick={() => { setShowHidden(!showHidden); setLimit(BATCH); }}>
           {showHidden ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -526,17 +554,18 @@ export default function Comps(props) {
             const open = expanded === c.sig && !selected;
             const marked = selected?.includes(c.sig);
             const blocked = !!selected && chosen.length === 2 && !marked;
+            const gate = requirement(c);
             const activate = () => {
               if (selected) select(c.sig);
               else if (cards) openBuild(c);
               else setExpanded(open ? null : c.sig);
             };
             return (
-              <article key={c.sig} ref={open ? openRow : null} data-open={open} data-hidden={hidden.has(c.sig)} data-selected={marked} className="comp-entry" style={{ "--tier": TIER_COLORS[c.tier] }}>
+              <article key={c.sig} ref={open ? openRow : null} data-open={open} data-hidden={hidden.has(c.sig)} data-selected={marked} className="comp-entry" style={{ "--tier": COMP_COLORS[c.tier] }}>
                 <div className="comp-grid comp-summary" onClick={(e) => {
                   if (!e.target.closest("button, dialog, .comp-equipment") && !blocked) activate();
                 }}>
-                  <span className="comp-tier">{c.tier}</span>
+                  <TierButton comp={c} explain={setGuide} />
                   <div className="comp-title">
                     <button onClick={activate} data-long={c.name.length >= 19 || undefined} disabled={blocked} aria-expanded={selected || cards ? undefined : open} aria-haspopup={cards && !selected ? "dialog" : undefined}
                             aria-pressed={marked}><CompName comp={c} /></button>
@@ -546,8 +575,7 @@ export default function Comps(props) {
                         {c.n.toLocaleString()} Boards{c.evidence.small && <SampleFlag caution={c.caution} />}
                       </span>
                     </span>
-                    {c.board.some(unit => unit.id === SONA) &&
-                      <span className="comp-quest"><LockKeyhole size={13} aria-hidden />Lv. {unlockFor(SONA).level} · {SONA_GOAL}</span>}
+                    {gate && <span className="comp-quest"><LockKeyhole size={13} aria-hidden />{gate}</span>}
                   </div>
                   {!open && <CompRoster comp={c} {...{ championMeta, itemMeta, traitMeta }} condensed={!cards} />}
                   <div className="comp-measures">

@@ -1,5 +1,6 @@
 import { carryOf, lineup, lineupHolders, slotsNeeded } from "./boardAdvice.js";
 import { holderOptionsFor } from "./itemCombinations.js";
+import { comparePlans } from "./planRanking.js";
 
 // Count a comp once regardless of how many champion/item pairs it reports.
 // This measures possible homes for an item, not its pick rate or win rate.
@@ -126,7 +127,7 @@ export function analysePivots({ source, comps, items, itemMeta = {} }) {
   }
   return routes.sort((a, b) => b.matched - a.matched || Number(a.contested) - Number(b.contested)
     || a.swaps - b.swaps || b.stays - a.stays || b.score - a.score
-    || (a.comp.avg_placement ?? 9) - (b.comp.avg_placement ?? 9)
+    || comparePlans(a.comp, b.comp)
     || (a.comp.sig || a.comp.name).localeCompare(b.comp.sig || b.comp.name, "en"));
 }
 

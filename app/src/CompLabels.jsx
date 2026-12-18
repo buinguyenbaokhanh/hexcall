@@ -4,6 +4,7 @@ import { AlertTriangle, ChevronsUp, Gem, Info, Repeat2, ShieldCheck, Shuffle, Tr
 import { compCount, compRate, levelPercent, reportedLevels, unreportedBoards } from "./compEvidence.js";
 import { categories } from "./compRanking.js";
 import { ConfidenceKey, PlacementConfidence } from "./RankingStats.jsx";
+import { unlockFor, SERAPHINE, SONA, SMEECH } from "./unlocks.js";
 import { sampleLabel } from "./feed.js";
 import Dialog from "./Dialog.jsx";
 
@@ -64,6 +65,26 @@ export function CategoryButton({ comp, onClick }) {
     onClick={onClick}><Icon size={17} strokeWidth={2.2} aria-hidden />{comp.category}</button>;
 }
 
+function PlanEvidence({ comp, stats }) {
+  const { plan, tier } = comp;
+  if (!plan) return null;
+  const { group, late, margin, measured } = plan;
+  const names = group?.others.map(sig => stats.comp_names?.[sig] || sig);
+  const pooled = !late && group?.mean > comp.avg_placement;
+  const gates = [SERAPHINE, SONA, SMEECH].filter(id => comp.board.some(u => u.id === id)).map(unlockFor);
+  return <div className="plan-evidence">
+    <h4>{late ? "Late-game upgrade" : "Plan Rank #" + plan.rank + " · " + tier + " Tier"}</h4>
+    {late && <p>Consider this upgrade once your board is stable and you can afford the levels.</p>}
+    {gates.map(rule => <p key={rule.id}><strong>{rule.name}</strong> · {rule.requirement}</p>)}
+    {group && <>
+      <p>With {new Intl.ListFormat("en").format(names)}, this core averaged <strong>{group.mean.toFixed(2)}</strong> across {group.n.toLocaleString("en-US")} boards{group.top4 != null && <> with <strong>{format(group.top4)}</strong> Top 4</>}.</p>
+      <p>These variants share a carry and at least six frequent units. We can’t see which version players aimed for.</p>
+    </>}
+    {!late && <p>{pooled ? "The shared core’s weaker average" : "This comp’s average"} plus {margin.toFixed(2)} for uncertainty determines its rank.
+      {!measured && <> Without a reported error, we use the spread of equally likely placements from 1st to 8th divided by the square root of the board count.</>}</p>}
+  </div>;
+}
+
 function RankedEvidence({ comp, stats }) {
   const levels = reportedLevels(comp);
   const omitted = unreportedBoards(levels, comp.n);
@@ -76,6 +97,7 @@ function RankedEvidence({ comp, stats }) {
   const total = stats.sample_size;
   return <section className="rank-evidence" data-category={comp.category}>
     <h3><Icon size={18} aria-hidden />{comp.category} <Playstyle comp={comp} /></h3>
+    <PlanEvidence comp={comp} stats={stats} />
     {(skewed || small) && <div className="rank-caution">
       <h4><AlertTriangle size={15} aria-hidden />{skewed ? "Late-Game Sample" : "Small Sample"}</h4>
       {skewed && <p><strong>{reason}</strong>{" "}
@@ -105,10 +127,13 @@ function RankedEvidence({ comp, stats }) {
     </div>}
     {!!levels.length && <div className="rank-levels">
       <h4>Reported Finishing Levels</h4>
+      <div className="rank-source"><span>Level</span><span /><b>Share</b><b>Avg. Place</b></div>
       {levels.map(l => <div key={l.level}>
         <span>Lv. {l.level}</span><meter min="0" max="1" value={l.pct} aria-label={`Level ${l.level} share`} />
         <b>{levelPercent(l.pct, l.all)}</b>
+        <b>{Number.isFinite(l.avg) ? l.avg.toFixed(2) : "—"}</b>
       </div>)}
+      <p className="rank-source">Players who survive longer can buy more XP. Reaching a higher level won’t guarantee the result shown.</p>
       {omitted > 0 && <p className="rank-source">{omitted.toLocaleString("en-US")} {omitted === 1 ? "board has" : "boards have"} no reported level. Shares use all {count} boards.</p>}
     </div>}
     {!!comp.profile?.three_stars?.length && <p>Frequent three-star upgrades include {comp.profile.three_stars.join(", ")}.</p>}
@@ -117,7 +142,10 @@ function RankedEvidence({ comp, stats }) {
 
 function RankingRules() {
   return <>
-    <p>Tiers rank average placement on completed boards. They don’t account for how hard a comp is to reach.</p>
+    <p><strong>Plan Rank</strong> helps you choose a starting direction. Late-game upgrades appear separately under Late. Choose Avg. Place to sort all final boards by their recorded average.</p>
+    <p>We compare comps with the same carry when their examples differ by at most one slot and at least six shared champions, including the carry, appear on half or more of each comp’s boards.</p>
+    <p>We use the worse of the comp average and the combined average weighted by board count, then add one standard error of the comp’s average. A lower score ranks higher. The top 10% qualify for S and the next 20% for A only if their adjusted results beat 4.5.</p>
+    <p>Late upgrades are sorted by their own average plus the same uncertainty adjustment. These rules are a guide. Final boards can’t tell us how often players tried and failed to reach a build.</p>
     <dl>{Object.entries(categories).map(([label, description]) => {
       const Icon = icons[label];
       return <div key={label} data-category={label}>
@@ -125,7 +153,7 @@ function RankingRules() {
       </div>;
     })}</dl>
     <ConfidenceKey />
-    <p>We flag late finishes when at least 90% finished at level 9 or higher, or 30% finished at level 10.</p>
+    <p>Late means at least 90% finished at level 9 or higher, or at least 30% finished at level 10 or higher.</p>
     <p>Level ranges show two adjacent finishes with at least 30% each and a gap of at most 10 percentage points. Reroll costs follow the three-star carry or the cost shared by frequent three-star targets.</p>
   </>;
 }

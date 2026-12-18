@@ -8,6 +8,7 @@ import { ChampionButton } from "./ChampionPeek.jsx";
 import { CompName, Playstyle } from "./CompLabels.jsx";
 import { compRate, sampleEvidence } from "./compEvidence.js";
 import { lineupProfile, lineupUnits, matchesSearch, metricColor, playstyle, matchesStyle, styleOptions, searchTerm } from "./compRanking.js";
+import { planRankings } from "./planRanking.js";
 import { GamePanel, GameAdvice } from "./AdvisorBoard.jsx";
 import { buildUnlocks, hasGame, matchesForPlan, rankForGame } from "./boardAdvice.js";
 import { catalogue } from "./augmentCatalogue.js";
@@ -244,8 +245,9 @@ function NextAugments({ comp, entries, chosen, slot, onPick, ctx }) {
 }
 
 function sampleComps(stats, championMeta, itemMeta) {
+  const plans = planRankings(stats);
   return Object.entries(stats.comps || {}).map(([sig, c]) => ({
-    sig, name: stats.comp_names?.[sig] || sig, ...c, profile: lineupProfile(c, championMeta),
+    sig, name: stats.comp_names?.[sig] || sig, ...c, plan: plans.get(sig), profile: lineupProfile(c, championMeta),
     style: playstyle(c, championMeta), board: lineupUnits(c, championMeta, itemMeta),
   }));
 }
@@ -265,7 +267,7 @@ function BoardResults({ noPlayable, chosen, entries, stats, ctx, onOpenComp, ite
   return (
     <section className="advisor-results" aria-label="Comp Suggestions">
       <div className="advisor-line">
-        <h2 aria-live="polite">{itemsOnly ? "Comp Matches" : custom ? "Picks for Your Board" : best ? "Closest Match" : "Top Comps by Placement"}</h2>
+        <h2 aria-live="polite">{itemsOnly ? "Comp Matches" : custom ? "Picks for Your Board" : best ? "Closest Match" : "Top Comps by Plan Rank"}</h2>
         <a className="advisor-text" href="#/comps">All Comps <ArrowUpRight size={14} /></a>
       </div>
       {comps.length > 0 && <p className="advisor-note" role="status">
@@ -278,7 +280,7 @@ function BoardResults({ noPlayable, chosen, entries, stats, ctx, onOpenComp, ite
           : custom ? "Based on your champions, board and augments. Contested carries and hard-to-reach levels rank lower."
           : !picks.length ? "Add your board or choose an augment to find matching comps."
           : !best ? "No specific match for these picks. These are the top boards overall."
-          : `${matches.length} ${matches.length === 1 ? "comp matches" : "comps match"} at least one pick. Sorted by inferred fit, then average placement.`}
+          : `${matches.length} ${matches.length === 1 ? "comp matches" : "comps match"} at least one pick. Sorted by inferred fit, then Plan Rank.`}
       </p>}
       {!comps.length && <p className="advisor-empty">No comps in this sample. Try a different sample above.</p>}
       {best ? <>
@@ -313,16 +315,16 @@ function BoardResults({ noPlayable, chosen, entries, stats, ctx, onOpenComp, ite
 const BATCH = 5;
 const uniqueNames = (names) => [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
-function BoardExplorer({ stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry, game }) {
+function BoardExplorer({ ranked, stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry, game }) {
   const [style, setStyle] = useState("");
   const [carry, setCarry] = useState("");
   const [trait, setTrait] = useState("");
   const [limit, setLimit] = useState(BATCH);
-  const comps = useMemo(() => sampleComps(stats, championMeta, itemMeta).map((comp) => ({
+  const comps = useMemo(() => ranked.map((comp) => ({
     ...comp,
     carryName: comp.board?.find((u) => u.carry)?.name,
     traitNames: (comp.traits || []).map((t) => t.display || stats.trait_names?.[t.name]),
-  })).sort((a, b) => a.avg_placement - b.avg_placement || b.n - a.n), [stats, championMeta, itemMeta]);
+  })), [ranked, stats]);
 
   // Each control only offers combinations observed in this sample.
   const byStyle = (c) => matchesStyle(c, style);
@@ -390,7 +392,7 @@ function BoardExplorer({ stats, itemMeta, championMeta, onOpenComp, catalogLoadi
             <a className="advisor-text" href="#/comps">All Comps <ArrowUpRight size={14} /></a>
           </div>
           <p className="advisor-note" role="status">
-            {matches.length ? `${matches.length} ${matches.length === 1 ? "Comp" : "Comps"} · ${hasGame(game) ? "Ranked by Board Fit" : "Ranked by Average Placement"}`
+            {matches.length ? `${matches.length} ${matches.length === 1 ? "Comp" : "Comps"} · ${hasGame(game) ? "Ranked by Board Fit" : "Sorted by Plan Rank"}`
               : comps.length ? "No matching comps. Reset your preferences to see all builds."
               : "No comps in this sample. Try another sample above."}
           </p>
@@ -507,7 +509,7 @@ function Draft({ entries, storageKey, ...props }) {
       <Planner {...props} contextComps={contextComps} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
         renderResults={selection => <BoardResults noPlayable={comps.length > 0 && !contextComps.length} {...props} {...selection} comps={comps} entries={entries}
             chosen={chosen} onPick={pick} slot={slot} />} />
-      {!canPick && !catalogLoading && !game.items.length && !hasContext && <BoardExplorer key={stats.slice_id}
+      {!canPick && !catalogLoading && !game.items.length && !hasContext && <BoardExplorer key={stats.slice_id} ranked={withAugments}
         {...{ stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry, game }} />}
     </>}
   </div>;

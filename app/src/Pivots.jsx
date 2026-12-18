@@ -4,6 +4,7 @@ import { UnitPortrait } from "./UnitsPane.jsx";
 import { ItemIcon } from "./icons.jsx";
 import { carryOf, slotsNeeded } from "./boardAdvice.js";
 import { analysePivots } from "./itemFlex.js";
+import { planRankings, comparePlans } from "./planRanking.js";
 import { metricColor } from "./compRanking.js";
 import { num, pct } from "./table.jsx";
 import "./pivots.css";
@@ -33,15 +34,15 @@ function changes(from, to) {
   };
 }
 
-function alternatives(comp, stats) {
+function alternatives(comp, stats, plans) {
   return Object.entries(stats.comps).flatMap(([sig, other]) => {
     if (sig === comp.sig) return [];
     const { keep, drop, add } = changes(comp, other);
     if (keep.length < 2 || !drop.length && !add.length) return [];
-    const target = { ...other, name: stats.comp_names?.[sig] || sig, sig };
+    const target = { ...other, name: stats.comp_names?.[sig] || sig, sig, plan: plans.get(sig) };
     return [{ comp: target, keep, swaps: add.length + drop.length }];
   }).sort((a, b) => b.keep.length - a.keep.length || a.swaps - b.swaps ||
-    a.comp.avg_placement - b.comp.avg_placement).slice(0, 3);
+    comparePlans(a.comp, b.comp)).slice(0, 3);
 }
 
 // Only suggest transfers off a departing champion. Both recipients must
@@ -125,7 +126,7 @@ export function PivotComparison({ from, to, championMeta, itemMeta }) {
 
 // Only use the carry's recorded build, never the popular-item fallback.
 // Rolled items from Thief's Gloves cannot be transferred independently.
-function carryPivots(comp, stats, itemMeta) {
+function carryPivots(comp, stats, itemMeta, plans) {
   const id = carryOf(comp);
   const carry = comp.board?.find(u => u.id === id);
   if (!lineup(comp).includes(id) || carry?.popularItems || !carry?.items?.length) return null;
@@ -137,7 +138,7 @@ function carryPivots(comp, stats, itemMeta) {
     return use?.n > 0 && holder ? [{ id: key, holder }] : [];
   });
   if (!items.length) return null;
-  const comps = Object.entries(stats.comps).map(([sig, c]) => ({ ...c, sig, name: stats.comp_names?.[sig] || sig }));
+  const comps = Object.entries(stats.comps).map(([sig, c]) => ({ ...c, sig, name: stats.comp_names?.[sig] || sig, plan: plans.get(sig) }));
   const choices = analysePivots({ source: comp, comps, items, itemMeta }).slice(0, 3);
   return { carry, total: build.length, items, choices };
 }
@@ -171,8 +172,9 @@ function CarryTransfers({ choice, unit, stats, itemMeta, onOpenComp }) {
 function PivotOptions({ comp, stats, championMeta, itemMeta = {}, onOpenComp }) {
   const [reuse, setReuse] = useState(false);
   const [selected, setSelected] = useState({});
-  const analysis = useMemo(() => reuse && carryPivots(comp, stats, itemMeta), [reuse, comp, stats, itemMeta]);
-  const choices = reuse ? analysis?.choices || [] : alternatives(comp, stats);
+  const plans = useMemo(() => planRankings(stats), [stats]);
+  const analysis = useMemo(() => reuse && carryPivots(comp, stats, itemMeta, plans), [reuse, comp, stats, itemMeta, plans]);
+  const choices = reuse ? analysis?.choices || [] : alternatives(comp, stats, plans);
   const choice = choices.find(c => c.comp.sig === selected[reuse]) || choices[0];
   const current = choice?.comp;
   return <section className="pv-panel" aria-label="Pivot Options">

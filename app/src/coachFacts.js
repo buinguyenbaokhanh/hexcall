@@ -1,4 +1,5 @@
 import { buildUnlocks, carryOf, emptyGame, lineup, playable, pressured, shortOnGold } from "./boardAdvice.js";
+import { comparePlans } from "./planRanking.js";
 
 const count = (n, noun) => n.toLocaleString("en") + " " + noun + (n === 1 ? "" : "s");
 const names = new Intl.ListFormat("en");
@@ -36,8 +37,11 @@ function advantage(comp, other, unit, item) {
     }
   }
   if (!a && comp.fit > other.fit) return "Your augment effects match this lineup more closely than " + other.name + ".";
-  if ((a?.score ?? comp.fit) === (b?.score ?? other.fit) && comp.avg_placement < other.avg_placement)
-    return "Fit is tied with " + other.name + ". A better average placement breaks the tie.";
+  if ((a?.score ?? comp.fit) === (b?.score ?? other.fit) && comparePlans(comp, other) < 0) {
+    if (comp.plan && other.plan) return "Fit is tied with " + other.name + ". Plan Rank breaks the tie.";
+    if (comp.avg_placement < other.avg_placement)
+      return "Fit is tied with " + other.name + ". A better average placement breaks the tie.";
+  }
 }
 
 // Match copies, not just names. A fallback made of three individually

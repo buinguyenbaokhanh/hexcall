@@ -1,5 +1,6 @@
 import { carryOf, holderScore, lineupHolders, slotsNeeded } from "./boardAdvice.js";
 import { craftCombination } from "./inventory.js";
+import { comparePlans } from "./planRanking.js";
 
 // Bound the work per lineup when someone taps in a very large inventory.
 // Search the strongest assignments first, using the same evidence as singles.
@@ -8,7 +9,7 @@ const byId = (a, b) => a.localeCompare(b, "en");
 const byValue = (a, b) => b.value - a.value || byId(a.id, b.id) || byId(a.holder.id, b.holder.id);
 const byPlan = (a, b) => b.equipped.length - a.equipped.length
   || b.crafts.length - a.crafts.length || b.score - a.score
-  || (a.comp.avg_placement ?? 9) - (b.comp.avg_placement ?? 9) || byId(a.key, b.key);
+  || comparePlans(a.comp, b.comp) || byId(a.key, b.key);
 
 export function holderOptionsFor(comp, itemMeta, target = false) {
   const builds = new Map((comp.board || []).filter(u => !u.popularItems).map(u => [u.id, u.items || []]));

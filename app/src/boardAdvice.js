@@ -1,4 +1,5 @@
 import { levelPlans } from "./levelPlans.js";
+import { comparePlans } from "./planRanking.js";
 import { boardUnlocks, SERAPHINE, SONA, unlockFor } from "./unlocks.js";
 
 // Context affects eligibility and order. Never adjust reported placement,
@@ -243,12 +244,12 @@ export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
     return { ...comp, match: { keep, blocked, gear, alternatives, unmatched, score, factors, gap, coversFocus, heldCount } };
   }).sort((a, b) => Number(b.match.coversFocus) - Number(a.match.coversFocus)
     || b.match.gear.length - a.match.gear.length || b.match.heldCount - a.match.heldCount
-    || b.match.score - a.match.score || a.avg_placement - b.avg_placement
+    || b.match.score - a.match.score || comparePlans(a, b)
     || (a.sig || a.name || "").localeCompare(b.sig || b.name || "", "en"));
 }
 
 // Keep unsupported boards available to ordinary browsing, but don't call a
-// placement tie-break a personalised match. Only an explicit item selection
+// ranking tie-break a personalised match. Only an explicit item selection
 // requires the corresponding holder in every result.
 export function matchesForPlan(ranked, game, focusId) {
   if (focusId) return ranked.filter(c => c.match?.gear.some(g => g.id === focusId));

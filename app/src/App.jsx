@@ -147,7 +147,7 @@ function Guide({ onClose, stats, label, region }) {
         <p>Average placement runs from 1st to 8th. Lower is better. Top 4 and win rate show how often a board finished in the top four or took first. Play rate is its share of the sample.</p>
         <p>Green marks stronger results, yellow is close to an even lobby and red marks weaker results. For Play Rate, deeper orange means the comp appears more often.</p>
         <p>Rankings use final boards. A player who aimed for a comp but never reached it doesn’t count towards that comp’s win rate. This can make a rare Level 10 board look easier to win with than it is.</p>
-        <p>Tiers rank comps by average placement within the selected sample. S covers roughly the top 10%. Category filters describe results in that sample. Smaller samples can move more from game to game.</p>
+        <p>Plan Rank separates late upgrades from starting plans. It accounts for uncertainty and checks results for closely related lineups with the same carry. Select a tier badge for the reasoning, or sort by Avg. Place to compare recorded finishes.</p>
         <p>Quick Start marks the lineup from a real match as a ranked example. Other lineups, stage timings and starting hexes are suggestions. Choose a level to view a lineup. Tap the chart beside the heading to see the levels where players finished.</p>
         <h3>Choosing Units and Items</h3>
         <p>Open Units &amp; Items in a comp to see frequent partners and their most common star levels. Pick an item to compare holders. Item counts include duplicate copies. Carousel Priority ranks the components used in the carry’s most frequent items.</p>
