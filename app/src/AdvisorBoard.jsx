@@ -2,7 +2,9 @@ import React, { useMemo, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown, Coins, Heart, LayoutGrid, Plus, Search, X } from "lucide-react";
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { matchesSearch, normalize, searchTerm } from "./compRanking.js";
-import { buildUnlocks, emptyGame, hasGame, lineup, nextMove, otherAkali } from "./boardAdvice.js";
+import ChampionUnlocks from "./ChampionUnlocks.jsx";
+import { unlockFor, SERAPHINE } from "./unlocks.js";
+import { buildUnlocks, emptyGame, hasGame, lineup, nextMove, otherAkali, pastDeadline, questCounters, unlockState } from "./boardAdvice.js";
 
 function read(key) {
   try { return JSON.parse(sessionStorage.getItem(key)) || {}; }
@@ -13,11 +15,23 @@ export function useGame(storageKey, { items, replaceItems }) {
   const key = storageKey + ":game";
   // The set is resolved asynchronously. Keep session state separate per set.
   const initial = useMemo(() => {
+    // Restore pre-tracker drafts without losing stage, budget or champions.
     const previous = read(key);
-    if (Object.keys(emptyGame).filter(k => k !== "items").every(k => Array.isArray(emptyGame[k])
-      ? Array.isArray(previous[k]) && previous[k].every(id => typeof id === "string")
-      : typeof previous[k] === "string")) return Object.fromEntries(Object.keys(emptyGame).filter(k => k !== "items").map(k => [k, previous[k]]));
-    return emptyGame;
+    const valid = {};
+    for (const [field, fallback] of Object.entries(emptyGame)) {
+      if (field === "items") continue;
+      const value = previous[field];
+      if (!Array.isArray(fallback)) valid[field] = typeof value === "string" ? value : fallback;
+      else {
+        const quests = field === "unlocked" || field === "missed";
+        valid[field] = Array.isArray(value)
+          ? value.filter(id => typeof id === "string" && (!quests || unlockFor(id))) : [];
+      }
+    }
+    for (const { field, goal } of Object.values(questCounters)) {
+      if (!/^\d+$/.test(valid[field]) || Number(valid[field]) > goal) valid[field] = "";
+    }
+    return valid;
   }, [key]);
   const [boards, set] = useState({});
   const board = boards[key] || initial;
@@ -27,6 +41,10 @@ export function useGame(storageKey, { items, replaceItems }) {
     if (!Object.keys(update).length) return;
     const next = { ...board, ...update };
     delete next.items;
+    if (update.owned) {
+      next.missed = next.missed.filter(id => !next.owned.includes(id));
+      next.unlocked = next.unlocked.filter(id => !next.owned.includes(otherAkali(id)));
+    }
     set(boards => ({ ...boards, [key]: next }));
     try {
       if (hasGame(next)) sessionStorage.setItem(key, JSON.stringify(next));
@@ -129,7 +147,7 @@ function Budget({ game, change }) {
   </div>;
 }
 
-export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
+export function GamePanel({ stats, itemMeta, championMeta, game, change, excludedCount }) {
   const [open, show] = useState(false);
   const names = stats.champion_names || {};
   const champions = useMemo(() => Object.entries(names).map(([id, name]) => {
@@ -147,18 +165,25 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
     }
     return [...byID.values()].sort((a, b) => Number(!!b.component) - Number(!!a.component) || a.name.localeCompare(b.name));
   }, [stats, itemMeta]);
+  const quests = Number(stats.tft_set) === 19 || Object.keys(names).some(unlockFor);
   const summary = [
     game.stage && "Stage " + game.stage, game.level && "Level " + game.level,
     game.hp && game.hp + " HP", game.gold && game.gold + " Gold",
     game.owned.length > 0 && game.owned.length + " owned", game.contested.length > 0 && game.contested.length + " contested",
     game.items.length > 0 && game.items.length + (game.items.length === 1 ? " item" : " items"),
+    quests && !open && unlockState(SERAPHINE, game) === "missed" && "Seraphine missed",
+    !open && excludedCount > 0 && excludedCount + (excludedCount === 1 ? " lineup excluded" : " lineups excluded"),
+    !open && game.unlocked.length > 0 && game.unlocked.length + " unlocked",
+    ...Object.entries(questCounters).map(([id, { field, goal }]) =>
+      !open && game[field] && !game.unlocked.includes(id) && unlockState(id, game) !== "missed"
+        && unlockFor(id).name + " " + game[field] + "/" + goal),
   ].filter(Boolean);
   return <section className="ad-game advisor-panel" aria-label="Current Game">
     <div className="advisor-line">
       <button className="ad-summary" aria-label="Your Board" aria-expanded={open} onClick={() => show(!open)}>
         <LayoutGrid size={17} />
         <strong>Your Board</strong>
-        <small>{summary.join(" · ") || "Units, Items & Economy"}</small>
+        <small>{summary.join(" · ") || (quests ? "Stage, Units, Unlocks & Items" : "Units, Items & Economy")}</small>
         <ChevronDown size={16} />
       </button>
       {open && hasGame(game) && <button className="advisor-text" onClick={() => change(emptyGame, true)}>Clear Board &amp; Items</button>}
@@ -170,6 +195,7 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change }) {
         <PickField name="contested" label="Contested" entries={champions} game={game} change={change} />
         <PickField name="items" label="Items" entries={items} game={game} change={change} />
       </div>
+      {quests && <ChampionUnlocks key={pastDeadline(SERAPHINE, game)} {...{ game, change, stats, championMeta, excludedCount }} />}
       <div className="ad-controls">
         <small>All fields optional. Changes here also update your inventory.</small>
         <button className="hc-control" type="button" onClick={() => {
@@ -187,7 +213,7 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
   const locked = new Set(buildUnlocks(comp, game).map(rule => rule.id));
   const itemName = id => itemMeta[id]?.name || stats.item_names?.[id] || id;
   const inspect = entry => onOpen({ ...comp, initialItem: entry.id, initialHolder: entry.holder.id });
-  const hasBoard = game.owned.length || game.contested.length || game.level || game.stage || game.gold || game.hp;
+  const hasBoard = hasGame({ ...game, items: [] });
   const condition = id => locked.has(id) ? " if unlocked" :
     !game.owned.includes(id) && (game.owned.length || game.contested.includes(id)) ? " when available" : "";
   const shared = pivotFrom && lineup(comp).filter(id => lineup(pivotFrom).includes(id));

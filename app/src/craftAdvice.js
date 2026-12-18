@@ -1,11 +1,11 @@
-import { buildUnlocks, emptyGame, lineup, pressured } from "./boardAdvice.js";
+import { buildUnlocks, emptyGame, lineup, pressured, unlockState } from "./boardAdvice.js";
 import { adjustCounts, missingFrom } from "./inventory.js";
 
 // These counts come from the whole selected slice. Never feed them to
 // lineupHolder, itemReach, or a comp's placement/slot calculations.
 export function sampleHolders(stats, itemId, game = emptyGame) {
   return (stats.item_holders?.[itemId] || [])
-    .filter(h => h.champion && h.n > 0)
+    .filter(h => h.champion && h.n > 0 && unlockState(h.champion, game) !== "missed")
     .map(h => ({
       ...h, owned: game.owned.includes(h.champion),
       rule: buildUnlocks({ lineup_ids: [h.champion] }, game)[0],
@@ -35,7 +35,8 @@ export function scoutingOptions(comps, holders, itemId) {
 // item was crafted. Owning a champion overrides its unlock or contest risk.
 export function craftTiming({ held, holder, target, game = emptyGame, nameOf, verified }) {
   const wait = reason => ({ label: "Hold Components", wait: true, reason });
-  if (held) return { label: "Already Built", reason: "Use the holder list to choose where to equip it." };
+  if (held) return { label: "Already Built", reason: holder
+    ? "Use the holder list to choose where to equip it." : "No available holder in this sample. Check your champion unlocks." };
   if (!verified && target) return wait("No verified fit in " + target.name + ". Check other recipes before committing.");
   if (!holder) return wait("No eligible holder in this sample. Keep your options open for another recipe.");
   const name = nameOf(holder);

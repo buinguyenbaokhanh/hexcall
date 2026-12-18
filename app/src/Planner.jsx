@@ -6,7 +6,7 @@ import {
 import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { matchesSearch, metricColor } from "./compRanking.js";
 import { adjustCounts, componentList, craftCombination, inventoryView, missingFrom } from "./inventory.js";
-import { buildUnlocks, carryOf, incompatibleAkali } from "./boardAdvice.js";
+import { buildUnlocks, carryOf, unlockState } from "./boardAdvice.js";
 import { recipeGroups } from "./itemChoices.js";
 import "./planner.css";
 import { craftAlternatives, craftTiming, sampleHolders } from "./craftAdvice.js";
@@ -31,7 +31,7 @@ function RecipePair({ recipe }) {
   </span>;
 }
 
-function ObservedComps({ row, stats, championMeta, onOpenComp }) {
+function ObservedComps({ row, stats, championMeta, onOpenComp, eligible, game }) {
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState("copies");
   const [limit, setLimit] = useState(5);
@@ -42,18 +42,21 @@ function ObservedComps({ row, stats, championMeta, onOpenComp }) {
     // Count only the copies published in each comp's own item breakdown.
     const totals = new Map();
     const comps = [];
-    for (const [sig, comp] of Object.entries(stats.comps || {})) {
+    for (const comp of eligible) {
+      const { sig } = comp;
       const use = comp.item_uses?.[row.id];
       if (!use?.n) continue;
-      const reported = (use.holders || []).filter(h => h.id && h.n > 0).sort((a, b) => b.n - a.n);
+      const observed = (use.holders || []).filter(h => h.id && h.n > 0);
+      const reported = observed.filter(h => unlockState(h.id, game) !== "missed").sort((a, b) => b.n - a.n);
+      if (observed.length && !reported.length) continue;
       for (const h of reported) totals.set(h.id, (totals.get(h.id) || 0) + h.n);
       comps.push({ sig, item: use, reported });
     }
     return { comps, holders: [...totals].sort((a, b) => b[1] - a[1]) };
-  }, [stats, row.id]);
+  }, [eligible, game, row.id]);
 
   if (!comps.length) {
-    return <p className="ip-note">This sample has no comp-specific counts for {row.name}.</p>;
+    return <p className="ip-note">No available comp has a reported match for {row.name}.</p>;
   }
 
   const active = holders.some(([id]) => id === filter) ? filter : "";
@@ -138,7 +141,7 @@ function leftovers(row, have, components) {
   return componentList(adjustCounts(have, row.recipe, -1), components);
 }
 
-function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuilt, inventory, target, withMatches, choice, coverage, evidence }) {
+function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuilt, inventory, target, withMatches, choice, coverage, evidence, eligible, game }) {
   const ready = !row.missing.length;
   const action = ready ? "Use Components" :
     row.missing.length === 2 ? "Add Both Components" : "Complete with " + row.missing[0].name;
@@ -158,7 +161,7 @@ function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuil
         <div>Boards<strong>{row.stat.n.toLocaleString()}</strong></div>
       </div>
     ) : <p>There aren’t enough boards to show placement for this recipe.</p>}
-    <ObservedComps row={row} stats={stats} championMeta={championMeta} onOpenComp={onOpenComp} />
+    <ObservedComps eligible={eligible} game={game} row={row} stats={stats} championMeta={championMeta} onOpenComp={onOpenComp} />
   </>;
   return (
     <section className="ip-detail ip-panel" aria-label={row.name + " Details"}>
@@ -208,15 +211,16 @@ const cleanView = { selected: null, tab: null, query: "" };
 function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenComp, controls, renderResults, hasContext, comps: allComps, rank, contextComps }) {
   const { components, recipes, have, built, canUndo, commit, undo, view, setView } = inventory;
   const { selected, tab, query, compare } = view;
-  // Preserve named links and saved selections, but don't base a recipe,
-  // pivot or recommendation on a form this player can no longer unlock.
-  const comps = useMemo(() => allComps.filter(comp => !incompatibleAkali(comp, game)), [allComps, game.owned]);
+  // Keep links and pins resolvable even after the deadline. Use the same
+  // eligible pool for single recipes, coverage, combinations and pivots.
+  const comps = contextComps;
+  const allowed = new Set(comps.map(comp => comp.sig));
   const targets = useMemo(() => allComps.map(comp => {
     const id = carryOf(comp);
     return { sig: comp.sig, name: comp.name, comp, carry: championMeta[id]?.name || stats.champion_names?.[id] };
   }).filter(t => t.carry).sort((a,b) => a.name.localeCompare(b.name)), [allComps, championMeta, stats]);
   const compared = targets.find(t => t.sig === compare);
-  const conflict = compared && buildUnlocks(compared.comp, game).find(rule => rule.blocked);
+  const conflict = compared && buildUnlocks(compared.comp, game).find(rule => rule.state === "missed");
   const target = conflict ? null : compared;
   const warning = useRef(null);
   const list = useRef(null);
@@ -395,7 +399,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
   const iconOf = id => championMeta[id]?.icon || stats.champion_icons?.[id];
   const holders = showDetails ? sampleHolders(stats, active.id, game) : [];
   const candidate = holders.find(h => h.owned) || holders.find(h => !h.rule && !game.contested.includes(h.champion))
-    || holders.find(h => !h.rule?.blocked && !h.rule?.expired);
+    || holders[0];
   const timing = !plan && focusId && craftTiming({
     held: !!built[focusId], holder: lead?.holder.id || candidate?.champion,
     target, game, nameOf, verified: !!lead,
@@ -409,7 +413,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
     holders: !!holders.length && <SampleHolders key={active.id} {...{ holders, nameOf, iconOf }} />,
     costs: !!options.length && <RecipeCosts key={active.id} options={options} item={active.name} preview={previewRecipe} />,
   };
-  const details = showDetails && <ItemDetail key={active.id} row={active} evidence={!fallback && evidence}
+  const details = showDetails && <ItemDetail key={active.id} row={active} eligible={comps} game={game} evidence={!fallback && evidence}
     withMatches={showPicks} coverage={reach[active.id]} {...{ stats, inventory, target, edit, craft, addBuilt, championMeta, onOpenComp, choice }} />;
   return (
     <div className="item-planner">
@@ -482,7 +486,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
       </section>
 
       {conflict && <div className="feed-message" role="status" ref={warning} tabIndex={-1}>
-        <span>{conflict.name} · {conflict.requirement} Only compatible comps are considered.</span>
+        <span><b>{compared.name} excluded</b> · {conflict.name} · {conflict.requirement} Showing available comps instead.</span>
         <button type="button" onClick={() => setView({ compare: "" })}>Use All Comps</button>
       </div>}
       {recommended && <RecommendedBuild
@@ -504,7 +508,8 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
                   setView({ compare: e.target.value, selected: null, tab: term ? "all" : null });
                 }}>
                   <option value="">All Comps</option>
-                  {targets.map(t => <option key={t.sig} value={t.sig}>{t.name}</option>)}
+                  {targets.filter(t => allowed.has(t.sig) || t === compared).map(t =>
+                    <option key={t.sig} value={t.sig} disabled={!allowed.has(t.sig)}>{t.name}{!allowed.has(t.sig) && " · Unavailable"}</option>)}
                 </select>
                 <ChevronDown size={14} />
               </span>

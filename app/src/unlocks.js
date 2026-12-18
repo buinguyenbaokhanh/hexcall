@@ -2,6 +2,7 @@ import { collabOptions } from "./collabGroups.js";
 
 // Set 19 Prismatic Tour. Keys must match the game ID (including both Akalis).
 // See docs/unlocks.md for patch checks. Ranked final boards have no quest history.
+export const SERAPHINE = "DA_Seraphine19_Indie";
 export const SONA = "DA_Sona19";
 export const BARON = "DA_BaronNashor19";
 export const SMEECH = "DA_Smeech19";
@@ -20,7 +21,7 @@ rule("DA_Lulu19", "Lulu", 0, "Get 10 casts from Hyperpop champions with Hyperpop
   "Start with a 2★ Ziggs holding an item to unlock Kobuko. Field both for Hyperpop.", 1);
 rule("DA_Samira19", "Samira", 0, "Give one Classical, Renegade or Trickshot champion 2 items.",
   "Katarina and Gnar are cheap options. Put both items on the same champion.");
-rule("DA_Seraphine19_Indie", "Seraphine", 0, "Reroll 4 times before the Stage 2 carousel.",
+rule(SERAPHINE, "Seraphine", 0, "Reroll 4 times before the Stage 2 carousel.",
   "Do this early. If you missed the deadline, keep a substitute for this slot.", 5);
 rule("DA_Tristana19", "Tristana", 0, "Get 5 kills while Hyperpop is active.",
   "Equip a 2★ Ziggs to unlock Kobuko, then field both to start counting kills.", 1);
@@ -80,6 +81,7 @@ rule(SMEECH, "Smeech", 9, "Activate at least 9 non-unique traits together.",
 rule(SONA, "Sona", 10, "Earn " + SONA_GOAL + " in player combat.",
   "Field 3 different Collab champions early. At 20/20 you can replace them. Reach level 10 and reserve 7 gold for Sona.", 4);
 
+export const unlockRules = [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "en"));
 export const unlockFor = id => byId.get(id) || null;
 
 // A lineup can contain a quest champion even when the carry is a regular shop unit.

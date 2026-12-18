@@ -221,6 +221,11 @@ html:has(.rk-strip) { scroll-padding-top: 116px; }
 .rk-strip .rk-title small span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rk-strip .rk-title small svg { flex-shrink: 0; }
 .rk-strip .rk-title small { white-space: nowrap; }
+.rk-target .rk-title .rk-unavailable {
+  color: #ffb3a4; white-space: normal; font-size: 12px; letter-spacing: 0;
+  text-transform: none; line-height: 1.25; overflow-wrap: anywhere;
+}
+.rk-unavailable svg { flex: none; }
 @container (516px <= width <= 654px) {
   .rk-metrics { gap: 9px; }
 }

@@ -28,7 +28,7 @@ export function SampleHolders({ holders, nameOf, iconOf }) {
           <span><b>{nameOf(champion)}</b>
             <small>{n.toLocaleString()} {n === 1 ? "copy" : "copies"}</small>
             {Number.isFinite(avg_placement) && <small>{avg_placement.toFixed(2)} avg.</small>}
-            {(owned || rule) && <em>{owned ? "Owned" : rule.blocked ? "Unavailable" : rule.expired ? "Check deadline" : "If unlocked"}</em>}
+            {(owned || rule) && <em>{owned ? "Owned" : "If unlocked"}</em>}
           </span>
         </ChampionButton>
       )}

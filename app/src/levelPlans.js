@@ -1,5 +1,5 @@
 import { lineupProfile, rerollCost } from "./compRanking.js";
-import { BARON, SONA, SONA_GOAL, unlockFor } from "./unlocks.js";
+import { BARON, SERAPHINE, SONA, SONA_GOAL, unlockFor } from "./unlocks.js";
 
 // These are illustrative progressions. Ranked data gives a final lineup and
 // individual champion frequencies, never the sequence of shops or rounds.
@@ -7,7 +7,6 @@ import { BARON, SONA, SONA_GOAL, unlockFor } from "./unlocks.js";
 const PACE = ["2-1", "2-5", "3-2", "4-1", "4-5", "5-5", "Late"];
 const MAX_COST = [2, 2, 3, 4, 5, 7, 7];
 const MAX_AT_COST = [2, 4, 3, 2, 2, 1, 2];
-const SERAPHINE = "DA_Seraphine19_Indie";
 
 function rosterFor(comp, view, championMeta, target, carry) {
   const sample = new Map((view.units || []).map(u => [u.id, u]));

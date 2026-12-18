@@ -2,6 +2,16 @@
 
 The ranked snapshot records the final team. It does not record earlier shops, the player's quest progress or the Collab assignment in their current lobby. HexCall keeps the sampled team and its statistics intact. The unlock text, temporary boards and levelling examples are planning aids.
 
+## Build Advisor
+
+Open **Your Board → Champion Unlocks** and set the current stage. The Advisor checks the full example lineup, including support slots, before ranking comps. Opening a quest on an Advisor result also lets you change its status.
+
+- **Unlocked** means the champion can appear in your shop. Use **Owned** when you have a copy. Only Owned gives a board-fit bonus.
+- **Still Achievable** keeps the build in the results and shows the requirements. You can enter rerolls completed before 2-4 for Seraphine or Collab Inspirations for Sona. At 20 Inspirations, Sona still requires level 10.
+- **Missed Unlock** excludes affected builds from recommendations, item matches and pivots. At 2-4 or later, HexCall assumes Seraphine was missed unless you recorded four early rerolls, confirmed her unlock or own her. Confirming one Akali form rules out the other. Mark other missed quests yourself.
+
+If a pinned build becomes unavailable, Ranked Mode keeps the pin and pauses its build advice. The original stats and guide stay accessible. The current tab remembers your inputs for this set. Use **Clear Board & Items** to start another game.
+
 ## Using the guide
 
 Open a comp and look for **Champion Unlocks** in **Quick Start**. A lock marks a quest champion, even if they are a support. Earlier levels show the final team’s requirements with a **Later** label so a player can start time-sensitive quests early. A custom board shows its own requirements. On the Advisor, marking a unit as owned removes its pending requirement.
@@ -17,7 +27,7 @@ The daily ranked refresh changes which team IDs are displayed. It cannot infer n
 
 The Set 19 registry uses nine Pentakill stars for Mordekaiser, matching live listings rather than the earlier reveal. For Rakan, [Mobalytics](https://mobalytics.gg/tft/guides/set-19-unlockable-champions) lists both streaks and [TFT Desk](https://tftdesk.com/en/unlocks/rakan/) lists either one. The guide shows both targets and asks the player to check the in-game quest after the first streak. Avoid planning intentional losses. Sona’s pre-10 progress is also supported by [player reports](https://www.reddit.com/r/TeamfightTactics/comments/1ylxiex/question_about_unlocking_sona/). The 40 lobby groups come from [OP.GG](https://op.gg/tft/collab) and [Mobalytics](https://mobalytics.gg/tft/guides/set-19-collab-combinations). Recheck these groups together with the individual champion conditions.
 
-From `app/`, run `node --test tests/unlocks.test.js tests/unlock-setups.test.js tests/collab-groups.test.js` to check the IDs, all published guide levels and flex choices, Sona’s temporary team and the nine-trait board. Run `npm run test:ui -- tests/unlock-plan.spec.js tests/champion-unlocks.spec.js tests/advisor-unlocks.spec.js` to check the player interactions.
+From `app/`, run `node --test tests/unlocks.test.js tests/unlock-setups.test.js tests/collab-groups.test.js tests/unlock-eligibility.test.js` to check eligibility, the IDs, all published guide levels and flex choices, Sona’s temporary team and the nine-trait board. Run `npm run test:ui -- tests/unlock-plan.spec.js tests/champion-unlocks.spec.js tests/advisor-unlocks.spec.js tests/advisor-eligibility.spec.js tests/ranked-eligibility.spec.js` to check the player interactions.
 
 ## References
 

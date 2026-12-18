@@ -15,6 +15,13 @@
 .build-unlocks p { margin: 0; }
 .build-unlocks p + p { margin-top: 7px; border-top: 1px solid var(--line); padding-top: 7px; }
 .build-unlocks p span { display: block; margin-top: 2px; }
+.build-unlocks p .bu-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.bu-actions button {
+  padding: 5px 10px; min-height: 35px; border-radius: 7px; color: var(--dim);
+  font-size: 12px; font-weight: 600; border: 1px solid var(--line); background: var(--bg);
+}
+.bu-actions button:first-child { color: var(--accent); }
+.bu-actions button:hover { border-color: currentColor; }
 @media (pointer: coarse) {
-  .build-unlocks summary { min-height: 42px; }
+  .build-unlocks summary, .bu-actions button { min-height: 42px; }
 }
