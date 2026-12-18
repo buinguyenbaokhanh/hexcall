@@ -6,6 +6,7 @@ import { TraitBadge } from "./TraitBadge.jsx";
 import { COST_COLORS, num, pct } from "./table.jsx";
 import { matchesSearch, metricColor } from "./compRanking.js";
 import { levelPercent, modalTrait, reportedItems } from "./compEvidence.js";
+import { PlacementConfidence } from "./RankingStats.jsx";
 import "./comp-insights.css";
 
 function Place({ value, average }) {
@@ -348,6 +349,7 @@ export function StatsPane({ view, comp, stats, contested = [], commonFinish }) {
           </div>
           {hist.length === 8 && total > 0 && hist.reduce((sum, h) => sum + h.n, 0) === total ? <PlacementChart hist={hist} total={total} /> :
             <p className="ci-note">Individual placements are unavailable for this sample.</p>}
+          <PlacementConfidence comp={comp} view={view} />
         </section>
         <section className="ci-panel">
           <h3><Users size={18} /> Same Comp in the Lobby</h3>

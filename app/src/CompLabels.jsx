@@ -3,6 +3,7 @@ import React from "react";
 import { AlertTriangle, ChevronsUp, Gem, Info, Repeat2, ShieldCheck, Shuffle, TrendingUp } from "lucide-react";
 import { compCount, compRate, levelPercent, reportedLevels, unreportedBoards } from "./compEvidence.js";
 import { categories } from "./compRanking.js";
+import { ConfidenceKey, PlacementConfidence } from "./RankingStats.jsx";
 import { sampleLabel } from "./feed.js";
 import Dialog from "./Dialog.jsx";
 
@@ -96,6 +97,7 @@ function RankedEvidence({ comp, stats }) {
       </div>
       <p>These lineups share a main trait and an estimated carry. Attempts that ended on another comp are excluded.</p>
     </div>
+    <PlacementConfidence comp={comp} />
     {total >= comp.n && <div>
       <h4>All Ranked Boards · {total.toLocaleString("en-US")}</h4>
       <p>{count} boards matched this comp ({(comp.n / total * 100).toFixed(2)}% play rate).</p>
@@ -122,7 +124,8 @@ function RankingRules() {
         <dt><Icon size={15} aria-hidden />{label}</dt><dd>{description}</dd>
       </div>;
     })}</dl>
-    <p>We flag samples under 300 boards and late finishes when at least 90% finished at level 9 or higher, or 30% finished at level 10.</p>
+    <ConfidenceKey />
+    <p>We flag late finishes when at least 90% finished at level 9 or higher, or 30% finished at level 10.</p>
     <p>Level ranges show two adjacent finishes with at least 30% each and a gap of at most 10 percentage points. Reroll costs follow the three-star carry or the cost shared by frequent three-star targets.</p>
   </>;
 }

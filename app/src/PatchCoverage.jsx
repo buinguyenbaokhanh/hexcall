@@ -10,6 +10,7 @@ import { TeamCodeButton } from "./TeamCodeButton.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { ChampionIcon, ItemButton } from "./icons.jsx";
 import { EARLY_BOARDS, otherSamples, patchRow } from "./patchCoverage.js";
+import { CoverageButton } from "./RankingStats.jsx";
 import "./patch-coverage.css";
 
 function SampleLinks({ sig, context }) {
@@ -147,13 +148,14 @@ export function PatchBar({ context, query = "", onlySaved = false }) {
   const { early, emerging, previousLabel, historical, waiting, floor, historyFailed, retry } = context;
   const [mode, setMode] = useState("");
   const filtered = waiting.filter(row => !query || matchesSearch(row.name, query));
-  const show = early || historical.length || historyFailed || emerging.length;
+  const show = early || historical.length || historyFailed || emerging.length || !context.manifest.is_synthetic;
   const matches = rows => query && rows.some(r => matchesSearch(r.name, query)) ? query : "";
   return <>
     {!!show && <div className="pc-strip" aria-label="Patch Coverage" role="group">
       {early && <span className="pc-flag" title={"Fewer than " + EARLY_BOARDS.toLocaleString("en-US") + " global boards"}>
         <i aria-hidden />Early Patch</span>}
-      <span className="pc-explain">{early ? "Rankings start at " + floor + " boards per comp" : "More Comps"}</span>
+      <CoverageButton context={context} />
+      <span className="pc-explain">Rankings start at {floor} boards per comp</span>
       <div className="pc-actions">
         {!!emerging.length && <button onClick={() => setMode("emerging")} aria-haspopup="dialog">
           <Sprout size={16} aria-hidden />Emerging <b>{emerging.length}</b>

@@ -5,7 +5,7 @@ import { useListingState } from "./browse.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowUp, Eye, EyeOff, Bookmark, Check, ChevronDown, ChevronRight, Columns2, Crown, Undo2,
+  ArrowUp, Eye, EyeOff, Bookmark, Check, ChevronDown, Columns2, Crown, Undo2,
   MousePointerClick, Layers, ListFilter, LockKeyhole, Search, SlidersHorizontal, X, ArrowUpToLine, ArrowUpRight,
 } from "lucide-react";
 import { navigate, usePageQuery } from "./Navigation.jsx";
@@ -16,6 +16,8 @@ import { COST_COLORS } from "./table.jsx";
 import { lineupProfile, lineupUnits, metricColor, metrics, normalize, playstyle, rankingContext, searchTerm, selectComps, styleOptions } from "./compRanking.js";
 import { PivotComparison } from "./Pivots.jsx";
 import { compRate, sampleEvidence } from "./compEvidence.js";
+import { SampleConfidence } from "./RankingStats.jsx";
+import { placementInterval, sampleConfidence } from "./rankingStats.js";
 import Dialog from "./Dialog.jsx";
 import CompDetail from "./CompDetail.jsx";
 import LineupTraits from "./LineupTraits.jsx";
@@ -119,7 +121,7 @@ function metricText(metric, comp) {
 
 // In Ranked Mode a guide opens over the list. Pinning and inspecting a
 // portrait are separate actions, so neither action moves the player's place.
-function RankedRow({ comp, ranked, championMeta, saved, toggle, open, sort }) {
+function RankedRow({ comp, ranked, championMeta, saved, toggle, open, sort, explain }) {
   const { tier, sig, name, board } = comp;
   const extra = metrics.find(m => m.key === (sort.key === "play_rate" ? "play_rate" : "win_rate"));
   const values = [metrics[0], metrics.find(m => m.key === "top4_rate"), extra];
@@ -132,7 +134,7 @@ function RankedRow({ comp, ranked, championMeta, saved, toggle, open, sort }) {
       </button>
       <span><Playstyle comp={comp} /><small title={comp.evidence.hint || undefined}>
         {comp.n.toLocaleString()} Boards<SampleFlag caution={comp.caution} />
-      </small></span>
+      </small><SampleConfidence comp={comp} compact onOpen={explain} /></span>
     </div>
     <div className="rk-lineup" role="group" aria-label={name + " champions"} onKeyDown={moveAlongLineup}
         style={{ "--slots": Math.max(8, board.length) }}>
@@ -178,6 +180,10 @@ function Comparison({ rows, onClose, onOpen, championMeta, itemMeta }) {
               </tr>;
             })}
             <tr><th scope="row">Category</th>{rows.map(r => <td key={r.sig}>{r.category}</td>)}</tr>
+            <tr><th scope="row">Sample confidence</th>{rows.map(r =>
+              <td key={r.sig}>{sampleConfidence(r.n) || "—"}</td>)}</tr>
+            {rows.some(r => placementInterval(r)) && <tr><th scope="row">Avg. place · Approx. 95% interval</th>{rows.map(r =>
+              <td key={r.sig}>{placementInterval(r) || "—"}</td>)}</tr>}
             {rows.some(r => r.evidence.label) && <tr><th scope="row">Sample</th>{rows.map(r =>
               <td key={r.sig}>{r.evidence.hint || "—"}</td>)}</tr>}
             <tr><th scope="row">Style</th>{rows.map((r) => <td key={r.sig}>{r.style || "—"}</td>)}</tr>
@@ -243,6 +249,7 @@ function TierOverview({ explain, rows, championMeta, traitMeta, sort, saved, tog
                 <span style={{ color: metricColor(metric.key, c[metric.key]) }}>{metricText(metric, c)} <small>{metric.label}</small></span>
                 {c.evidence.label && <span className="tile-sample">{c.evidence.label}</span>}
               </button>
+              <SampleConfidence comp={c} compact onOpen={selecting ? null : explain} />
               <LineupTraits sample={c} ids={c.board.map(u => u.id)} championMeta={championMeta} traitMeta={traitMeta}
                 mainTrait={c.main_trait?.name} limit={2} />
               {!selecting && <CategoryButton comp={c} onClick={() => explain(c)} />}
@@ -510,7 +517,7 @@ export default function Comps(props) {
       {filtered.length > 0 ? <>
         {ranked ? <div className="comp-list">
           {filtered.slice(0, limit).map(comp => <RankedRow key={comp.sig} saved={saved.has(comp.sig)}
-            {...{ comp, ranked, championMeta, toggle, sort }} open={openBuild} />)}
+            {...{ comp, ranked, championMeta, toggle, sort }} open={openBuild} explain={setGuide} />)}
         </div> : tiers ? <TierOverview explain={setGuide} rows={filtered} championMeta={championMeta} traitMeta={traitMeta} sort={sort} saved={saved}
                               toggle={toggle} chosen={chosen} selecting={!!selected} onOpen={openBuild}
                               onSelect={select} hidden={hidden} onHide={hide} /> : <>
@@ -550,11 +557,7 @@ export default function Comps(props) {
                         <small>{m.label}</small>
                       </span>
                     ))}
-                    {c.evidence.hint && (selected ? <span className="comp-sample">{c.evidence.hint}</span> :
-                      <button className="comp-sample" type="button" aria-haspopup="dialog" onClick={() => setGuide(c)}
-                        aria-label={c.evidence.hint + " · See results for " + c.name}>
-                        <Layers size={14} aria-hidden />{c.evidence.hint}<ChevronRight size={14} aria-hidden />
-                      </button>)}
+                    <SampleConfidence comp={c} onOpen={selected ? null : setGuide} />
                   </div>
                   <div className="comp-actions">
                     {selected ? (
@@ -606,7 +609,7 @@ export default function Comps(props) {
           {!onlySaved && <RelatedGuides context={props.patchContext} query={query} />}
         </>}
       </div>}
-      {guide && <RankingGuide comp={guide.sig ? guide : null} stats={stats} onClose={() => setGuide(null)} />}
+      {guide && <RankingGuide comp={rows.find(row => row.sig === guide.sig)} stats={stats} onClose={() => setGuide(null)} />}
       {feedback}
       {comparing && chosen.length === 2 && <Comparison rows={chosen} championMeta={championMeta} itemMeta={itemMeta} onClose={() => setComparing(false)} onOpen={openBuild} />}
     </section>
