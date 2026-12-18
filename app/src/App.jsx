@@ -1,3 +1,5 @@
+import { FallbackNotice, SharedReference } from "./PatchCoverage.jsx";
+import { isEarlyPatch, patchLists, previousGuides, resolveGuide } from "./patchCoverage.js";
 import ActionButton from "./ActionButton.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -128,6 +130,7 @@ function Guide({ onClose, stats, label, region }) {
         <h3>Ranked Mode</h3>
         <p>Pin a comp to keep its items and suggested board on screen while you browse. A preview follows the first result until you pin a target. Tap Components to edit your inventory or Board to mirror the formation. Build Advisor uses the same inventory. Each ready item is a separate option and may use parts needed for another recipe.</p>
         <h3>Reading the Rankings</h3>
+        <p>Early Patch means fewer than 20,000 boards have been sampled globally. Emerging comps have at least 50 boards in this sample but need {stats?.min_comp_boards || 200} to rank. Save them to follow their progress. Historical guides show the previous patch’s lineups separately.</p>
         <p>Average placement runs from 1st to 8th. Lower is better. Top 4 and win rate show how often a board finished in the top four or took first. Play rate is its share of the sample.</p>
         <p>Green marks stronger results, yellow is close to an even lobby and red marks weaker results. For Play Rate, deeper orange means the comp appears more often.</p>
         <p>Rankings use final boards. A player who aimed for a comp but never reached it doesn’t count towards that comp’s win rate. This can make a rare Level 10 board look easier to win with than it is.</p>
@@ -164,7 +167,7 @@ function Guide({ onClose, stats, label, region }) {
 export default function App() {
   const [pendingComp, setPendingComp] = useState(sharedComp);
   const [missingComp, setMissingComp] = useState(false);
-  const { manifest, stats, sliceId, busy, failed, refresh } = useStatsFeed(pendingComp?.sliceId);
+  const { manifest, stats, sliceId, busy, failed, refresh, replaced } = useStatsFeed(pendingComp?.sliceId);
   const version = manifest && (manifest.generated_at || "current");
   const setNumber = stats?.tft_set || manifest?.tft_set;
   const items = useCatalog("item-meta", version);
@@ -205,7 +208,12 @@ export default function App() {
   }
   const bookmarks = useCompSet(setNumber, "saved");
   const hiddenComps = useCompSet(setNumber, "hidden");
-  const savedCount = [...bookmarks.saved].filter(sig => Object.hasOwn(stats?.comps || {}, sig)).length;
+  const savedCount = bookmarks.saved.size;
+  const previous = useCatalog(staticMode ? "previous-guides" : "stats/previous-guides",
+    manifest?.previous_patch ? version : null);
+  const archive = previousGuides(manifest, previous.data);
+  const coverage = React.useMemo(() => stats && patchLists(stats, archive, bookmarks.saved),
+    [stats, archive, bookmarks.saved]);
   const patch = stats?.patch_label || stats?.patch;
   const label = sampleLabel(manifest?.slices.find((s) => s.id === sliceId)?.label);
   const shortSample = label.replace("All Regions, All Ranks", "All Ranks")
@@ -216,8 +224,14 @@ export default function App() {
     itemMeta, championMeta: champions.data,
     augmentMeta: augments.data, traitMeta: traits.data,
   };
+  const patchContext = stats && {
+    ...catalogs, ...coverage, stats, sliceId, manifest, archive, bookmarks,
+    early: isEarlyPatch(manifest, stats), floor: stats.min_comp_boards || 200,
+    previousLabel: archive?.patch_label || archive?.patch,
+    historyFailed: manifest.previous_patch && !previous.loading && !archive, retry: previous.retry,
+  };
   const source = { apiBase, staticMode, sliceId };
-  const retryFeed = () => refresh(pendingComp?.sliceId || sliceId);
+  const retryFeed = () => refresh(pendingComp?.retrySlice || pendingComp?.sliceId || sliceId);
   const failedCatalogs = [items, champions, augments, traits].filter((c) => c.failed);
 
   function changeComp(next) {
@@ -271,22 +285,44 @@ export default function App() {
       window.removeEventListener("keydown", shortcut);
     };
   }, [leave, sliceId]);
-  useEffect(() => { setOpenComp(null); }, [setNumber, sliceId]);
+  useEffect(() => {
+    setOpenComp(null);
+    setGuideCode(undefined);
+  }, [setNumber, sliceId]);
+  // Re-resolve an open shared reference when a new publication lands.
+  // A previously emerging comp may now have a current guide (or vice versa).
+  const publication = useRef(stats);
+  useEffect(() => {
+    const previousStats = publication.current;
+    publication.current = stats;
+    if (previousStats && previousStats !== stats && !pendingComp && sharedComp()) {
+      setMissingComp(false);
+      setPendingComp(sharedComp());
+    }
+  }, [stats, pendingComp]);
   useEffect(() => {
     if (!pendingComp || busy || failed || !stats) return;
-    const { sig, sliceId: requested } = pendingComp;
-    if (sliceId !== requested && manifest.slices.some((s) => s.id === requested)) {
-      refresh(requested);
+    const { sig, sliceId: requested, tried = [] } = pendingComp;
+    const next = resolveGuide(pendingComp, manifest, stats, sliceId);
+    if (next && next !== sliceId) {
+      setPendingComp({ ...pendingComp, tried: [...tried, sliceId], retrySlice: next });
+      refresh(next);
       return;
     }
-    setPendingComp(null);
-    if (sliceId === requested && Object.hasOwn(stats.comps, sig)) {
-      setOpenComp({ sig, name: stats.comp_names?.[sig] || sig });
+    if (next) {
+      setOpenComp({ sig, name: stats.comp_names?.[sig] || sig,
+        fallback: requested && requested !== sliceId ? requested : null });
     } else {
-      clearCompLink();
-      setMissingComp(true);
+      if (manifest.previous_patch && previous.loading) return;
+      if (Object.hasOwn(archive?.guides || {}, sig) || Object.hasOwn(stats.emerging_comps || {}, sig)) {
+        setMissingComp({ sig });
+      } else {
+        clearCompLink();
+        setMissingComp(true);
+      }
     }
-  }, [pendingComp, busy, failed, stats, manifest, sliceId, refresh]);
+    setPendingComp(null);
+  }, [pendingComp, busy, failed, stats, manifest, sliceId, refresh, previous.loading, archive]);
   useEffect(() => { document.title = page.title + " · HexCall"; }, [page]);
 
   return (
@@ -341,7 +377,10 @@ export default function App() {
           {ranked.enabled && stats && <RankedMode {...{ ranked, stats, listing, inventory, game }} {...catalogs} onOpenComp={changeComp} />}
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
             <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region }} />
-            {missingComp && <div role="status" className="feed-message">
+            {replaced && <div className="pc-fallback" role="status">
+              {sampleLabel(replaced)} isn’t available on Patch {patch}. Showing {label}.
+            </div>}
+            {missingComp === true && <div role="status" className="feed-message">
               <AlertTriangle size={18} />The shared comp is unavailable in the latest rankings.
               <button onClick={() => setMissingComp(false)}>Dismiss</button>
             </div>}
@@ -358,7 +397,7 @@ export default function App() {
             </div>}
             {stats && <ListingVisit key={setNumber + ":" + mountKey} visit={visit}>
               {listing && <CompsTab ranked={ranked.enabled ? ranked : null} stats={stats} {...catalogs} {...source}
-                onlySaved={tab === "saved"} canSwitchSample={manifest.slices.length > 1}
+                onlySaved={tab === "saved"} patchContext={patchContext}
                 {...{ bookmarks, hiddenComps, savedCount }} version={version} onOpenComp={changeComp} />}
               {tab === "advisor" && <Advisor {...{ inventory, stats, storageKey, game, change }} {...catalogs} onOpenComp={changeComp}
                                              catalogLoading={augments.loading} onRetry={augments.retry}
@@ -387,11 +426,14 @@ export default function App() {
       </div>
 
       {!staticMode && stats && <ChatDock key={sliceId + ":" + version} {...source} datasetLabel={`Set ${setNumber} · Patch ${patch}`} tabLabel={page.navLabel || page.title} />}
-      {searchOpen && <SiteSearch targetSig={targetSig} onOpenComp={changeComp} onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
-      {comp && <Dialog title={<CompName comp={comp} name={openComp.name} />} onClose={() => changeComp(null)} wide
+      {searchOpen && <SiteSearch patchContext={patchContext} targetSig={targetSig} onOpenComp={changeComp} onClose={() => setSearchOpen(false)} stats={stats || {}} {...catalogs} />}
+      {missingComp?.sig && patchContext && <SharedReference sig={missingComp.sig}
+        context={patchContext} onClose={() => changeComp(null)} />}
+      {comp && <Dialog focusTitle={!!openComp.fallback} title={<CompName comp={comp} name={openComp.name} />} onClose={() => changeComp(null)} wide
                        actions={<>
                          {ranked.enabled && <PinTarget ranked={ranked} sig={openComp.sig} name={openComp.name} compact />}
                          <CompCopyActions linkOnly={guideCode === null} comp={{ ...comp, lineup_code:guideCode ?? comp.lineup_code, sig: openComp.sig, name: openComp.name }} sliceId={sliceId} compact /></>}>
+        {openComp.fallback && <FallbackNotice requested={openComp.fallback} sig={openComp.sig} context={patchContext} />}
         <SampleTime warningOnly patch={patch} lastMatch={stats.last_match_at} published={stats.generated_at} />
         <CompBuild onCode={setGuideCode} key={openComp.sig} initialLevel={openComp.initialLevel} initialPlan={openComp.initialPlan} initialPane={openComp.initialPane}
                    initialItem={openComp.initialItem} initialHolder={openComp.initialHolder} {...source} {...catalogs} comp={{ ...comp, sig: openComp.sig, name: openComp.name }}

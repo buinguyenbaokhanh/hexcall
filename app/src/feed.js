@@ -48,7 +48,13 @@ export function useStatsFeed(initialSlice) {
       // A later window's deltas would misrepresent these rankings.
       const lastDay = stats.last_match_at && new Date(stats.last_match_at * 1000).toISOString().slice(0, 10);
       if (lastDay && stats.trend_window?.current?.at(-1) > lastDay) delete stats.place_change;
-      if (active.current === controller) setFeed({ manifest, stats, sliceId: slice.id });
+      if (active.current === controller) setFeed(prior => ({
+        manifest, stats, sliceId: slice.id,
+        // A rollover during a session can remove the selected regional sample.
+        // Guide links disclose their own source inside the dialog.
+        replaced: prior.sliceId === wanted && wanted !== slice.id
+          ? prior.manifest?.slices.find(s => s.id === wanted)?.label : null,
+      }));
     } catch {
       if (active.current === controller) setFailed(true);
     } finally {

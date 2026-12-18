@@ -37,6 +37,7 @@ mkdir "$work/new"
     done
 
 test -s "$work/new/manifest.json"
+python3 pipeline/guide_archive.py "$DEST" "$work/new"
 if [ -d "$DEST" ]; then mv "$DEST" "$work/previous"; fi
 mv "$work/new" "$DEST"
 
