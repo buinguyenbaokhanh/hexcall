@@ -31,7 +31,7 @@ from itertools import combinations
 # Augment IDs matching these are excluded from all published stats.
 LEGEND_AUGMENT_PREFIXES = ("TFT_Augment_Legend", "TFT9_Augment_Legend", "Legend_")
 
-# A comp is only reported if it appears at least this many times -- below this,
+# A comp is only ranked if it appears at least this many times -- below this,
 # placement averages are noise. Raise it as your match volume grows.
 #
 # MIN_SAMPLES_COMP was 40, which let a 43-board comp top the ranking above one
@@ -41,6 +41,7 @@ LEGEND_AUGMENT_PREFIXES = ("TFT_Augment_Legend", "TFT9_Augment_Legend", "Legend_
 # a floor is a better fix than a warning nobody reads. 200 keeps the error near
 # +/-0.15 -- small relative to the gaps the ranking is claiming to show.
 MIN_SAMPLES_COMP = 200
+MIN_EMERGING_BOARDS = 50
 MIN_SAMPLES_AUGMENT = 60
 MIN_SAMPLES_PAIR = 25
 MIN_SAMPLES_CHAMPION = 40
@@ -601,6 +602,13 @@ def build_stats(conn: sqlite3.Connection, **filters) -> dict:
     return {
         "sample_size": total,
         "baseline_placement": round(baseline, 3),
+        "min_comp_boards": MIN_SAMPLES_COMP,
+        # Discovery only. Never mix limited samples into rankings, advice or
+        # guide selection, and withhold placement and win rates until ranked.
+        "emerging_comps": {
+            sig: {"n": s.n} for sig, s in comp_stats.items()
+            if MIN_EMERGING_BOARDS <= s.n < MIN_SAMPLES_COMP
+        },
         "comps": comps,
         "augments": augments,
         "augment_comp_pairs": pairs,

@@ -1,7 +1,7 @@
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CornerDownLeft, ListFilter, Search } from "lucide-react";
 import { ChampionIcon, ItemIcon, AugmentIcon, carryIdFromSig } from "./icons.jsx";
-import { advisorLink, groups, navigate, pageFor } from "./Navigation.jsx";
+import { advisorLink, compLink, groups, navigate, pageFor } from "./Navigation.jsx";
 import { normalize, searchTerm } from "./compRanking.js";
 import { isRecipe } from "./inventory.js";
 import "./site-search.css";
@@ -14,7 +14,7 @@ const pageTerms = {
   saved: ["bookmarks", "favorites", "favourites"],
 };
 
-function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta) {
+function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta, coverage) {
   const results = [];
   const seen = new Set();
   function add(page, label, kind, options = {}) {
@@ -48,19 +48,27 @@ function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta)
     add("comps", stats.comp_names?.[sig] || sig, "Comp Guide",
       { icon: championMeta[carry]?.icon || stats.champion_icons?.[carry], unitId: carry, sig });
   }
+  if (coverage) {
+    for (const row of [...coverage.emerging, ...coverage.historical.filter(r => !r.ranked && !r.n)]) {
+      add("comps", row.name, row.n ? "Emerging" : coverage.previousLabel + " Guide", {
+        icon: championMeta[row.carry]?.icon || stats.champion_icons?.[row.carry],
+        unitId: row.carry, sig: row.sig, reference: true,
+      });
+    }
+  }
   for (const entry of Object.values(augmentMeta)) add("augments", entry.name, "Augment", { icon: entry.icon });
   return results;
 }
 
-export default function SiteSearch({ targetSig, onClose, onOpenComp, stats, championMeta, augmentMeta, traitMeta, itemMeta }) {
+export default function SiteSearch({ patchContext, targetSig, onClose, onOpenComp, stats, championMeta, augmentMeta, traitMeta, itemMeta }) {
   const dialog = useRef(null);
   const input = useRef(null);
   const list = useRef(null);
   const listId = useId();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
-  const index = useMemo(() => buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta),
-    [stats, championMeta, augmentMeta, traitMeta, itemMeta]);
+  const index = useMemo(() => buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta, patchContext),
+    [stats, championMeta, augmentMeta, traitMeta, itemMeta, patchContext]);
   const term = searchTerm(query);
   const results = useMemo(() => {
     if (!term) return index.filter((r) => r.isPage);
@@ -88,6 +96,10 @@ export default function SiteSearch({ targetSig, onClose, onOpenComp, stats, cham
 
   function choose(result) {
     onClose();
+    if (result.reference) {
+      window.location.href = compLink(result.sig, patchContext.sliceId);
+      return;
+    }
     if (result.sig) {
       // An exact guide belongs on top of the player's current page.
       onOpenComp({ sig: result.sig, name: result.label });

@@ -42,6 +42,7 @@ from collections import Counter
 from pathlib import Path
 
 from aggregate import build_stats
+from guide_archive import ARCHIVE, previous_guides
 from comp_detail import build_comp_details, slug
 from static_data import team_planner_codes, team_planner_code
 from trends import build_trends
@@ -769,6 +770,9 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
             "sample_size": stats["sample_size"],
             "last_match_at": stats["last_match_at"],
             "comps": len(stats["comps"]),
+            # Route shared guides and suggest real alternatives without fetching
+            # every regional sample or mixing them into the active rankings.
+            "guide_keys": sorted(stats["comps"]),
             "augments": len(stats["augments"]),
             "pairs": len(stats["augment_comp_pairs"]),
             "url": f"/data/{sd['id']}.json",
@@ -784,6 +788,12 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
         raise RuntimeError("nothing published -- is the match store empty?")
 
     manifest["default_slice"] = manifest["slices"][0]["id"]
+    # A local API server has the prior build here. Ephemeral Pages runners
+    # instead carry the last committed archive forward during stage-data.
+    archive = previous_guides(CURRENT, manifest)
+    if archive:
+        _write(out / ARCHIVE, archive)
+        manifest["previous_patch"] = archive["patch"]
     _write(out / "manifest.json", manifest)
 
     # Item tooltip content (description, stats, crafting recipe). This is set

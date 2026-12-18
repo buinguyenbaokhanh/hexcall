@@ -83,6 +83,7 @@ class DailyTests(unittest.TestCase):
             script = root / "scripts/stage-data.sh"
             shutil.copyfile(daily.ROOT / "scripts/stage-data.sh", script)
             shutil.copyfile(daily.ROOT / "pipeline/daily.py", root / "pipeline/daily.py")
+            shutil.copyfile(daily.ROOT / "pipeline/guide_archive.py", root / "pipeline/guide_archive.py")
             (current / "manifest.json").write_text(json.dumps(sample(100)))
             (current / "keep.json").write_text("{}")
             (new / "ranked.json.gz").write_bytes(b"gzip")

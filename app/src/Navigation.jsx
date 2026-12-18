@@ -121,7 +121,7 @@ function Destination({ page, active, link, onChoose, count, savedCount }) {
   const detail = count ? count + (count === 1 ? " Item Selected" : " Items Selected") : "Plan With Items";
   return <a href={target.href} className="nav-destination" data-page={id}
       aria-current={active === id ? "page" : undefined} aria-label={label}
-      aria-description={advisor ? detail : id === "saved" ? savedCount + " in this sample" : undefined}
+      aria-description={advisor ? detail : id === "saved" ? savedCount + " bookmarked this set" : undefined}
       title={advisor ? label + " · " + detail : label}
       onClick={event => { target.onClick(event); onChoose?.(); }}>
     <span className="nav-symbol"><Icon size={19} aria-hidden />

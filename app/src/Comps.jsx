@@ -1,3 +1,4 @@
+import { PatchBar, RelatedGuides } from "./PatchCoverage.jsx";
 import { VIEWS, preferredLayout } from "./compLayout.js";
 import ActionButton from "./ActionButton.jsx";
 import { useListingState } from "./browse.jsx";
@@ -404,13 +405,15 @@ export default function Comps(props) {
   const storageWarning = (temporary || hiddenTemporary) && <p className="text-sm mt-3 text-[var(--warn)]" role="status">
     Browser storage is unavailable. Changes to saved and hidden comps will reset on reload.
   </p>;
-  if (onlySaved && !savedCount) return (
-    <section className="comp-empty">
-      <Bookmark size={28} aria-hidden />
-      <h3>No Saved Comps in This Sample</h3>
-      <p>{!saved.size ? "Use the bookmark icon on a team comp to save it here on this device."
-        : props.canSwitchSample ? "Your bookmarks are still saved. Try another ranked sample above."
-        : "Your bookmarks are still saved. These comps will reappear when they have enough ranked boards."}</p>
+  const onlyWaiting = onlySaved && savedCount === props.patchContext.waiting.length;
+  const patchBar = <PatchBar key={sliceId + ":" + stats.patch} context={props.patchContext} onlySaved={onlySaved} query={onlyWaiting ? "" : query} />;
+  if (onlyWaiting) return (
+    <section className={savedCount ? "comp-empty pc-all-waiting" : "comp-empty"}>
+      {savedCount ? patchBar : <>
+        <Bookmark size={28} aria-hidden />
+        <h3>No Saved Comps in This Sample</h3>
+        <p>Use the bookmark icon on a team comp to save it here on this device.</p>
+      </>}
       <button className="hc-control" onClick={() => switchView(false)}>Browse All Comps</button>
       {storageWarning}
       {feedback}
@@ -419,6 +422,7 @@ export default function Comps(props) {
   return (
     <section className="comp-browser" aria-label="Team comp rankings" data-layout={ranked ? "ranked" : view}
              data-comparing={!!selected}>
+      {patchBar}
       {!ranked && <div className="comp-tabs">
         <button ref={firstTab} aria-pressed={!onlySaved} onClick={() => switchView(false)}>
           <Layers size={17} />All Comps <span>{rows.length}</span>
@@ -599,6 +603,7 @@ export default function Comps(props) {
         </> : <>
           <Search size={25} /><h3>{rows.length ? "No Matching Comps" : "No Ranked Comps in This Sample"}</h3>
           <p>{rows.length ? "Try a champion, item or trait, or clear your filters." : "Choose another ranked sample above."}</p>
+          {!onlySaved && <RelatedGuides context={props.patchContext} query={query} />}
         </>}
       </div>}
       {guide && <RankingGuide comp={guide.sig ? guide : null} stats={stats} onClose={() => setGuide(null)} />}
