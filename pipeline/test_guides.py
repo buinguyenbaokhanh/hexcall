@@ -72,6 +72,67 @@ class GuideSummaryTests(unittest.TestCase):
 
 
 class CompEvidenceTests(unittest.TestCase):
+    def test_published_advisor_keeps_qualifying_items_and_holders_beyond_guide_limits(self):
+        from unittest.mock import patch
+        from ingest import open_db
+        from publish import publish
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db = root / "test.db"
+            conn = open_db(db)
+            for i in range(270):
+                # 20 more frequent items, then 25 copies of Bramble Vest.
+                units = [
+                    {"character_id": "carry", "rarity": 5, "itemNames": ["focus"]},
+                    {"character_id": f"tank{i % 9}", "itemNames": ["shared"]},
+                    {"character_id": "a", "itemNames": [f"item{i % 9}"]},
+                    {"character_id": "b", "itemNames": [f"item{9 + i % 9}"]},
+                    {"character_id": "yorick", "itemNames": ["BrambleVest"] if i < 25 else []},
+                    {"character_id": "flex", "itemNames": ["rare"] if i < 24 else []},
+                ]
+                if i < 11:
+                    units.append({"character_id": "below_floor", "itemNames": ["shared"]})
+                board = {"placement": 3, "level": 6, "units": units, "augments": ["aug"]}
+                # A different comp's copies should appear only in its own evidence.
+                other = {"placement": 5, "level": 1, "units": [
+                    {"character_id": "other", "itemNames": ["BrambleVest", "BrambleVest"]},
+                ]}
+                raw = json.dumps({"info": {"queue_id": 1100, "participants": [board, other]}})
+                conn.execute("INSERT INTO matches VALUES (?, 'sg2', 0, 'Version 19.1.0', 19, 1100, ?, 0)",
+                             (str(i), raw))
+            conn.commit()
+            conn.close()
+            with patch.multiple("publish", PUBLIC_DIR=root, BUILD_DIR=root / "builds",
+                                CURRENT=root / "current", MIN_SAMPLE_TO_PUBLISH=1, MIN_COMPS_TO_PUBLISH=1,
+                                SLICES=[{"id": "all", "label": "All"}]), \
+                    patch("static_data.load_all", side_effect=OSError("offline")), \
+                    patch("publish.team_planner_codes", return_value={}):
+                out = publish(str(db), tft_set=19, patch="19.1")
+            stats = json.loads((out / "all.json").read_text())
+            sig = "NoTraits :: carry"
+            doc = json.loads((out / "comps" / "all" / (stats["comp_slugs"][sig] + ".json")).read_text())
+
+        uses = stats["comps"][sig]["item_uses"]
+        self.assertEqual(uses["BrambleVest"], {"n": 25, "avg": 3.0, "holders": [
+            {"id": "yorick", "n": 25, "avg": 3.0, "share": 1.0}]})
+        self.assertNotIn("rare", uses)
+        self.assertEqual(len(uses["shared"]["holders"]), 9)
+        self.assertEqual(uses["shared"]["holders"][0]["share"], round(30 / 281, 4))
+        for guide in (doc["base"], doc["by_augment"]["aug"]):
+            self.assertNotIn("item_uses", guide)
+            shown = {item["id"]: item for item in guide["top_items"]}
+            self.assertEqual(len(shown), 20)
+            self.assertEqual(len(shown["shared"]["holders"]), 6)
+            self.assertNotIn("BrambleVest", shown)
+
+        self.assertEqual(len(stats["item_holders"]["shared"]), 9)
+        self.assertEqual(stats["item_holders"]["shared"][0]["share"], round(30 / 281, 4))
+        vest = stats["items"]["BrambleVest"]
+        self.assertEqual((vest["n"], vest["copies"]), (295, 565))
+        self.assertEqual(vest["play_rate"], round(295 / 540, 4))
+        self.assertEqual(stats["item_holders"]["BrambleVest"][1]["share"], round(540 / 565, 4))
+
     def test_summary_preserves_counts_and_suppressed_levels_stay_in_total(self):
         from unittest.mock import patch
         from aggregate import build_stats

@@ -290,9 +290,7 @@ function BoardResults({ chosen, entries, stats, ctx, onOpenComp, itemMeta, champ
         <a className="advisor-text" href="#/comps">All Comps <ArrowUpRight size={14} /></a>
       </div>
       {comps.length > 0 && <p className="advisor-note" role="status">
-        {custom && !ranked.length ? (target ? "Try All Comps or choose a recipe with a reported holder." :
-            focusId ? "No lineup holder reported for " + itemName + ". See Item Stats & Holders for the wider sample." :
-            "No supported matches yet. Try another recipe or add more details.")
+        {custom && !ranked.length ? "No supported matches yet. Try another recipe or add more details."
           : focusId ? (target ? "Reported holders for " + itemName + " in " + target.name + "." :
             ranked.length + (ranked.length === 1 ? " lineup uses " : " lineups use ") + itemName + ". Sorted by item coverage, then fit.")
           : combine ? "Matching your built items together. Select one to require it in every result."

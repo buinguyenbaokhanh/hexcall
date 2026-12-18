@@ -196,7 +196,7 @@
 .ip-select svg { position: absolute; pointer-events: none; right: 7px; top: calc(50% - 7px); color: var(--muted); }
 .ip-holders b { color: var(--text); font-size: 12px; }
 .ip-holders [aria-pressed=true] b { color: var(--accent); }
-.ip-comp-labels, .ip-global-holders > div {
+.ip-comp-labels {
   display: flex; justify-content: space-between; align-items: center; padding: 6px;
   color: var(--dim); font-size: 11px; border-bottom: 1px solid var(--line);
 }

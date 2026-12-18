@@ -188,6 +188,8 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
   const itemName = id => itemMeta[id]?.name || stats.item_names?.[id] || id;
   const inspect = entry => onOpen({ ...comp, initialItem: entry.id, initialHolder: entry.holder.id });
   const hasBoard = game.owned.length || game.contested.length || game.level || game.stage || game.gold || game.hp;
+  const condition = id => locked.has(id) ? " if unlocked" :
+    !game.owned.includes(id) && (game.owned.length || game.contested.includes(id)) ? " when available" : "";
   const shared = pivotFrom && lineup(comp).filter(id => lineup(pivotFrom).includes(id));
   const changes = pivotFrom && lineup(comp).filter(id => !lineup(pivotFrom).includes(id));
   if (!featured) return <div className="ad-reason">
@@ -197,7 +199,7 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
     {!!blocked.length && <p className="ad-caution">Contested · {blocked.map(display).join(", ")}</p>}
     {!!gear.length && <button type="button" className="ad-inspect" onClick={() => inspect(gear[0])}>
       {gear[0].held ? "Equip" : "Craft"} {itemName(gear[0].id)} for {display(gear[0].holder.id)}
-      {locked.has(gear[0].holder.id) && " if unlocked"}
+      {condition(gear[0].holder.id)}
       <ArrowUpRight size={14} aria-hidden />
     </button>}
   </div>;
@@ -213,7 +215,7 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
         aria-label={"View " + name + " on " + display(holder.id) + " in Item Stats"}
         onClick={() => inspect({ id, holder })}>
         <ItemIcon src={item?.icon || stats.item_icons?.[id]} name={name} meta={item} size={22} />
-        <span>{held ? "Equip" : "Craft"} {name} for <b>{display(holder.id)}</b>{locked.has(holder.id) && " if unlocked"}{copies > 1 && " · " + copies + " owned"}</span>
+        <span>{held ? "Equip" : "Craft"} {name} for <b>{display(holder.id)}</b>{condition(holder.id)}{copies > 1 && " · " + copies + " owned"}</span>
         <small>{holder.n.toLocaleString()} of {n.toLocaleString()} copies
           {Number.isFinite(holder.avg) && <> · {holder.avg.toFixed(2)} Avg. on {display(holder.id)}</>}</small>
         <ArrowUpRight size={14} aria-hidden />

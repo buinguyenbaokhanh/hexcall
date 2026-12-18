@@ -51,6 +51,8 @@ TOP_UNITS = 14
 TOP_BUILDS_PER_UNIT = 4
 TOP_CARRIES = 3
 TOP_TRAITS = 12
+TOP_GUIDE_ITEMS = 20
+TOP_GUIDE_HOLDERS = 6
 
 
 def slug(sig: str) -> str:
@@ -131,7 +133,8 @@ def _example_lineup(boards: list[dict], playable_ids: set[str] | None) -> dict |
     return {"level": level, "units": list(units)}
 
 
-def _detail_from(boards: list[dict], playable_ids: set[str] | None = None) -> dict:
+def _detail_from(boards: list[dict], playable_ids: set[str] | None = None,
+                 *, advisor_items: list[dict] | None = None) -> dict:
     """boards = [{placement, level, units, traits}] for one comp (optionally
     filtered to those holding a given augment)."""
     total = len(boards)
@@ -215,6 +218,22 @@ def _detail_from(boards: list[dict], playable_ids: set[str] | None = None) -> di
         })
     units.sort(key=lambda u: -u["play_rate"])
 
+    # Build one evidence set per comp. The guide's display limits must never
+    # exclude a qualifying item or holder from the Advisor's lookup.
+    holders = defaultdict(list)
+    for (iid, cid), h in item_holder_acc.items():
+        if h.n >= MIN_BUILD_N:
+            holders[iid].append({"id": cid, "n": h.n, "avg": round(h.avg, 2),
+                                 "share": round(h.n / item_acc[iid].n, 4)})
+    items = [
+        {"id": iid, "n": a.n, "avg": round(a.avg, 2), "pct": round(a.n / total, 4),
+         "holders": sorted(holders[iid], key=lambda r: r["avg"])}
+        for iid, a in item_acc.items() if a.n >= MIN_UNIT_N
+    ]
+    items.sort(key=lambda r: -r["n"])
+    if advisor_items is not None:
+        advisor_items.extend(items)
+
     return {
         "boards": total,
         "lineup": _example_lineup(boards, playable_ids),
@@ -236,18 +255,10 @@ def _detail_from(boards: list[dict], playable_ids: set[str] | None = None) -> di
         # running 4 of one trait also quietly runs several 2-breakpoints, and
         # those are part of what the player is actually building toward.
         "traits": _trait_rows(trait_acc, total),
-        "top_items": sorted(
-            [{"id": k, "n": a.n, "avg": round(a.avg, 2),
-              "pct": round(a.n / total, 4),
-              "holders": sorted(
-                  [{"id": c2, "n": h.n, "avg": round(h.avg, 2),
-                    "share": round(h.n / a.n, 4)}
-                   for (i2, c2), h in item_holder_acc.items()
-                   if i2 == k and h.n >= MIN_BUILD_N],
-                  key=lambda r: r["avg"])[:6]}
-             for k, a in item_acc.items() if a.n >= MIN_UNIT_N],
-            key=lambda r: -r["n"],
-        )[:20],
+        "top_items": [
+            {**item, "holders": [h.copy() for h in item["holders"][:TOP_GUIDE_HOLDERS]]}
+            for item in items[:TOP_GUIDE_ITEMS]
+        ],
         # Full placement histogram. An average hides shape: two comps both
         # averaging 4.2 play very differently if one is bimodal (wins or
         # bottom-fours) and the other clusters at 4th.
@@ -259,8 +270,9 @@ def _detail_from(boards: list[dict], playable_ids: set[str] | None = None) -> di
     }
 
 
-def build_comp_details(conn, published_comps: dict, resolver=None, playable_ids=None, **filters) -> dict:
-    """Returns {slug: detail_document}. One document per published comp."""
+def build_comp_details(conn, published_comps: dict, resolver=None, playable_ids=None,
+                       *, advisor_items: dict | None = None, **filters) -> dict:
+    """Return {slug: detail_document}, optionally collecting base item rows by signature."""
     from aggregate import iter_participants
 
     by_comp: dict[str, list[dict]] = defaultdict(list)
@@ -313,9 +325,12 @@ def build_comp_details(conn, published_comps: dict, resolver=None, playable_ids=
 
     out = {}
     for sig, boards in by_comp.items():
-        base = decorate(_detail_from(boards, playable_ids or None))
+        rows = [] if advisor_items is not None else None
+        base = decorate(_detail_from(boards, playable_ids or None, advisor_items=rows))
         if not base:
             continue
+        if advisor_items is not None:
+            advisor_items[sig] = rows
 
         # Augment-conditional cuts: how the build changes when you hold X.
         aug_counts = Counter(a for b in boards for a in b["augments"])

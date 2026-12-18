@@ -9,6 +9,8 @@ import { adjustCounts, componentList, craftCombination, inventoryView, missingFr
 import { buildUnlocks, carryOf, incompatibleAkali } from "./boardAdvice.js";
 import { recipeGroups } from "./itemChoices.js";
 import "./planner.css";
+import { craftAlternatives, craftTiming, sampleHolders } from "./craftAdvice.js";
+import { ItemAdvice, RecipeCosts, SampleHolders } from "./CraftAdvice.jsx";
 import { optimiseCombinations } from "./itemCombinations.js";
 import { ItemCombination } from "./ItemCombination.jsx";
 import { analyseLoadout, craftToDelay, itemReach } from "./itemFlex.js";
@@ -51,17 +53,7 @@ function ObservedComps({ row, stats, championMeta, onOpenComp }) {
   }, [stats, row.id]);
 
   if (!comps.length) {
-    const global = [...(stats.item_holders?.[row.id] || [])].sort((a, b) => b.n - a.n);
-    return <>
-      <div className="ip-subheading"><h4>Compatible Comps</h4></div>
-      <p>The sample has no comp-specific holder counts for this item.</p>
-      {!!global.length && <>
-        <div className="ip-subheading"><h4>Holders Across All Boards</h4><span>Boards · Avg. Place</span></div>
-        <div className="ip-global-holders">{global.slice(0, 6).map(h =>
-          <div key={h.champion}><span>{nameOf(h.champion)}</span><span>{h.n.toLocaleString()} · {h.avg_placement?.toFixed(2)}</span></div>
-        )}</div>
-      </>}
-    </>;
+    return <p className="ip-note">This sample has no comp-specific counts for {row.name}.</p>;
   }
 
   const active = holders.some(([id]) => id === filter) ? filter : "";
@@ -146,7 +138,7 @@ function leftovers(row, have, components) {
   return componentList(adjustCounts(have, row.recipe, -1), components);
 }
 
-function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuilt, inventory, readyRows, target, withMatches, choice, coverage }) {
+function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuilt, inventory, target, withMatches, choice, coverage, evidence }) {
   const ready = !row.missing.length;
   const action = ready ? "Use Components" :
     row.missing.length === 2 ? "Add Both Components" : "Complete with " + row.missing[0].name;
@@ -155,10 +147,9 @@ function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuil
   const remaining = ready && adjustCounts(have, row.recipe, -1);
   const blocked = ready && choice && !choice.crafts.some(r => r.id === row.id)
     ? [...new Set(choice.crafts.filter(r => missingFrom(remaining, r.recipe).length).map(r => r.name))] : [];
-  const trade = ready && !choice && readyRows.find(other => other.id !== row.id && missingFrom(remaining, other.recipe).length);
   const nameOf = id => stats.champion_names?.[id] || championMeta[id]?.name || id;
   const statsContent = <>
-    {withMatches && <h4 className="ip-scope">Across All Comps</h4>}
+    {withMatches && <h4 className="ip-scope">Across All Boards</h4>}
     {row.description && <p>{row.description}</p>}
     {row.stat ? (
       <div className="ip-metrics">
@@ -190,20 +181,22 @@ function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuil
       </div>
       {ready ? <p className="ip-outcome">{built[row.id] ? "Another copy · " : ""}<b>{left ? "Leaves " + left : "Uses all components"}</b>
         {blocked.length > 0 && <> · Crafting this first would block {blocked.join(" and ")} for {choice.comp.name}.</>}
-        {trade && <> · {trade.name} would need another {missingFrom(remaining, trade.recipe)[0].name}.</>}</p>
+      </p>
         : built[row.id] ? <p className="ip-outcome"><b className="ip-receipt"><Check size={14} />Built × {built[row.id]}</b> · Add components to plan another copy.</p>
         : row.missing.length === 1 && <p className="ip-outcome"><b>One Away</b> · Add {row.missing[0].name} to try this recipe.</p>}
       {!!coverage?.lineups && <p className="if-line">
         <b>{coverage.lineups} {coverage.lineups === 1 ? "Comp" : "Comps"}</b> · {coverage.holders} {coverage.holders === 1 ? "Holder" : "Holders"} in sampled lineups
       </p>}
       {target ? <p className="ip-target-note">{row.holder ? <>
-        {!row.onCarry && <>No copies reported on {target.carry}. </>}
+        {!row.onCarry && <>No confirmed pairing with {target.carry}. </>}
         {nameOf(row.holder.id)} held <b>{row.holder.n.toLocaleString()} of {row.use.n.toLocaleString()}</b> {row.name} copies in {target.name}.
-      </> : "No reported holder for " + row.name + " on this " + target.name + " lineup."}</p>
+      </> : "No verified pairing for " + row.name + " in the featured " + target.name + " lineup."}</p>
         : ready && row.stat && <p className="ip-target-note">
           <b>{row.stat.avg_placement?.toFixed(2)}</b> average placement across {row.stat.n.toLocaleString()} boards with {row.name}.
         </p>}
-      {withMatches ? <details className="ip-evidence">
+      {evidence?.holders}
+      {evidence?.costs}
+      {withMatches ? <details className="ip-evidence" open={!evidence && !coverage?.lineups}>
         <summary>Item Stats &amp; Holders <ChevronDown size={14} /></summary>{statsContent}
       </details> : statsContent}
     </section>
@@ -397,7 +390,26 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
     setView({ selected: id, tab: "all", query: "" });
   }
 
-  const details = showDetails && <ItemDetail key={active.id} row={active} readyRows={rows.ready}
+  const fallback = !!focusId && !plan && !lead;
+  const nameOf = id => stats.champion_names?.[id] || championMeta[id]?.name || id;
+  const iconOf = id => championMeta[id]?.icon || stats.champion_icons?.[id];
+  const holders = showDetails ? sampleHolders(stats, active.id, game) : [];
+  const candidate = holders.find(h => h.owned) || holders.find(h => !h.rule && !game.contested.includes(h.champion))
+    || holders.find(h => !h.rule?.blocked && !h.rule?.expired);
+  const timing = !plan && focusId && craftTiming({
+    held: !!built[focusId], holder: lead?.holder.id || candidate?.champion,
+    target, game, nameOf, verified: !!lead,
+  });
+  const options = showDetails && !built[active.id] ? craftAlternatives(active, rows, have, target) : [];
+  function previewRecipe(row) {
+    setView({ selected: row.id, tab: row.missing.length ? "close" : "ready", query: "" });
+    requestAnimationFrame(jumpToResult);
+  }
+  const evidence = {
+    holders: !!holders.length && <SampleHolders key={active.id} {...{ holders, nameOf, iconOf }} />,
+    costs: !!options.length && <RecipeCosts key={active.id} options={options} item={active.name} preview={previewRecipe} />,
+  };
+  const details = showDetails && <ItemDetail key={active.id} row={active} evidence={!fallback && evidence}
     withMatches={showPicks} coverage={reach[active.id]} {...{ stats, inventory, target, edit, craft, addBuilt, championMeta, onOpenComp, choice }} />;
   return (
     <div className="item-planner">
@@ -462,7 +474,8 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
           {held} components, {rows.ready.length} ready to build, {rows.close.length} one away.
           {crafted.map(item => item.name + " × " + built[item.id]).join(", ")}
           {plan && !applied && ("Suggested combination for " + plan.comp.name + ". " + plan.crafts.map(r => r.name).join(", "))}
-          {!plan && lead && ((lead.held ? "Equip " : "Craft ") + (itemMeta[lead.id]?.name || stats.item_names?.[lead.id] || lead.id)
+          {timing && (timing.label + ". " + timing.reason + " ")}
+          {!plan && lead && ((lead.held ? "Equip " : timing?.wait ? "Planned item " : "Craft ") + (itemMeta[lead.id]?.name || stats.item_names?.[lead.id] || lead.id)
             + " for " + (stats.champion_names?.[lead.holder.id] || championMeta[lead.holder.id]?.name || lead.holder.id)
             + " in " + source.name + ".")}
         </span>
@@ -473,13 +486,12 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
         <button type="button" onClick={() => setView({ compare: "" })}>Use All Comps</button>
       </div>}
       {recommended && <RecommendedBuild
-        comp={source} explicit={explicit} ready={rows.ready} onDetails={jumpToResult}
+        comp={source} timing={timing} explicit={explicit} ready={rows.ready} onDetails={jumpToResult}
         {...{ plan, plans, ranked, rank, target, inventory, analysis, game, delay,
           excluded, stats, championMeta, itemMeta, onOpenComp }} />}
-      {!recommended && focusId && !ranked.length && <p className="ip-tip" role="status">
-        No reported holder for {active.name}{target ? " in " + target.name : " in this sample"}.
-        {target ? " Try All Comps or another recipe." : " Try another recipe."}
-      </p>}
+      {fallback && <ItemAdvice row={active} comps={contextComps} onDetails={jumpToResult}
+        clearTarget={() => setView({ compare: "", selected: focusId })}
+        {...{ timing, target, holders, nameOf, evidence, onOpenComp }} />}
 
       {controls}
       <div className="ip-layout" data-combination={!!plan || undefined}>
@@ -589,7 +601,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
           {details}
           {analysis && <ItemFlexibility delay={delay}
             {...{ analysis, game, stats, championMeta, itemMeta, onOpenComp }} />}
-          {showPicks && renderResults({ focusId, target, ranked, combine, analysis, excluded, recommended })}
+          {showPicks && !fallback && renderResults({ focusId, target, ranked, combine, analysis, excluded, recommended })}
           {!plan && !showPicks && !details && !singlePart && <p className="ip-panel ip-empty">Choose a recipe to see its holders and compatible comps.</p>}
         </div>
       </div>

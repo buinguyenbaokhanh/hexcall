@@ -25,6 +25,8 @@ test("comp labels keep full carry names and foreground playstyle over sample siz
     const [a, b] = Object.keys(stats.comps);
     const comp = {
       ...stats.comps[a], main_trait: { name: "Beach Pop" }, n: 1204,
+      // Keep the fixture independent of snapshots with a split Level 8–9 finish.
+      levels: [{ level: 8, n: 301, pct: .25 }, { level: 9, n: 903, pct: .75 }],
       board: [{ id: "fixture_tf", name: "Twisted Fate", carry: true }], lineup_ids: ["fixture_tf"],
     };
     stats.comps = {

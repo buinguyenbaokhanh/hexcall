@@ -376,12 +376,12 @@ def _lineup_code(base: dict, planner_codes: dict[str, int], tft_set: int) -> str
     return team_planner_code(ids, planner_codes, tft_set)
 
 
-def guide_summary(base: dict, shape: dict) -> dict:
+def guide_summary(base: dict, shape: dict, *, advisor_items: list[dict] | None = None) -> dict:
     """Expose the sampled roster and observed item holders without loading each guide.
 
-    The summary uses only published rows. The top items and their holders are
-    thresholded, so holder shares can total less than one. Keep the original
-    copy counts and denominator, even when only a single holder is shown.
+    A fresh publish includes all qualifying rows. Existing guide documents can
+    still supply their limited top items. Holder shares can total less than one
+    because low-sample holders count toward the denominator but are not listed.
     """
     result = {
         "item_uses": {
@@ -390,7 +390,7 @@ def guide_summary(base: dict, shape: dict) -> dict:
                 "holders": [{k: holder[k] for k in ("id", "n", "share", "avg")}
                             for holder in item.get("holders", [])],
             }
-            for item in base.get("top_items", [])
+            for item in (advisor_items if advisor_items is not None else base.get("top_items", []))
         },
     }
     lineup = base.get("lineup") or {}
@@ -675,8 +675,10 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
         # so the main slice payload stays small.
         detail_filters = {k: v for k, v in filters.items()}
         published = {sig: {"name": stats["comp_names"].get(sig, sig)} for sig in stats["comps"]}
+        advisor_items = {}
         try:
-            details = build_comp_details(conn, published, resolver, playable_ids=playable_ids, **detail_filters)
+            details = build_comp_details(conn, published, resolver, playable_ids=playable_ids,
+                                         advisor_items=advisor_items, **detail_filters)
         except Exception:
             log.exception("comp detail failed for %s; publishing without it", sd["id"])
             details = {}
@@ -696,7 +698,8 @@ def publish(db_path: str = "tft.db", tft_set: int | None = None,
                 if not doc:
                     continue
                 base = doc.get("base", {})
-                stats["comps"][sig].update(guide_summary(base, stats["comp_shapes"].get(sig, {})))
+                stats["comps"][sig].update(guide_summary(
+                    base, stats["comp_shapes"].get(sig, {}), advisor_items=advisor_items.get(sig)))
                 carry_id = (base.get("carries") or [{}])[0].get("id")
                 stats["comps"][sig]["board"] = [
                     {"id": u["id"], "name": u.get("name"), "icon": u.get("icon"),

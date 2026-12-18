@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { lineupUnits } from "../src/compRanking.js";
 
 // Keep the item art and both build sources independent of the active patch.
 const icon = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>';
@@ -15,12 +16,17 @@ const recipe = (page) => page.locator(".item-recipe:visible");
 test.beforeEach(async ({ page }) => {
   await page.route(/^https:\/\//, (route) => route.abort());
   await page.route("**/data/item-meta.json*", (route) => route.fulfill({ json: items }));
-  await page.route("**/data/global-all.json*", async (route) => {
+  const manifest = await (await page.request.get("/data/manifest.json")).json();
+  const slice = manifest.default_slice || manifest.slices[0].id;
+  await page.route("**/data/" + slice + ".json*", async (route) => {
     const stats = await (await route.fetch()).json();
     stats.unit_items = {};
     for (const comp of Object.values(stats.comps)) {
       comp.item_uses = {};
-      for (const [index, unit] of (comp.board || []).entries()) {
+      // Assign the fixture to the second visible portrait after the carry
+      // moves to the front and units outside the example lineup are removed.
+      comp.board = lineupUnits(comp);
+      for (const [index, unit] of comp.board.entries()) {
         unit.items = index === 1 ? ["armor", "stone"] : [];
         stats.unit_items[unit.id] = [{ items: ["stone", "armor", "claw"], n: 31 }];
       }

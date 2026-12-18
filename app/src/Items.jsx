@@ -53,7 +53,9 @@ function ItemDetailCard({ it, itemMeta, stats }) {
         </a>}
       </div>
       {coverage && <p className="text-xs mb-2" style={{ color: "var(--dim)" }}>
-        <b style={{ color: "var(--accent)" }}>Item Flexibility</b> · {coverage.lineups} {coverage.lineups === 1 ? "Comp" : "Comps"} · {coverage.holders} {coverage.holders === 1 ? "Holder" : "Holders"} in sampled lineups
+        <b style={{ color: "var(--accent)" }}>Item Flexibility</b> · {coverage.lineups
+          ? <>{coverage.lineups} {coverage.lineups === 1 ? "Comp" : "Comps"} · {coverage.holders} {coverage.holders === 1 ? "Holder" : "Holders"} in featured lineups</>
+          : <>Comp pairings unavailable{it.holders.length > 0 && <> · {it.holders.length} {it.holders.length === 1 ? "Holder" : "Holders"} across sampled boards</>}</>}
       </p>}
       {meta.stats?.length > 0 && (
         <div className="flex flex-wrap gap-x-3 gap-y-1 mb-2 pb-2 border-b" style={{ borderColor: "var(--line)" }}>
@@ -81,6 +83,56 @@ function ItemDetailCard({ it, itemMeta, stats }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function HolderList({ it, stats }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const limit = 5;
+  const visible = expanded ? it.holders : it.holders.slice(0, limit);
+  if (!visible.length) return (
+    <p className="text-[11.5px]" style={{ color: "var(--muted)" }}>
+      No single champion held this often enough to rank.
+    </p>
+  );
+  return (
+    <div className="max-w-2xl">
+      <div className="flex justify-between gap-2 text-xs mb-1.5" style={{ color: "var(--dim)" }}>
+        <strong>Most Common Holders</strong>
+        <span>Avg. Place</span>
+      </div>
+      <div className="space-y-1">
+        {visible.map((h) => {
+          const name = stats.champion_names?.[h.champion] || h.champion;
+          return (
+            <a key={h.champion} href={pageLink("champions", name)}
+               className="row-hover db-holder flex items-center gap-2.5 rounded border px-2.5 py-1.5"
+               style={{ borderColor: "var(--line)" }}>
+              <ChampionIcon unitId={h.champion} src={stats.champion_icons?.[h.champion]} name={name} size={27} />
+              <span className="text-xs flex-1 min-w-0 break-words">{name}</span>
+              <span className="mono text-[11px] text-right shrink-0" style={{ color: "var(--dim)" }}>
+                {h.n.toLocaleString()} {h.n === 1 ? "Copy" : "Copies"}
+                {/* Older snapshots only counted distinct boards. */}
+                {it.copies > 0 && <span className="block">{pct(h.n / it.copies)} of Copies</span>}
+              </span>
+              <span className="mono text-[13px] font-bold shrink-0 w-11 text-right"
+                    style={{ color: h.avg_placement < stats.baseline_placement ? "var(--signal)" : "var(--text)" }}>
+                {h.avg_placement.toFixed(2)}
+              </span>
+            </a>
+          );
+        })}
+      </div>
+      {it.holders.length > limit && (
+        <button type="button" className="text-xs min-h-10 w-full" style={{ color: "var(--accent)" }}
+                aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show Fewer Holders" : `Show All ${it.holders.length} Holders`}
+        </button>
+      )}
+      <p className="text-[11px] mt-1 leading-snug" style={{ color: "var(--muted)" }}>
+        Across {it.n.toLocaleString()} sampled boards with {it.name}. Each equipped copy counts separately.
+      </p>
     </div>
   );
 }
@@ -116,7 +168,7 @@ export default function Items({ stats, itemMeta = {} }) {
         name: meta?.name || stats.item_names?.[id] || id,
         icon: meta?.icon || stats.item_icons?.[id],
         category: categoryOf(id, meta && { ...meta, isComponent: componentIds.has(id) }),
-        holders: stats.item_holders?.[id] || [],
+        holders: [...(stats.item_holders?.[id] || [])].sort((a, b) => b.n - a.n || a.avg_placement - b.avg_placement),
         change: stats.place_change?.items?.[id],
         ...s,
       };
@@ -172,7 +224,7 @@ export default function Items({ stats, itemMeta = {} }) {
       cell: (it) => (
         <span className="db-popular">
           {it.holders.length === 0 && "—"}
-          {[...it.holders].sort((a, b) => b.share - a.share).slice(0, 5).map(({ champion }) => {
+          {it.holders.slice(0, 5).map(({ champion }) => {
             const name = stats.champion_names?.[champion] || champion;
             return (
               <ChampionButton key={champion} unitId={champion} name={name}>
@@ -214,40 +266,7 @@ export default function Items({ stats, itemMeta = {} }) {
             )}
 
             <Pairings kind="items" id={it.id} />
-            {it.holders.length > 0 ? (
-              <div>
-                <p className="text-[10px] tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
-                  Best Holders
-                </p>
-                <div className="space-y-1 max-w-2xl">
-                  {it.holders.map((h) => (
-                    <a key={h.champion} href={pageLink("champions", stats.champion_names?.[h.champion] || h.champion)}
-                       className="row-hover db-holder flex items-center gap-2.5 rounded border px-2.5 py-1.5"
-                         style={{ borderColor: "var(--line)" }}>
-                      <ChampionIcon unitId={h.champion} src={stats.champion_icons?.[h.champion]}
-                                    name={stats.champion_names?.[h.champion] || h.champion} size={27} />
-                      <span className="text-[12px] flex-1 min-w-0">
-                        {stats.champion_names?.[h.champion] || h.champion}
-                      </span>
-                      <span className="mono text-[10.5px] shrink-0" style={{ color: "var(--dim)" }}>
-                        {pct(h.share)} of Holders <span>· {h.n.toLocaleString()} Boards</span>
-                      </span>
-                      <span className="mono text-[13px] font-bold shrink-0 w-11 text-right"
-                            style={{ color: h.avg_placement < baseline ? "var(--signal)" : "var(--text)" }}>
-                        {h.avg_placement.toFixed(2)}
-                      </span>
-                    </a>
-                  ))}
-                </div>
-                <p className="text-[10px] mt-1.5 leading-snug max-w-2xl" style={{ color: "var(--muted)" }}>
-                  Ranked by average placement while holding this item. Small samples can vary widely.
-                </p>
-              </div>
-            ) : (
-              <p className="text-[11.5px]" style={{ color: "var(--muted)" }}>
-                No single champion held this often enough to rank.
-              </p>
-            )}
+            <HolderList it={it} stats={stats} />
           </div>
         )} />
     </div>
