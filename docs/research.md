@@ -50,3 +50,11 @@ python pipeline/research_archive.py open --archive tft-research.hxenc --db tft-r
 ```
 
 The archive utility compresses and encrypts the committed database. Restore verifies authentication before unpacking and requires a fresh destination. Use a stable random secret in `RESEARCH_ARCHIVE_KEY` if available. Otherwise the utility derives the encryption key from `RIOT_API_KEY`. Changing either secret requires the original secret to read an old snapshot. Restore before rotating and seal again with the new secret.
+
+## Scheduled collection
+
+[Ranked research](https://github.com/buinguyenbaokhanh/hexcall/actions/workflows/research.yml) runs at 04:47 and 16:47 UTC. GitHub can delay scheduled jobs. Each scheduled pass allows up to 60 minutes of collection. A workflow change on main starts a four-minute check. **Run workflow** on main accepts 1–100 minutes. Check the job summary for new boards, the rolling sample, skipped matches and rate-limit responses. Counts and diagnostics are visible in the public workflow log.
+
+The default branch uses the existing `RIOT_API_KEY` repository secret. The only research file saved to the Actions cache is an authenticated encrypted snapshot, separate from the site's match store. The raw API responses never enter it. There are no downloadable artifacts. A repository cache may be evicted. A cache miss starts a new sample, while a failed authentication stops the run without overwriting the archive.
+
+After rotating credentials, if the old archive cannot be opened, start a fresh sample by changing the cache namespace in both restore and save steps. Keep the original credential available privately if you need the older sample. The collector and existing daily workflow share a concurrency group so they do not run together.
