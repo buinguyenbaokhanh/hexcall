@@ -216,6 +216,14 @@ function itemPlan(comp, inventory, itemMeta, focusId, targetSig) {
   return { gear, alternatives, unmatched };
 }
 
+// An extra level in the plan doesn't complete a quest. Check the actual
+// example, including support units such as Smeech on a Jazz finish.
+function pendingLateUnlock(comp, game) {
+  if (!comp.plan?.late) return null;
+  return lineup(comp).map(unlockFor).find(rule =>
+    rule?.level >= 9 && unlockState(rule.id, game) === "achievable") || null;
+}
+
 export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
   if (!hasGame(game)) return comps;
   const inventory = game.items.length ? inventoryFor(game.items, itemMeta) : null;
@@ -237,11 +245,15 @@ export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
     const room = pressured(game) ? 0 : late(game) || shortOnGold(game) ? 1 : 2;
     const gap = game.level && target ? Math.max(0, target - Number(game.level) - room) : 0;
     const stretch = gap * (pressured(game) ? 3 : 1) + (target === 10 && Number(game.level) < 10 ? 3 : 0);
-    const factors = { augments: comp.fit || 0, units, items, contested: -contested, levels: -stretch };
+    const pending = pendingLateUnlock(comp, game);
+    // Reserve one full support-unit weight until the unlock is confirmed.
+    // Don't charge twice if the existing level cost already covers it.
+    const levelCost = Math.max(stretch, pending ? 3 : 0);
+    const factors = { augments: comp.fit || 0, units, items, contested: -contested, levels: -levelCost };
     const score = Object.values(factors).reduce((sum, n) => sum + n, 0);
     const coversFocus = !!focusId && gear[0]?.id === focusId;
     const heldCount = gear.filter(g => g.held).length;
-    return { ...comp, match: { keep, blocked, gear, alternatives, unmatched, score, factors, gap, coversFocus, heldCount } };
+    return { ...comp, match: { keep, blocked, gear, alternatives, unmatched, score, factors, gap, pending, coversFocus, heldCount } };
   }).sort((a, b) => Number(b.match.coversFocus) - Number(a.match.coversFocus)
     || b.match.gear.length - a.match.gear.length || b.match.heldCount - a.match.heldCount
     || b.match.score - a.match.score || comparePlans(a, b)
@@ -271,7 +283,7 @@ export function nextMove(comp, game, championMeta) {
   if (urgent) return (pressured(game) ? "Protect HP with your strongest upgrades. " : "")
     + urgent.name + " · " + urgent.requirement + " " + urgent.hint;
   const gate = rules.find(rule => (game.stage && rule.id === SERAPHINE)
-    || rule.id === carryOf(comp) || holders.includes(rule.id));
+    || rule.id === carryOf(comp) || holders.includes(rule.id)) || pendingLateUnlock(comp, game);
   if (pressured(game)) {
     if (gate) return `Protect HP with your strongest upgrades. If ${gate.name} is still locked, keep a temporary holder and avoid rolling for ${gate.name}.`;
     return shortOnGold(game)

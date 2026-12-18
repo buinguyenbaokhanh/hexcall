@@ -18,6 +18,9 @@ function advantage(comp, other, unit, item) {
     if (a.score > b.score && a.factors && b.factors) {
       const best = Object.keys(a.factors).sort((x, y) =>
         (a.factors[y] - b.factors[y]) - (a.factors[x] - b.factors[x]))[0];
+      if (best === "levels" && b.pending && !a.pending) {
+        return "Treat " + other.name + " as a later upgrade. Confirm " + b.pending.name + "’s unlock first. " + b.pending.requirement;
+      }
       if (best === "items") {
         // Describe actual copies for the same item on both boards. The model
         // never has to guess which pairing the score came from.
