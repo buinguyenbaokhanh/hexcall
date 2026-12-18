@@ -147,8 +147,8 @@ function Budget({ game, change }) {
   </div>;
 }
 
-export function GamePanel({ stats, itemMeta, championMeta, game, change, excludedCount }) {
-  const [open, show] = useState(false);
+export function GamePanel({ stats, itemMeta, championMeta, game, change, excludedCount, pivot = false, children, augments }) {
+  const [open, show] = useState(pivot);
   const names = stats.champion_names || {};
   const champions = useMemo(() => Object.entries(names).map(([id, name]) => {
     const origin = championMeta[id]?.traits?.[0];
@@ -178,7 +178,8 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change, exclude
       !open && game[field] && !game.unlocked.includes(id) && unlockState(id, game) !== "missed"
         && unlockFor(id).name + " " + game[field] + "/" + goal),
   ].filter(Boolean);
-  return <section className="ad-game advisor-panel" aria-label="Current Game">
+  const editor = quests && <ChampionUnlocks key={pastDeadline(SERAPHINE, game)} {...{ game, change, stats, championMeta, excludedCount }} />;
+  return <><section className="ad-game advisor-panel" aria-label="Current Game">
     <div className="advisor-line">
       <button className="ad-summary" aria-label="Your Board" aria-expanded={open} onClick={() => show(!open)}>
         <LayoutGrid size={17} />
@@ -195,16 +196,23 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change, exclude
         <PickField name="contested" label="Contested" entries={champions} game={game} change={change} />
         <PickField name="items" label="Items" entries={items} game={game} change={change} />
       </div>
-      {quests && <ChampionUnlocks key={pastDeadline(SERAPHINE, game)} {...{ game, change, stats, championMeta, excludedCount }} />}
+      {children}
+      {pivot && quests ? <details className="pv-quests">
+        <summary>Champion Unlocks {excludedCount > 0 && <small>{excludedCount} excluded</small>} <ChevronDown size={14} /></summary>
+        {editor}
+      </details> : editor}
       <div className="ad-controls">
-        <small>All fields optional. Changes here also update your inventory.</small>
+        <small>{pivot ? "Enter units on the board and bench. Only finished items count toward fit." : "All fields optional. Changes here also update your inventory."}</small>
+        {pivot && augments}
+        {!pivot && <a className="advisor-text" href="#/advisor?mode=pivot">Compare Pivots <ArrowUpRight size={14} /></a>}
         <button className="hc-control" type="button" onClick={() => {
           show(false);
-          requestAnimationFrame(() => document.querySelector(".ip-result .advisor-results, .advisor-results, .ip-result")?.scrollIntoView({ block: "start" }));
-        }}>View Picks</button>
+          requestAnimationFrame(() => document.querySelector(pivot ? ".pv-comparison" : ".ip-result .advisor-results, .advisor-results, .ip-result")?.scrollIntoView({ block: "start" }));
+        }}>{pivot ? "View Pivots" : "View Picks"}</button>
       </div>
     </>}
-  </section>;
+  </section>
+  {(!pivot || !open) && augments}</>;
 }
 
 export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured, pivotFrom, onOpen }) {

@@ -1,19 +1,21 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
-  ArrowUpRight, Check, ChevronDown, Info, Plus, RotateCcw, Search, X, Zap,
+  ArrowUpRight, Check, ChevronDown, Hammer, Shuffle, Info, Plus, RotateCcw, Search, X, Zap,
 } from "lucide-react";
 import { AugmentIcon, ChampionIcon, ItemIcon, carryIdFromSig } from "./icons.jsx";
 import { EntryHover, Pairings } from "./Pairings.jsx";
 import { ChampionButton } from "./ChampionPeek.jsx";
 import { CompName, Playstyle } from "./CompLabels.jsx";
 import { compRate, sampleEvidence } from "./compEvidence.js";
-import { lineupProfile, lineupUnits, matchesSearch, metricColor, normalize, playstyle, matchesStyle, styleOptions, searchTerm } from "./compRanking.js";
+import { lineupProfile, lineupUnits, matchesSearch, metricColor, playstyle, matchesStyle, styleOptions, searchTerm } from "./compRanking.js";
 import { GamePanel, GameAdvice } from "./AdvisorBoard.jsx";
 import { buildUnlocks, hasGame, matchesForPlan, rankForGame } from "./boardAdvice.js";
-import { rankComps, pivotAdvice, augmentTypes, fitScore } from "./fit.jsx";
+import { catalogue } from "./augmentCatalogue.js";
+import { rankComps, pivotAdvice, fitScore } from "./fit.jsx";
 import { TeamCodeButton } from "./TeamCodeButton.jsx";
 import "./advisor.css";
 import Planner from "./Planner.jsx";
+import PivotAssistant, { CurrentHolders, useItemHolders } from "./PivotAssistant.jsx";
 import BuildExplanation from "./BuildExplanation.jsx";
 import BuildUnlocks, { UnlockActions } from "./BuildUnlocks.jsx";
 import { updateUnlock } from "./ChampionUnlocks.jsx";
@@ -21,29 +23,6 @@ import { updateUnlock } from "./ChampionUnlocks.jsx";
 const RARITY = { Silver: "#bbccde", Gold: "#ffcf76", Prismatic: "#96eddf" };
 const STAGES = ["2-1", "3-2", "4-2"];
 const EMPTY = [null, null, null];
-
-// Merge effect variants unless they refer to different champions or traits.
-export function catalogue(meta, ctx) {
-  const entries = new Map();
-  for (const [id, m] of Object.entries(meta || {})) {
-    if (!m?.name || /^(DA_|TFT\d*_)/i.test(m.name)) continue;
-    const units = (m.refs?.champions || []).map((key) => ctx.championNames[key] || key);
-    const traits = (m.refs?.traits || []).map((key) => ctx.traitNames[key] || key);
-    // Capitalization can distinguish two effects, e.g. Tons and TONS of Stats!
-    const key = JSON.stringify([m.name, units, traits]);
-    const previous = entries.get(key);
-    const effects = previous?.effects || new Set();
-    if (m.description) effects.add(m.description);
-    if (!previous || (!previous.rarity && m.rarity)) {
-      entries.set(key, { ...m, id, effects, units, traits, term: normalize(m.name) });
-    }
-  }
-  return Array.from(entries.values(), (a) => {
-    const description = [...a.effects].join("\n\n");
-    const tags = [...a.traits, ...a.units, ...augmentTypes({ name: a.name, description })];
-    return { ...a, tags, description, searchable: normalize([a.name, ...tags, description].join(" ")) };
-  }).sort((a, b) => a.name.localeCompare(b.name));
-}
 
 function AugmentPicker({ entries, chosen, slot, onPick, search }) {
   const [query, setQuery] = useState("");
@@ -479,16 +458,20 @@ function Draft({ entries, storageKey, ...props }) {
   }, [withAugments, game, itemMeta]);
   const canPick = entries.some(a => a.description || a.refs?.champions?.length || a.refs?.traits?.length);
   const hasContext = filled > 0 || hasGame({ ...game, items: [] });
-  const controls = <>
-    <div className="plan-refine">
-      <GamePanel {...props} excludedCount={comps.length - contextComps.length} />
-      {canPick && <button className="advisor-panel ad-augments" type="button"
+  const pivot = new URLSearchParams(window.location.hash.split("?")[1]).get("mode") === "pivot";
+  const assignments = useItemHolders(storageKey, game, itemMeta);
+  const augments = canPick && <button className="advisor-panel ad-augments" type="button"
         aria-label="Your Augments" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <Zap size={16} /><strong>Augments</strong>
         {chosen.filter(Boolean).map(a =>
           <AugmentIcon key={a.id} augmentId={a.id} name={a.name} src={a.icon} size={24} />)}
         <small>{filled} / 3</small><ChevronDown size={16} />
-      </button>}
+      </button>;
+  const controls = <>
+    <div className="plan-refine">
+      <GamePanel key={pivot ? "pivot" : "planner"} {...props} pivot={pivot} augments={augments} excludedCount={comps.length - contextComps.length}>
+        {pivot && <CurrentHolders {...{ stats, championMeta, itemMeta, game, assignments }} />}
+      </GamePanel>
     </div>
     {canPick && expanded && <section className="ad-edit-augments">
       <div className="advisor-line">
@@ -520,11 +503,17 @@ function Draft({ entries, storageKey, ...props }) {
   </>;
 
   return <div className="advisor" data-current={hasGame(game) || undefined}>
-    <Planner {...props} contextComps={contextComps} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
-      renderResults={selection => <BoardResults noPlayable={comps.length > 0 && !contextComps.length} {...props} {...selection} comps={comps} entries={entries}
-          chosen={chosen} onPick={pick} slot={slot} />} />
-    {!canPick && !catalogLoading && !game.items.length && !hasContext && <BoardExplorer key={stats.slice_id}
-      {...{ stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry, game }} />}
+    <nav className="pv-tabs" aria-label="Build Advisor Tools">
+      <a href="#/advisor" aria-current={!pivot ? "page" : undefined}><Hammer size={16} />Item Planner</a>
+      <a href="#/advisor?mode=pivot" aria-current={pivot ? "page" : undefined}><Shuffle size={16} />Pivot Assistant</a>
+    </nav>
+    {pivot ? <PivotAssistant {...props} comps={withAugments} controls={controls} assignments={assignments} /> : <>
+      <Planner {...props} contextComps={contextComps} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
+        renderResults={selection => <BoardResults noPlayable={comps.length > 0 && !contextComps.length} {...props} {...selection} comps={comps} entries={entries}
+            chosen={chosen} onPick={pick} slot={slot} />} />
+      {!canPick && !catalogLoading && !game.items.length && !hasContext && <BoardExplorer key={stats.slice_id}
+        {...{ stats, itemMeta, championMeta, onOpenComp, catalogLoading, onRetry, game }} />}
+    </>}
   </div>;
 }
 
@@ -535,7 +524,7 @@ export default function Advisor({ inventory, storageKey, game, change, stats, au
       Object.entries(traitMeta || {}).map(([key, m]) => [key, m.name || key])) },
   }), [stats, traitMeta]);
   const entries = useMemo(() => catalogue(augmentMeta, ctx), [augmentMeta, ctx]);
-  const open = comp => onOpenComp(Number(game.level) >= 4 ? { ...comp, initialLevel: Number(game.level) } : comp);
+  const open = comp => onOpenComp(!comp.initialLevel && Number(game.level) >= 4 ? { ...comp, initialLevel: Number(game.level) } : comp);
   return <UnlockActions.Provider value={(id, state) => change(updateUnlock(game, id, state))}>
     <Draft key={storageKey} storageKey={storageKey} entries={entries}
       {...{ ctx, stats, itemMeta, championMeta, game, change, inventory, catalogLoading, onRetry, itemsLoading, retryItems }}

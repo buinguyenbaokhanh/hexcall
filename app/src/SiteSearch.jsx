@@ -35,6 +35,7 @@ function buildSearchIndex(stats, championMeta, augmentMeta, traitMeta, itemMeta,
       add(id, navLabel || title, group.label, { isPage: true, aliases });
     }
   }
+  add("advisor", "Pivot Assistant", "Build Advisor", { pivot: true, aliases: ["pivot", "transition", "switch comps"] });
   for (const id of new Set([...Object.keys(championMeta), ...Object.keys(stats.champions || {})]))
     add("champions", championMeta[id]?.name || stats.champion_names?.[id] || id, "Unit",
       { icon: championMeta[id]?.icon || stats.champion_icons?.[id], unitId: id });
@@ -96,6 +97,10 @@ export default function SiteSearch({ patchContext, targetSig, onClose, onOpenCom
 
   function choose(result) {
     onClose();
+    if (result.pivot) {
+      window.location.hash = "#/advisor?mode=pivot";
+      return;
+    }
     if (result.reference) {
       window.location.href = compLink(result.sig, patchContext.sliceId);
       return;

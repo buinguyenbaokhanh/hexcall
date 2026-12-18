@@ -34,7 +34,7 @@ export function pivotItems({ plan, built = {}, source, craftId }) {
   return items.map(({ id, holder }) => ({ id, holder }));
 }
 
-function transfers(comp, items, keep, itemMeta) {
+export function transfers(comp, items, keep, itemMeta) {
   const options = holderOptionsFor(comp, itemMeta);
   const slots = new Map(), copies = new Map(), candidates = new Map();
   const pending = [];
