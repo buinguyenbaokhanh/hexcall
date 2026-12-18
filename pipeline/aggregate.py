@@ -599,10 +599,15 @@ def build_stats(conn: sqlite3.Connection, **filters) -> dict:
         rows.sort(key=lambda r: r["win_rate"])
         del rows[TOP_COUNTERS_PER_COMP:]
 
+    # Count the long tail in the same slice as the rankings without
+    # publishing individual signatures or outcomes for tiny groups.
+    below = [s.n for s in comp_stats.values() if s.n < MIN_EMERGING_BOARDS]
     return {
         "sample_size": total,
         "baseline_placement": round(baseline, 3),
         "min_comp_boards": MIN_SAMPLES_COMP,
+        "min_emerging_boards": MIN_EMERGING_BOARDS,
+        "below_emerging": {"boards": sum(below), "comps": len(below)},
         # Discovery only. Never mix limited samples into rankings, advice or
         # guide selection, and withhold placement and win rates until ranked.
         "emerging_comps": {

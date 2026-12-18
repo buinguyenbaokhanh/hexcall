@@ -1,3 +1,5 @@
+import { SMALL_SAMPLE } from "./rankingStats.js";
+
 // Older snapshots publish fractions rounded to four decimal places. Only
 // recover a count when exactly one integer could have produced that fraction.
 function countFor(n, rate, reported) {
@@ -79,7 +81,7 @@ export function sampleEvidence(comp) {
   const late = Math.min(1, share(9) + ten);
   // Keep the existing category cutoffs on published shares.
   const skewed = Math.round(late * 10000) >= 9000 || ten >= .30;
-  const small = comp.n > 0 && comp.n < 300;
+  const small = comp.n > 0 && comp.n < SMALL_SAMPLE;
   const total = comp.n?.toLocaleString("en-US");
   const reported = reportedLevels(comp).filter(l => l.level === 9 || l.level === 10);
   const useTen = ten >= .30;

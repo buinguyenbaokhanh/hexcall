@@ -1,3 +1,5 @@
+import { rankingFloor } from "./rankingStats.js";
+
 // A small region alone should never make a mature patch look new.
 export const EARLY_BOARDS = 20000;
 
@@ -46,7 +48,7 @@ export function patchRow(sig, stats, archive) {
   const [trait, carry] = sig.split(" :: ");
   const guide = Object.hasOwn(archive?.guides || {}, sig) ? archive.guides[sig] : null;
   const count = stats.emerging_comps?.[sig]?.n;
-  const floor = stats.min_comp_boards || 200;
+  const floor = rankingFloor(stats);
   const ranked = Object.hasOwn(stats.comps, sig);
   const n = !ranked && Number.isInteger(count) && count > 0 && count < floor ? count : null;
   const name = stats.comp_names?.[sig] || guide?.name ||

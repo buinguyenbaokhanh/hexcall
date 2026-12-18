@@ -1,5 +1,6 @@
 import { FallbackNotice, SharedReference } from "./PatchCoverage.jsx";
 import { isEarlyPatch, patchLists, previousGuides, resolveGuide } from "./patchCoverage.js";
+import { emergingFloor, rankingFloor } from "./rankingStats.js";
 import ActionButton from "./ActionButton.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -141,7 +142,8 @@ function Guide({ onClose, stats, label, region }) {
         <h3>Ranked Mode</h3>
         <p>Pin a comp to keep its items and suggested board on screen while you browse. A preview follows the first result until you pin a target. Tap Components to edit your inventory or Board to mirror the formation. Build Advisor uses the same inventory. Each ready item is a separate option and may use parts needed for another recipe.</p>
         <h3>Reading the Rankings</h3>
-        <p>Early Patch means fewer than 20,000 boards have been sampled globally. Emerging comps have at least 50 boards in this sample but need {stats?.min_comp_boards || 200} to rank. Save them to follow their progress. Historical guides show the previous patch’s lineups separately.</p>
+        <p>Coverage shows the share of final boards in ranked comps for your selected sample. Open Coverage to see which boards fall below the threshold. Open a comp’s confidence label to check how precisely its average placement is estimated.</p>
+        <p>Early Patch means fewer than 20,000 boards have been sampled globally. Emerging comps have at least {emergingFloor(stats)} boards in this sample but need {rankingFloor(stats)} to rank. Save them to follow their progress. Historical guides show the previous patch’s lineups separately.</p>
         <p>Average placement runs from 1st to 8th. Lower is better. Top 4 and win rate show how often a board finished in the top four or took first. Play rate is its share of the sample.</p>
         <p>Green marks stronger results, yellow is close to an even lobby and red marks weaker results. For Play Rate, deeper orange means the comp appears more often.</p>
         <p>Rankings use final boards. A player who aimed for a comp but never reached it doesn’t count towards that comp’s win rate. This can make a rare Level 10 board look easier to win with than it is.</p>
@@ -239,7 +241,7 @@ export default function App() {
   };
   const patchContext = stats && {
     ...catalogs, ...coverage, stats, sliceId, manifest, archive, bookmarks,
-    early: isEarlyPatch(manifest, stats), floor: stats.min_comp_boards || 200,
+    early: isEarlyPatch(manifest, stats), floor: rankingFloor(stats),
     previousLabel: archive?.patch_label || archive?.patch,
     historyFailed: manifest.previous_patch && !previous.loading && !archive, retry: previous.retry,
   };

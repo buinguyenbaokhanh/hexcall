@@ -1,5 +1,6 @@
 import { metricColor, playstyle } from "./compRanking.js";
 import { compRate, modalTrait, sampleEvidence } from "./compEvidence.js";
+import { sampleConfidence } from "./rankingStats.js";
 import React, { useState, useEffect, useMemo } from "react";
 import { AlertTriangle, Star } from "lucide-react";
 import { LoadingDetail } from "./Loading.jsx";
@@ -133,6 +134,7 @@ export default function CompBuild({
     profile: { carry: carry?.id, reroll: targets.length > 0, three_stars: targets },
   };
   const style = playstyle(planComp, championMeta);
+  const confidence = sampleConfidence(view.boards);
   const overall = lens === "base" && comp.n === view.boards;
   const evidence = sampleEvidence({ n: view.boards, levels: view.level_curve ?? (overall ? comp.levels : []) });
 
@@ -196,6 +198,7 @@ export default function CompBuild({
       <p className="build-scope">
         {evidence.label && <AlertTriangle size={14} aria-hidden />}
         <span>{lens === "base" ? "This Comp · All Lineups" : "This Comp · Selected Augment"}
+          {confidence && <> · {confidence} sample confidence</>}
           {evidence.hint && <> · <strong>{evidence.hint}</strong></>}</span>
       </p>
 
