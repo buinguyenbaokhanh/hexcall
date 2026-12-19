@@ -90,6 +90,19 @@ test("finishing-level evidence uses only published results from that level", () 
   assert.equal(finishContext(comp, { level: "8" }, { min_emerging_boards: 300 }), "");
 });
 
+test("a close call cannot sell a champion or switch the player's carry", () => {
+  const keep = { ...team("keep", 4.2, 8), plan: { rank: 2 } };
+  const alternative = { ...team("other", 3.9, 8), plan: { rank: 1 } };
+  // Fit is 5 for the owned carry, just ahead of 4.9 from other factors.
+  const sell = { ...alternative, lineup_ids: ["other"], profile: { carry: "other" }, fit: 4.9 };
+  const swap = { ...alternative, profile: { carry: "other" }, fit: 3.9 };
+  for (const rival of [sell, swap]) {
+    const ranked = rankForGame([rival, keep], game);
+    assert.equal(ranked[0].sig, "keep");
+    assert.equal(ranked[1].match.score, 4.9);
+  }
+});
+
 test("the same eight units do not justify Jazz Ahri before the Smeech unlock", () => {
   const owned = ["Ahri", "Garen", "Leona", "Illaoi", "Galio", "Lucian", "Yuumi", "K'Sante"];
   const base = team("K/DA Ahri", 5.42, 8);

@@ -61,6 +61,20 @@ export function comparePlans(a, b) {
     : (a.avg_placement ?? 9) - (b.avg_placement ?? 9);
 }
 
+// Keep arrays follow the player's input order. An item advantage can
+// offset selling a unit in the original score. A close call alone should
+// never require selling an owned champion or changing an owned carry.
+function sameCore(a, b) {
+  const left = a.match?.keep || [], right = b.match?.keep || [];
+  if (left.length !== right.length || !left.every((id, i) => id === right[i])) return false;
+  if (!left.length) return true;
+  const ownedCarry = comp => {
+    const carry = comp.profile?.carry || comp.board?.find(u => u.carry)?.id;
+    return left.includes(carry) ? carry : null;
+  };
+  return ownedCarry(a) === ownedCarry(b);
+}
+
 // Start in descending fit order within each item-coverage group. Treat a
 // quarter of the smallest owned-unit weight as a close call. Anchor each
 // band to its best fit: pairwise tolerances could chain unrelated scores
@@ -72,7 +86,7 @@ export function preferClosePlans(sorted, coverage, score, team) {
     const best = sorted[i];
     let end = i + 1;
     while (end < sorted.length && coverage(best, sorted[end]) === 0
-      && score(best) - score(sorted[end]) <= .25) end++;
+      && score(best) - score(sorted[end]) <= .25 && sameCore(team(best), team(sorted[end]))) end++;
     // Stable sort keeps the better assignment first within one comp.
     result.push(...sorted.slice(i, end).sort((a, b) => comparePlans(team(a), team(b))));
     i = end;
