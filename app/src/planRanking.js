@@ -60,3 +60,22 @@ export function comparePlans(a, b) {
   return a.plan && b.plan ? a.plan.rank - b.plan.rank
     : (a.avg_placement ?? 9) - (b.avg_placement ?? 9);
 }
+
+// Start in descending fit order within each item-coverage group. Treat a
+// quarter of the smallest owned-unit weight as a close call. Anchor each
+// band to its best fit: pairwise tolerances could chain unrelated scores
+// together and make the result depend on the order of the input.
+export function preferClosePlans(sorted, coverage, score, team) {
+  if (!sorted.every(row => team(row).plan)) return sorted;
+  const result = [];
+  for (let i = 0; i < sorted.length;) {
+    const best = sorted[i];
+    let end = i + 1;
+    while (end < sorted.length && coverage(best, sorted[end]) === 0
+      && score(best) - score(sorted[end]) <= .25) end++;
+    // Stable sort keeps the better assignment first within one comp.
+    result.push(...sorted.slice(i, end).sort((a, b) => comparePlans(team(a), team(b))));
+    i = end;
+  }
+  return result;
+}

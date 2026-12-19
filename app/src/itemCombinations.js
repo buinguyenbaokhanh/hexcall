@@ -1,14 +1,14 @@
 import { carryOf, holderScore, lineupHolders, slotsNeeded } from "./boardAdvice.js";
 import { craftCombination } from "./inventory.js";
-import { comparePlans } from "./planRanking.js";
+import { comparePlans, preferClosePlans } from "./planRanking.js";
 
 // Bound the work per lineup when someone taps in a very large inventory.
 // Search the strongest assignments first, using the same evidence as singles.
 const MAX_VISITS = 2400;
 const byId = (a, b) => a.localeCompare(b, "en");
 const byValue = (a, b) => b.value - a.value || byId(a.id, b.id) || byId(a.holder.id, b.holder.id);
-const byPlan = (a, b) => b.equipped.length - a.equipped.length
-  || b.crafts.length - a.crafts.length || b.score - a.score
+const byCoverage = (a, b) => b.equipped.length - a.equipped.length || b.crafts.length - a.crafts.length;
+const byPlan = (a, b) => byCoverage(a, b) || b.score - a.score
   || comparePlans(a.comp, b.comp) || byId(a.key, b.key);
 
 export function holderOptionsFor(comp, itemMeta, target = false) {
@@ -126,7 +126,7 @@ export function optimiseCombinations({ comps, ready, have, built = {}, itemMeta 
   const plans = comps.filter(comp => !targetSig || comp.sig === targetSig)
     .flatMap(comp => plansFor(comp, ready, have, built, itemMeta, !!targetSig)).sort(byPlan);
   const unique = [];
-  for (const plan of plans) {
+  for (const plan of preferClosePlans(plans, byCoverage, p => p.score, p => p.comp)) {
     if (unique.some(p => p.ids === plan.ids)) continue;
     const next = craftCombination(have, built, plan.crafts);
     if (!next) continue;

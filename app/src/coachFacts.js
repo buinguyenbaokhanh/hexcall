@@ -15,6 +15,10 @@ function advantage(comp, other, unit, item) {
     if (a.gear.length > b.gear.length) return "This lineup fits " + count(a.gear.length, "item type")
       + " while " + other.name + " fits " + b.gear.length + ".";
     if (a.heldCount > b.heldCount) return "This lineup uses more of your built items than " + other.name + ".";
+    if (a.score < b.score && comp.plan && other.plan && comparePlans(comp, other) < 0) {
+      return "Both builds fit about equally well. " + comp.name + " has the better Plan Rank (#"
+        + comp.plan.rank + " vs #" + other.plan.rank + " for " + other.name + ").";
+    }
     if (a.score > b.score && a.factors && b.factors) {
       const best = Object.keys(a.factors).sort((x, y) =>
         (a.factors[y] - b.factors[y]) - (a.factors[x] - b.factors[x]))[0];

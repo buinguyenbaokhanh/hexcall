@@ -4,7 +4,7 @@ import { ChampionIcon, ItemIcon } from "./icons.jsx";
 import { matchesSearch, normalize, searchTerm } from "./compRanking.js";
 import ChampionUnlocks from "./ChampionUnlocks.jsx";
 import { unlockFor, SERAPHINE } from "./unlocks.js";
-import { buildUnlocks, emptyGame, hasGame, lineup, nextMove, otherAkali, pastDeadline, questCounters, unlockState } from "./boardAdvice.js";
+import { buildUnlocks, emptyGame, finishContext, hasGame, lineup, nextMove, otherAkali, pastDeadline, questCounters, unlockState } from "./boardAdvice.js";
 
 function read(key) {
   try { return JSON.parse(sessionStorage.getItem(key)) || {}; }
@@ -237,9 +237,11 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
       <ArrowUpRight size={14} aria-hidden />
     </button>}
   </div>;
+  const finish = finishContext(comp, game, stats);
   return <section className="ad-move">
     <h4>{hasBoard ? "Suggested Move" : "Item Fit"}</h4>
     {!!hasBoard && <p>{nextMove(comp, game, championMeta)}</p>}
+    {finish && <p>{finish}</p>}
     {!!game.owned.length && <p>{keep.length ? <><strong>Keep</strong> {keep.map(display).join(", ")}</> : "No owned champions in this example."}</p>}
     {!!blocked.length && <p className="ad-caution">Contested · {blocked.map(display).join(", ")}</p>}
     {gear.map(({ id, holder, held, n, copies }) => {
