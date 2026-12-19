@@ -1,6 +1,7 @@
 import { buildUnlocks, carryOf, emptyGame, pressured, shortOnGold } from "./boardAdvice.js";
 import { pivotCosts } from "./pivotCosts.js";
 import { pivotGear } from "./pivotGear.js";
+import { comparePlans } from "./planRanking.js";
 
 // This is a comparison of transition effort, never a predicted placement.
 // The Item Planner scores possible crafts. Here only finished items count.
@@ -62,7 +63,7 @@ export function pivotOptions({ comps, game = emptyGame, championMeta = {}, itemM
   }
   available.sort((a,b) => Number(!!b.evidence) - Number(!!a.evidence)
     || b.score - a.score || (a.cost ?? Infinity) - (b.cost ?? Infinity)
-    || (a.comp.avg_placement ?? 9) - (b.comp.avg_placement ?? 9) || a.comp.sig.localeCompare(b.comp.sig));
+    || comparePlans(a.comp, b.comp) || a.comp.sig.localeCompare(b.comp.sig));
   // Without a stated target infer continuity only from an established core.
   for (const row of available) {
     row.current = row.comp.sig === currentSig;

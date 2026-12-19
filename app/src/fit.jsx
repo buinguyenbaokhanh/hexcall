@@ -1,3 +1,5 @@
+import { comparePlans } from "./planRanking.js";
+
 /**
  * Match the catalogue's effect text and references to measured board profiles.
  * The match data contains no augment choices. Fit is a rule of thumb used for
@@ -74,7 +76,7 @@ export function fitScore(aug, comp, { championNames = {}, traitNames = {} } = {}
   return { score, reasons };
 }
 
-// Fit first. Historical placement breaks ties and is always shown unchanged.
+// Player fit takes priority over the sample-wide plan ranking.
 export function rankComps(comps, augs, ctx) {
   const picked = augs.filter(Boolean);
   return comps
@@ -83,7 +85,7 @@ export function rankComps(comps, augs, ctx) {
       const fit = fitPer.reduce((sum, match) => sum + match.score, 0);
       return { ...comp, fit, fitPer };
     })
-    .sort((a, b) => (b.fit - a.fit) || (a.avg_placement - b.avg_placement));
+    .sort((a, b) => (b.fit - a.fit) || comparePlans(a, b));
 }
 
 // The opening board is a useful reference point. A pivot needs both stronger

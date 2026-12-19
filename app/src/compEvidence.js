@@ -76,26 +76,25 @@ export function levelPercent(share, all = false) {
 
 export function sampleEvidence(comp) {
   const levels = comp.levels || [];
-  const share = level => levels.find(l => l.level === level)?.pct || 0;
-  const ten = share(10);
-  const late = Math.min(1, share(9) + ten);
+  // Level 11 appears in some samples. Include it in both late thresholds.
+  const shareFrom = level => levels.reduce((sum, l) => l.level >= level ? sum + l.pct : sum, 0);
+  const late = shareFrom(9);
+  const useTen = Math.round(shareFrom(10) * 10000) >= 3000;
   // Keep the existing category cutoffs on published shares.
-  const skewed = Math.round(late * 10000) >= 9000 || ten >= .30;
+  const skewed = Math.round(late * 10000) >= 9000 || useTen;
   const small = comp.n > 0 && comp.n < SMALL_SAMPLE;
   const total = comp.n?.toLocaleString("en-US");
-  const reported = reportedLevels(comp).filter(l => l.level === 9 || l.level === 10);
-  const useTen = ten >= .30;
-  const relevant = useTen ? reported.filter(l => l.level === 10) : reported;
-  const tenOnly = useTen && !!relevant[0]?.all;
+  const relevant = reportedLevels(comp).filter(l => l.level >= (useTen ? 10 : 9));
+  const tenOnly = useTen && relevant.some(l => l.level === 10 && l.all);
   const all = relevant.length > 0 && relevant.every(l => l.n != null)
     && relevant.reduce((n, l) => n + l.n, 0) === comp.n;
   const shareText = levelPercent(relevant.reduce((n, l) => n + l.pct, 0), all);
-  const level = useTen ? "10" : "9+";
+  const level = useTen ? (relevant.some(l => l.level > 10) ? "10+" : "10") : "9+";
   const label = tenOnly ? "Lv. 10 Only" : skewed ? shareText + " Lv. " + level : small ? "Small Sample" : "";
   const hint = skewed ? (all ? "All " + total : shareText) + " finished at Lv. " + level
     : small ? "Small sample · " + total + " boards" : "";
   const reason = skewed ? (all ? "All " + total + " boards" : shareText + " of boards")
-    + " finished at level " + (useTen ? "10." : "9 or higher.") : "";
+    + " finished at level " + (level === "10" ? "10." : (useTen ? "10" : "9") + " or higher.") : "";
   const caution = [reason, small && "Small sample. Results can shift as more games come in."].filter(Boolean).join(" ");
   return { label, hint, reason, caution, tenOnly, small, skewed };
 }

@@ -100,7 +100,7 @@
 .ranking-guide dt svg { color: var(--category-color); }
 .ranking-guide > p:nth-last-child(-n+2) { color: var(--muted); font-size: 12px; }
 .rank-levels { font-variant-numeric: tabular-nums; }
-.rank-levels div { display: grid; grid-template-columns: 50px 1fr 58px; align-items: center; }
+.rank-levels div { display: grid; grid-template-columns: 50px minmax(0,1fr) 58px 72px; align-items: center; }
 .rank-levels b { text-align: right; font-weight: 600; }
 .rank-levels meter { width: 100%; }
 .rank-levels meter::-webkit-meter-bar { background: var(--line); border: none; }
@@ -371,6 +371,7 @@
   .tier-group { flex-grow: 1; }
   .tier-group button { flex-grow: 1; }
   .comp-grid.comp-summary { grid-template-columns: repeat(4,minmax(0,1fr)); padding: 12px 13px 10px; gap: 9px 0; }
+  .comp-entry[data-open=true] .comp-grid { row-gap: 5px; padding-block: 8px; }
   .comp-tier { grid-column: 1; grid-row: 1; justify-self: start; width: 30px; height: 32px; font-size: 16px; }
   .comp-title { grid-column: 1 / -1; grid-row: 1; margin-inline: 40px var(--action-gap); gap: 3px; }
   .comp-title button { font-size: 15px; }
@@ -634,4 +635,21 @@
 @container roster (max-width: 389px) {
   .comp-lineup .comp-face .comp-lock { width: 13px; height: 13px; top: 6px; }
   .comp-lineup .comp-lock svg { width: 9px; height: 9px; }
+}
+
+/* Late-game upgrades have their own filter, outside the S–D bands. */
+.comp-browser .comp-tier[data-late=true] { font-size: 11px; letter-spacing: -.025em; }
+.comp-tier:hover { outline: 2px solid var(--tier); outline-offset: 2px; }
+.tier-overview [data-late=true] h3 { font-size: 22px; }
+.tier-group button:last-child { font-size: 12px; }
+.plan-evidence {
+  padding: 12px 14px; border-radius: 10px; background: var(--selected-fill);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.plan-evidence h4 { color: var(--accent); }
+.plan-evidence strong { color: var(--text); font-weight: 650; }
+.plan-evidence p + p { margin-top: 5px; }
+@container (max-width: 1080px) {
+  .tier-group button { padding-inline: 5px; }
 }
