@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight, Check, ChevronDown, Info, Plus, RotateCcw, Search, X, Zap,
 } from "lucide-react";
@@ -462,6 +462,25 @@ function Draft({ entries, storageKey, ...props }) {
   const hasContext = filled > 0 || hasGame({ ...game, items: [] });
   const { pivot } = props;
   const assignments = useItemHolders(storageKey, game, itemMeta);
+  const board = useRef(null);
+  const ready = pivot || props.inventory.recipes.length > 0;
+  // Consume the landing choice only once its control exists. Recipes and the
+  // Advisor bundle can arrive separately. Back and reload keep the normal URL.
+  useEffect(() => {
+    if (!ready || !location.hash.startsWith("#/advisor?")) return;
+    const params = new URLSearchParams(location.hash.split("?")[1]);
+    if (params.get("start") !== (pivot ? "champions" : "items")) return;
+    const target = board.current?.querySelector(pivot ? "#ad-owned" : ".ip-grid button");
+    if (!target) return;
+    params.delete("start");
+    history.replaceState(history.state, "", "#/advisor" + (params.size ? "?" + params : ""));
+    target.focus({ preventScroll: true });
+    if (pivot) {
+      // Leave room for suggestions and the bottom navigation on short screens.
+      const fits = target.getBoundingClientRect().bottom + 300 <= window.innerHeight;
+      target.scrollIntoView({ block: fits ? "nearest" : "center" });
+    } else target.closest(".ip-inventory")?.scrollIntoView({ block: "nearest" });
+  }, [pivot, ready]);
   const augments = canPick && <button className="advisor-panel ad-augments" type="button"
         aria-label="Your Augments" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         <Zap size={16} /><strong>Augments</strong>
@@ -504,7 +523,7 @@ function Draft({ entries, storageKey, ...props }) {
     </section>}
   </>;
 
-  return <div className="advisor" data-current={hasGame(game) || undefined}>
+  return <div className="advisor" ref={board} data-current={hasGame(game) || undefined}>
     {pivot ? <PivotAssistant {...props} comps={withAugments} controls={controls} assignments={assignments} /> : <>
       <Planner {...props} contextComps={contextComps} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
         renderResults={selection => <BoardResults noPlayable={comps.length > 0 && !contextComps.length} {...props} {...selection} comps={comps} entries={entries}

@@ -459,7 +459,7 @@ export default function Comps(props) {
              data-comparing={!!selected}>
       {patchBar}
       {!ranked && <div className="comp-tabs">
-        <button ref={firstTab} aria-pressed={!onlySaved} onClick={() => switchView(false)}>
+        <button id="all-comps" ref={firstTab} aria-pressed={!onlySaved} onClick={() => switchView(false)}>
           <Layers size={17} />All Comps <span>{rows.length}</span>
         </button>
         <button aria-pressed={onlySaved} onClick={() => switchView(true)}>
