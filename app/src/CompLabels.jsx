@@ -1,7 +1,8 @@
 import ActionButton from "./ActionButton.jsx";
 import React from "react";
 import { AlertTriangle, ChevronsUp, Gem, Info, Repeat2, ShieldCheck, Shuffle, TrendingUp } from "lucide-react";
-import { compCount, compRate, levelPercent, reportedLevels, unreportedBoards } from "./compEvidence.js";
+import { compCount, compRate, levelPercent, reportedLevels, unreportedBoards, LATE_AT_NINE, LATE_AT_TEN } from "./compEvidence.js";
+import { emergingFloor } from "./rankingStats.js";
 import { categories } from "./compRanking.js";
 import { ConfidenceKey, PlacementConfidence } from "./RankingStats.jsx";
 import { unlockFor, SERAPHINE, SONA, SMEECH } from "./unlocks.js";
@@ -68,9 +69,9 @@ export function CategoryButton({ comp, onClick }) {
 function PlanEvidence({ comp, stats }) {
   const { plan, tier } = comp;
   if (!plan) return null;
-  const { group, late, margin, measured } = plan;
+  const { group, late, margin, measured, adjustment = 0 } = plan;
   const names = group?.others.map(sig => stats.comp_names?.[sig] || sig);
-  const pooled = !late && group?.mean > comp.avg_placement;
+  const pooled = !late && group?.mean > comp.avg_placement + adjustment;
   const gates = [SERAPHINE, SONA, SMEECH].filter(id => comp.board.some(u => u.id === id)).map(unlockFor);
   return <div className="plan-evidence">
     <h4>{late ? "Late-game upgrade" : "Plan Rank #" + plan.rank + " · " + tier + " Tier"}</h4>
@@ -80,7 +81,8 @@ function PlanEvidence({ comp, stats }) {
       <p>With {new Intl.ListFormat("en").format(names)}, this core averaged <strong>{group.mean.toFixed(2)}</strong> across {group.n.toLocaleString("en-US")} boards{group.top4 != null && <> with <strong>{format(group.top4)}</strong> Top 4</>}.</p>
       <p>These variants share a carry and at least six frequent units. We can’t see which version players aimed for.</p>
     </>}
-    {!late && <p>{pooled ? "The shared core’s weaker average" : "This comp’s average"} plus {margin.toFixed(2)} for uncertainty determines its rank.
+    {adjustment > 0 && !pooled && <p>Most boards finished at level 9 or higher. Earlier finishes were weaker, so Plan Rank adds {adjustment.toFixed(2)} to this comp’s average. The recorded results below stay the same.</p>}
+    {!late && <p>{pooled ? "The shared core’s weaker average" : adjustment > 0 ? "The adjusted average" : "This comp’s average"} plus {margin.toFixed(2)} for uncertainty determines its rank.
       {!measured && <> Without a reported error, we use the spread of equally likely placements from 1st to 8th divided by the square root of the board count.</>}</p>}
   </div>;
 }
@@ -140,11 +142,12 @@ function RankedEvidence({ comp, stats }) {
   </section>;
 }
 
-function RankingRules() {
+function RankingRules({ stats }) {
   return <>
     <p><strong>Plan Rank</strong> helps you choose a starting direction. Late-game upgrades appear separately under Late. Choose Avg. Place to sort all final boards by their recorded average.</p>
     <p>We compare comps with the same carry when their examples differ by at most one slot and at least six shared champions, including the carry, appear on half or more of each comp’s boards.</p>
-    <p>We use the worse of the comp average and the combined average weighted by board count, then add one standard error of the comp’s average. A lower score ranks higher. The top 10% qualify for S and the next 20% for A only if their adjusted results beat 4.5.</p>
+    <p>When most boards finished at level 9 or higher, we also check how the comp scores if those finishes count for only half. We use this check only when both groups have placement data for at least {emergingFloor(stats)} boards each. Unreported levels keep their original weight.</p>
+    <p>We take the weakest of the comp average, that level check and the shared core’s average weighted by board count. We then add one standard error of the comp’s average. A lower score ranks higher. The top 10% qualify for S and the next 20% for A only if their adjusted results beat 4.5.</p>
     <p>Late upgrades are sorted by their own average plus the same uncertainty adjustment. These rules are a guide. Final boards can’t tell us how often players tried and failed to reach a build.</p>
     <dl>{Object.entries(categories).map(([label, description]) => {
       const Icon = icons[label];
@@ -153,7 +156,7 @@ function RankingRules() {
       </div>;
     })}</dl>
     <ConfidenceKey />
-    <p>Late means at least 90% finished at level 9 or higher, or at least 30% finished at level 10 or higher.</p>
+    <p>Late means at least {LATE_AT_NINE * 100}% finished at level 9 or higher, or at least {LATE_AT_TEN * 100}% finished at level 10 or higher.</p>
     <p>Level ranges show two adjacent finishes with at least 30% each and a gap of at most 10 percentage points. Reroll costs follow the three-star carry or the cost shared by frequent three-star targets.</p>
   </>;
 }
@@ -165,9 +168,9 @@ export function RankingGuide({ comp, stats, onClose }) {
         <RankedEvidence comp={comp} stats={stats} />
         <details className="rank-rules">
           <summary>How to Read the Rankings</summary>
-          <RankingRules />
+          <RankingRules stats={stats} />
         </details>
-      </> : <RankingRules />}
+      </> : <RankingRules stats={stats} />}
     </div>
   </Dialog>;
 }

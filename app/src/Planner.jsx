@@ -1,3 +1,4 @@
+import RoundAdvice from "./RoundAdvice.jsx";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight, ArrowDownWideNarrow, Boxes, Check, ChevronDown, ChevronRight, Hammer, Loader2, Minus, PackageOpen, Plus,
@@ -207,7 +208,7 @@ function ItemDetail({ row, stats, championMeta, onOpenComp, edit, craft, addBuil
 
 const cleanView = { selected: null, tab: null, query: "" };
 
-function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenComp, controls, renderResults, hasContext, comps: allComps, rank, contextComps }) {
+function PlannerBoard({ available, inventory, game, stats, championMeta, itemMeta, onOpenComp, controls, renderResults, hasContext, comps: allComps, rank, contextComps }) {
   const { components, recipes, have, built, canUndo, commit, undo, view, setView } = inventory;
   const { selected, tab, query, compare } = view;
   // Keep links and pins resolvable even after the deadline. Use the same
@@ -478,7 +479,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
           {crafted.map(item => item.name + " × " + built[item.id]).join(", ")}
           {plan && !applied && ("Suggested combination for " + plan.comp.name + ". " + plan.crafts.map(r => r.name).join(", "))}
           {timing && (timing.label + ". " + timing.reason + " ")}
-          {!plan && lead && ((lead.held ? "Equip " : timing?.wait ? "Planned item " : "Craft ") + (itemMeta[lead.id]?.name || stats.item_names?.[lead.id] || lead.id)
+          {!plan && lead && ((lead.held ? (game.owned.length ? "Item fit " : "Equip ") : timing?.wait ? "Planned item " : "Craft ") + (itemMeta[lead.id]?.name || stats.item_names?.[lead.id] || lead.id)
             + " for " + (stats.champion_names?.[lead.holder.id] || championMeta[lead.holder.id]?.name || lead.holder.id)
             + " in " + source.name + ".")}
         </span>
@@ -488,6 +489,7 @@ function PlannerBoard({ inventory, game, stats, championMeta, itemMeta, onOpenCo
         <span><b>{compared.name} excluded</b> · {conflict.name} · {conflict.requirement} Showing available comps instead.</span>
         <button type="button" onClick={() => setView({ compare: "" })}>Use All Comps</button>
       </div>}
+      <RoundAdvice {...{ game, stats, championMeta, itemMeta, available, onOpenComp, plan }} best={source} />
       {recommended && <RecommendedBuild
         comp={source} timing={timing} explicit={explicit} ready={rows.ready} onDetails={jumpToResult}
         {...{ plan, plans, ranked, rank, target, inventory, analysis, game, delay,
@@ -622,6 +624,7 @@ export default function Planner({ inventory, itemsLoading, retryItems, controls,
       </>}
     </div>
     {controls}
+    <RoundAdvice {...props} best={props.rank(null)[0]} />
     {(hasContext || inventory.items.length > 0) && renderResults({ ranked: props.rank(null) })}
   </>;
   return <PlannerBoard {...props} {...{ inventory, controls, renderResults, hasContext }} />;

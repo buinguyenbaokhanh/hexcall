@@ -24,7 +24,9 @@ export function ListingVisit({ visit, children }) {
 }
 
 function fresh(page, key) {
-  return { page, key, fields: new Map(), y: 0 };
+  // Restored visits receive a fresh history key, but the same header
+  // height must be retained when a short filtered list resumes.
+  return { page, key, originKey: key, fields: new Map(), y: 0 };
 }
 
 // Hash links (e.g. a champion lookup) start fresh. Back/Forward and the
