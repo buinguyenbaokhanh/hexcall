@@ -138,7 +138,7 @@ export default function RecommendedBuild({ comp, timing, plan, plans, ranked, re
       {canCompare && compare && <Alternatives plans={alternatives}
         {...{ recipes, rank, target, others, select, onOpenComp, unit, item, components, have }} />}
     </div>
-    <BuildExplanation key={plan?.key || comp.sig + first.id} runnerUp={ranked[1]}
+    <BuildExplanation key={plan?.key || comp.sig + first.id} runnerUp={plan ? undefined : ranked[1]}
       {...{ comp, plan, analysis, game, delay, excluded, stats, itemMeta, championMeta, summary }} />
   </section>;
 }

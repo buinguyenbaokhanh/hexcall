@@ -1,4 +1,5 @@
 import { buildUnlocks, carryOf, emptyGame, lineup, playable, pressured, shortOnGold } from "./boardAdvice.js";
+import { comparePlans } from "./planRanking.js";
 
 const count = (n, noun) => n.toLocaleString("en") + " " + noun + (n === 1 ? "" : "s");
 const names = new Intl.ListFormat("en");
@@ -14,9 +15,16 @@ function advantage(comp, other, unit, item) {
     if (a.gear.length > b.gear.length) return "This lineup fits " + count(a.gear.length, "item type")
       + " while " + other.name + " fits " + b.gear.length + ".";
     if (a.heldCount > b.heldCount) return "This lineup uses more of your built items than " + other.name + ".";
+    if (a.score < b.score && comp.plan && other.plan && comparePlans(comp, other) < 0) {
+      return "Both builds fit about equally well. " + comp.name + " has the better Plan Rank (#"
+        + comp.plan.rank + " vs #" + other.plan.rank + " for " + other.name + ").";
+    }
     if (a.score > b.score && a.factors && b.factors) {
       const best = Object.keys(a.factors).sort((x, y) =>
         (a.factors[y] - b.factors[y]) - (a.factors[x] - b.factors[x]))[0];
+      if (best === "levels" && b.pending && !a.pending) {
+        return "Treat " + other.name + " as a later upgrade. Confirm " + b.pending.name + "’s unlock first. " + b.pending.requirement;
+      }
       if (best === "items") {
         // Describe actual copies for the same item on both boards. The model
         // never has to guess which pairing the score came from.
@@ -36,8 +44,11 @@ function advantage(comp, other, unit, item) {
     }
   }
   if (!a && comp.fit > other.fit) return "Your augment effects match this lineup more closely than " + other.name + ".";
-  if ((a?.score ?? comp.fit) === (b?.score ?? other.fit) && comp.avg_placement < other.avg_placement)
-    return "Fit is tied with " + other.name + ". A better average placement breaks the tie.";
+  if ((a?.score ?? comp.fit) === (b?.score ?? other.fit) && comparePlans(comp, other) < 0) {
+    if (comp.plan && other.plan) return "Fit is tied with " + other.name + ". Plan Rank breaks the tie.";
+    if (comp.avg_placement < other.avg_placement)
+      return "Fit is tied with " + other.name + ". A better average placement breaks the tie.";
+  }
 }
 
 // Match copies, not just names. A fallback made of three individually
