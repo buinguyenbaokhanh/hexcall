@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { comparePlans, planRankings } from "../src/planRanking.js";
+import { sampleEvidence } from "../src/compEvidence.js";
 
 const core = ["carry", "b", "c", "d", "e", "f", "g"];
 const row = (avg_placement, ids = core, props = {}) => ({
@@ -21,8 +22,8 @@ test("finishes beyond ten count toward both late-game thresholds", () => {
 
 test("late finishes are separated before ordering by placement, even on a thin patch", () => {
   const comps = {
-    regular: row(4.3, core, { levels: [{ level: 9, pct: .8999 }] }),
-    upgrade: row(3, core, { levels: [{ level: 9, pct: .8 }, { level: 10, pct: .1 }] }),
+    regular: row(4.3, core, { levels: [{ level: 9, pct: .7999 }] }),
+    upgrade: row(3, core, { levels: [{ level: 9, pct: .7 }, { level: 10, pct: .1 }] }),
     cap: row(2.5, core, { levels: [{ level: 10, pct: .3 }] }),
   };
   const old = structuredClone(comps);
@@ -33,6 +34,47 @@ test("late finishes are separated before ordering by placement, even on a thin p
   near(result.get("cap").score, 2.62);
   assert.deepEqual(comps, old);
   assert.equal(plans({}).size, 0);
+});
+
+test("83% level 9+ finishes belong with upgrades in both Plan Rank and the sample label", () => {
+  const comps = {
+    nidalee: row(3.508, core, { n: 244, levels: [
+      { level: 8, n: 40, avg: 5.9 }, { level: 9, n: 151, avg: 3.48 }, { level: 10, n: 52, avg: 1.73 },
+    ] }),
+    gwen: row(3.652, core, { n: 230, levels: [
+      { level: 8, n: 38, avg: 5.87 }, { level: 9, n: 139, avg: 3.78 }, { level: 10, n: 52, avg: 1.63 },
+    ] }),
+    regular: row(4, ["alternative"]),
+  };
+  const result = plans(comps);
+  assert.deepEqual([...result.keys()], ["regular", "nidalee", "gwen"]);
+  for (const sig of ["nidalee", "gwen"]) {
+    assert.equal(result.get(sig).late, true);
+    assert.equal(result.get(sig).adjustment, 0);
+    near(result.get(sig).score, comps[sig].avg_placement + .12);
+  }
+  assert.equal(sampleEvidence(comps.nidalee).label, "83.2% Lv. 9+");
+  assert.equal(sampleEvidence(comps.gwen).label, "83.0% Lv. 9+");
+  assert.equal(sampleEvidence({ n: 30000, levels: [{ level: 9, n: 23999, pct: .8 }] }).skewed, false);
+});
+
+test("a majority of late finishes tempers the plan gradually, without inflating omitted levels", () => {
+  const levels = [{ level: 8, n: 60, avg: 6 }, { level: 9, n: 100, avg: 3.4 }, { level: 10, n: 20, avg: 1 }];
+  const comps = { strongFinish: row(3.9, core, { levels }), stable: row(4.1, ["other"]) };
+  const original = structuredClone(comps);
+  const result = plans(comps);
+  // 120 of 200 boards finished at 9+, averaging 3. Shift 10% of the weight.
+  near(result.get("strongFinish").adjustment, .3);
+  near(result.get("strongFinish").score, 4.32);
+  assert.equal(result.get("stable").rank, 1);
+  assert.deepEqual(comps, original);
+  assert.equal(planRankings({ comps, min_emerging_boards: 61 }).get("strongFinish").adjustment, 0);
+  const partial = extra => plans({ a: row(3.9, core, { levels: [{ ...levels[0], ...extra }, ...levels.slice(1)] }) }).get("a");
+  for (const extra of [{ avg: 2.9 }, { avg: null }, { n: 49 }, { n: 81 }, { n: null }]) {
+    assert.equal(partial(extra).adjustment, 0);
+  }
+  const related = plans({ ...comps, base: row(5, core) });
+  near(related.get("strongFinish").score, 4.45 + .12);
 });
 
 test("a stronger final variant must also stand up to the results of its shared core", () => {

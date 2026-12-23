@@ -76,8 +76,11 @@ export default function RecommendedBuild({ comp, timing, plan, plans, ranked, re
   const others = plan ? [] : ranked.slice(1, 3);
   const recipes = plan ? [] : ready.filter(r => r.id !== first.id && r.supported && !built[r.id]).slice(0, 2);
   const canCompare = !!(alternatives.length || others.length || recipes.length);
+  const row = comp.match?.row;
+  const later = game.owned.length && row && (row.rules.length || row.levelGap
+    || row.missingGold || row.retained < .5 || row.moves.some(m => m.kind === "blocked"));
   const heading = plan && plan !== plans[0] ? "Alternative Build" : target ? "Target Build"
-    : explicit && !first.held ? "Selected Build" : "Recommended Build";
+    : explicit && !first.held ? "Selected Build" : later ? "Future Item Fit" : "Recommended Build";
   const summary = !plan && assignments.length === 1 && first.holder.n && first.n
     ? unit(first.holder.id) + " held " + Math.round(first.holder.n * 1000 / first.n) / 10 + "% of "
       + item(first.id) + " copies in this comp." : null;
@@ -107,11 +110,11 @@ export default function RecommendedBuild({ comp, timing, plan, plans, ranked, re
         title={plan ? "View Combination" : "View Recipe & Item Details"}>
         {assignments.map((row, i) => <span className="rb-pair" key={i}>
           <ItemIcon plain src={itemMeta[row.id]?.icon || stats.item_icons?.[row.id]} name={item(row.id)} size={42} />
-          <span><small>{row.held ? "Equip" : timing?.wait && !timing.unlock ? "Hold" : "Craft"}</small><strong>{item(row.id)}</strong></span>
+          <span><small>{row.held ? (game.owned.length ? "Item Fit" : "Equip") : timing?.wait && !timing.unlock ? "Hold" : "Craft"}</small><strong>{item(row.id)}</strong></span>
           <ArrowRight size={19} aria-hidden />
           <ChampionIcon src={championMeta[row.holder.id]?.icon || stats.champion_icons?.[row.holder.id]}
             name={unit(row.holder.id)} size={42} />
-          <span><small>{unlocks.some(rule => rule.id === row.holder.id) ? "If Unlocked" : "Give To"}</small><strong>{unit(row.holder.id)}</strong></span>
+          <span><small>{unlocks.some(rule => rule.id === row.holder.id) ? "If Unlocked" : game.owned.length ? "Target Holder" : "Give To"}</small><strong>{unit(row.holder.id)}</strong></span>
         </span>)}
         <ChevronDown size={16} aria-hidden />
       </button>

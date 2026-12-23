@@ -1,3 +1,4 @@
+import RoundAdvice from "./RoundAdvice.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, Coins, Heart, LockKeyhole, Search, Shuffle, Swords, X } from "lucide-react";
 import { ChampionIcon, ItemButton, ItemIcon } from "./icons.jsx";
@@ -66,7 +67,7 @@ export function CurrentHolders(ctx) {
   const { game, itemMeta, assignments: { copies, holders, assign } } = ctx;
   if (!copies.length || !game.owned.length) return null;
   return <div className="pv-holders">
-    <strong>Current Holders</strong> <small>Optional · Items stay on champions you keep.</small>
+    <strong>Current Holders</strong> <small>Optional · Kept units keep their items unless you have a remover.</small>
     <div>{copies.map(copy => {
       const { id, key } = copy;
       const label = itemName(id, ctx);
@@ -135,18 +136,20 @@ function UnitList({ title, kind, ids, row, ctx, empty }) {
 function Equipment({ row, ctx }) {
   return <div className="pv-moves">
     <h4>Item Transfers <small>{row.transfers.length} / {row.moves.length} supported</small></h4>
-    {row.moves.map(({ id, key, kind, from, to }) => {
+    {!!row.removeFrom?.length && <p>Use one remover per champion once replacements are ready.
+      {" "}Remove all items from {row.removeFrom.map(id => unitName(id, ctx)).join(", ")}.</p>}
+    {row.moves.map(({ id, key, kind, from, to, remover }) => {
       const name = itemName(id, ctx);
       const locked = to && row.rules.some(rule => rule.id === to.id);
-      const status = to ? (kind === "stay" ? "Keep on " : kind === "move" ? "Move to " : "Equip on ") + unitName(to.id, ctx)
-        : kind === "blocked" ? "Stays equipped · Remover needed to move"
+      const status = to ? (kind === "stay" ? (remover ? "Re-equip on " : "Keep on ") : kind === "move" ? "Move to " : "Equip on ") + unitName(to.id, ctx)
+        : remover ? "Leave on bench" : kind === "blocked" ? "Stays equipped · Remover needed to move"
         : kind === "full" ? "No supported slot" : "No recorded holder";
       return <div className="pv-move" key={key} data-supported={!!to}>
         <ItemButton itemId={id} name={name} src={itemIcon(id, ctx)} meta={ctx.itemMeta[id]} size={29} />
         <span>{name}{from && <small>On {unitName(from.id, ctx)}</small>}</span>
         {kind === "stay" ? <Check size={16} /> : <ArrowRight size={16} />}
         <span>{status}{locked && <small>After unlock</small>}
-          {kind === "move" && <small>After selling {unitName(from.id, ctx)} or using a remover</small>}</span>
+          {kind === "move" && !remover && <small>After selling {unitName(from.id, ctx)} or using a remover</small>}</span>
       </div>;
     })}
     <p>Suggested holders come from recorded builds. Unassigned items are treated as free to equip.</p>
@@ -171,6 +174,7 @@ function Plan({ row, ctx }) {
       <div><small>Target Level</small><b>{comp.lineup_level || "—"}{levelGap > 0 && " (+" + levelGap + ")"}</b></div>
     </div>
     <p>One copy per missing champion. Excludes XP, rerolls, upgrades, unlock costs and sale proceeds.</p>
+    {!!row.xpGold && <p>Your next level costs {row.xpGold}g. Including units you need at least {row.minimum}g{row.missingGold ? " (" + row.missingGold + "g short)" : ""}.</p>}
     {!!rules.length && <BuildUnlocks rules={rules} />}
     <UnitList title="Keep" kind="keep" ids={keep} empty={game.owned.length ? "No shared champions" : "Add owned champions above"} {...{ row, ctx }} />
     <UnitList title="Buy" kind="buy" ids={buy} empty="You own the entire lineup" {...{ row, ctx }} />
@@ -202,9 +206,10 @@ export default function PivotAssistant(ctx) {
   const [target, changeTarget] = useState(null);
   const detail = useRef(null);
   const currentSig = comps.find(c => c.sig === (target ?? inventory.view.compare))?.sig || "";
-  const { available, unavailable } = useMemo(() => pivotOptions({
+  const { available, unavailable } = useMemo(() => !currentSig ? ctx.options : pivotOptions({
     comps, game, itemMeta, championMeta, currentSig, holders: assignments.holders,
-  }), [comps, game, itemMeta, championMeta, currentSig, assignments.holders]);
+  }), [comps, game, itemMeta, championMeta, currentSig, assignments.holders, ctx.options]);
+  const suggested = useMemo(() => game.owned.length ? ctx.rank(undefined)[0] : null, [game, ctx.rank]);
   const matches = row => !query.trim() || matchesSearch(row.comp.name, query);
   const selectedRow = available.find(row => row.comp.sig === selected);
   const lost = selected && unavailable.find(row => row.comp.sig === selected);
@@ -224,6 +229,8 @@ export default function PivotAssistant(ctx) {
   }
   return <div className="item-planner pv-shell">
     {controls}
+    <RoundAdvice {...{ available, game, itemMeta, championMeta }} best={suggested}
+      stats={ctx.stats} onOpenComp={ctx.onOpenComp} />
     <div className="pv-comparison">
       <section className="advisor-panel pv-directions" aria-label="Pivot Directions">
         <div className="pv-title"><h2>Compare Directions</h2><Position game={game} /></div>

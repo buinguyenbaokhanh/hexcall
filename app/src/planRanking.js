@@ -1,4 +1,5 @@
-import { compRate, sampleEvidence } from "./compEvidence.js";
+import { compRate, reportedLevels, sampleEvidence } from "./compEvidence.js";
+import { emergingFloor } from "./rankingStats.js";
 
 // A game's final trait can change when the player buys one last unit.
 // Match directly against this lineup, never through a chain of neighbours.
@@ -28,6 +29,23 @@ function pooled(rows) {
   };
 }
 
+// Players who survive longer can afford more levels. For a starting plan,
+// shift any weight above 50% at level 9+ to reported lower-level finishes
+// when they did worse. Leave suppressed boards at their original weight.
+// This is a one-way sensitivity check, not an estimate of the cost of XP.
+function levelAdjustment(comp, minimum) {
+  const early = { n: 0, sum: 0 }, late = { n: 0, sum: 0 };
+  for (const row of reportedLevels(comp)) {
+    if (row.n == null || !Number.isFinite(row.avg) || !Number.isInteger(row.level)) return 0;
+    const group = row.level >= 9 ? late : early;
+    group.n += row.n;
+    group.sum += row.n * row.avg;
+  }
+  if (early.n < minimum || late.n < minimum || early.n + late.n > comp.n) return 0;
+  const excess = Math.max(0, late.n / comp.n - .5);
+  return excess * Math.max(0, early.sum / early.n - late.sum / late.n);
+}
+
 // A conservative ordering for choosing a plan. This is a heuristic, never
 // an estimated placement for attempts. Compute before filtering or saving.
 // An easier variant can temper an exceptional finish, but the exceptional
@@ -45,9 +63,12 @@ export function planRankings(stats) {
     const mean = comp.avg_placement ?? 9;
     // Once a player is ready for a late upgrade, compare the actual finishes
     // of those upgrades. Keep the related boards as context in the details.
-    const base = late ? mean : Math.max(mean, group?.mean ?? mean);
+    // Use the more conservative check without charging twice when the
+    // related lineup already accounts for the weaker, earlier finishes.
+    const adjustment = late ? 0 : levelAdjustment(comp, emergingFloor(stats));
+    const base = late ? mean : Math.max(mean + adjustment, group?.mean ?? mean);
     const score = base + margin;
-    return { sig, late, score, margin, measured, group, n: comp.n };
+    return { sig, late, score, margin, measured, group, adjustment, n: comp.n };
   });
   rows.sort((a, b) => Number(a.late) - Number(b.late) || a.score - b.score
     || b.n - a.n || a.sig.localeCompare(b.sig, "en"));
