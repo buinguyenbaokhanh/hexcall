@@ -51,7 +51,9 @@ export function roundPlan({ available, game, championMeta = {}, itemMeta = {}, b
   const name = id => championMeta[id]?.name || id;
   const top = available[0];
   const target = available.find(r => r.comp.sig === best?.sig) || top;
-  const exact = available.find(r => !r.sell.length && !r.buy.length && !r.levelGap);
+  const matchesBoard = r => !r.sell.length && !r.buy.length && !r.levelGap;
+  const exact = target && matchesBoard(target) && !blocked(target) && !target.carryContested
+    ? target : available.find(matchesBoard);
   const held = (top?.moves || []).map(m => m.from?.id).filter(Boolean);
   const holder = [...new Set(held)].sort((a,b) =>
     held.filter(id => id === b).length - held.filter(id => id === a).length)[0];
@@ -79,9 +81,15 @@ export function roundPlan({ available, game, championMeta = {}, itemMeta = {}, b
     play.detail = "The selected champions need more slots than your level provides.";
     return result("Field your strongest upgraded units. Select only active units in Owned to compare the current board.");
   }
-  if (!target) return result("Check missed unlocks and keep your strongest units. No eligible sample matches yet.");
+  const urgentSlot = danger && spaces > 0;
+  const fill = spaces > 1 ? "Fill the open slots with your strongest spare units."
+    : "Fill the open slot with your strongest spare unit.";
+  const survive = fill + " " + (pair ? "Finish " + name(pair) + " if offered and affordable."
+    : "Spend only on upgrades you can field this fight.");
+  if (!target) return result(urgentSlot ? survive
+    : "Check missed unlocks and keep your strongest units. No eligible sample matches yet.");
   const stretch = target.retained < .5 && !early && owned.length >= 4;
-  if (stretch) {
+  if (stretch && !urgentSlot) {
     const replacement = target.moves.find(m => m.from?.id === holder && m.to && m.to.id !== holder)?.to.id;
     const cue = replacement && !target.rules.some(rule => rule.id === replacement)
       ? " If " + name(replacement) + " appears, compare the upgrade before moving items."
@@ -93,8 +101,6 @@ export function roundPlan({ available, game, championMeta = {}, itemMeta = {}, b
   // first earn its extra level. Prefer extensions preserving the same carry.
   const extra = available.filter(r => r.buy.length === 1 && !r.sell.length
     && (!exact || carryOf(r.comp) === carryOf(exact.comp)));
-  const open = extra.find(r => r === target && !r.carryContested && !r.rules.length && !r.missingGold && !r.levelGap)
-    || extra.find(r => !r.rules.length && !r.missingGold && !r.levelGap && !r.carryContested);
   const future = extra.find(r => r.comp.plan?.late && !r.rules.length)
     || extra.find(r => r.comp.plan?.late) || extra[0];
   const path = exact || target;
@@ -103,12 +109,19 @@ export function roundPlan({ available, game, championMeta = {}, itemMeta = {}, b
   const upgrade = exact ? future : target.levelGap || target.rules.length || target.missingGold || blocked(target)
     ? target : extension || (target.buy.length ? target : null);
   const contested = [anchor, carry, carryOf(target.comp)].find(id => game.contested.includes(id));
-  if (contested) return result(scout(game, contested, name), upgrade);
-  if (spaces > 0 && exact) {
-    if (open && open.cost != null && open.missingGold === 0 && !blocked(open)) {
+  if (contested && !urgentSlot) return result(scout(game, contested, name), upgrade);
+  // An affordable addition can fill a slot even without an exact sample.
+  // Never ask a player under pressure to bank gold for a future buy.
+  if (urgentSlot || (spaces > 0 && exact)) {
+    const ready = r => !r.carryContested && !r.rules.length && r.levelGap === 0
+      && r.cost != null && r.missingGold === 0 && !blocked(r)
+      && (r.buy[0] !== BARON || spaces >= 2);
+    const open = extra.includes(target) && ready(target) ? target : extra.find(ready);
+    if (open) {
       return result("Add " + name(open.buy[0]) + " for " + open.cost + "g if offered. Use your best spare unit until then.", open);
     }
-    return result("Fill the open slot with your strongest spare unit. " + (future?.missingGold
+    if (urgentSlot) return result(survive, future || (!stretch && upgrade));
+    return result(fill + " " + (future?.missingGold && !future.rules.length
       ? "Save at least " + future.missingGold + "g more for " + name(future.buy[0]) + "."
       : "Check unlocks and gold before buying the upgrade."), future);
   }

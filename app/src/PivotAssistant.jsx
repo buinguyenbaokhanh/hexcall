@@ -209,7 +209,6 @@ export default function PivotAssistant(ctx) {
   const { available, unavailable } = useMemo(() => !currentSig ? ctx.options : pivotOptions({
     comps, game, itemMeta, championMeta, currentSig, holders: assignments.holders,
   }), [comps, game, itemMeta, championMeta, currentSig, assignments.holders, ctx.options]);
-  const suggested = useMemo(() => game.owned.length ? ctx.rank(undefined)[0] : null, [game, ctx.rank]);
   const matches = row => !query.trim() || matchesSearch(row.comp.name, query);
   const selectedRow = available.find(row => row.comp.sig === selected);
   const lost = selected && unavailable.find(row => row.comp.sig === selected);
@@ -219,7 +218,12 @@ export default function PivotAssistant(ctx) {
   const current = choices.find(row => row.current);
   if (current && !shortlist.includes(current)) shortlist.push(current);
   if (selectedRow && matches(selectedRow) && !shortlist.includes(selectedRow)) shortlist.push(selectedRow);
-  const plan = shortlist.includes(selectedRow) ? selectedRow : shortlist[0];
+  const plan = shortlist.includes(selectedRow) ? selectedRow : current || shortlist[0];
+  // Keep an explicitly inspected route and its item recipients together.
+  // In Auto the Planner may still describe a later, more expensive upgrade.
+  const pinned = plan && (plan === selectedRow || plan.current || query.trim()) ? plan.comp : undefined;
+  const suggested = useMemo(() => game.owned.length ? ctx.rank(undefined, pinned)[0] || pinned : null,
+    [game, ctx.rank, pinned]);
   const personalised = game.owned.length || assignments.copies.length;
   const preview = !personalised && !query.trim() && !currentSig;
   function choose(row) {

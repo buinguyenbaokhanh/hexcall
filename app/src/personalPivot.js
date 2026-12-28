@@ -1,11 +1,11 @@
 import { investment, transitionBudget } from "./boardState.js";
-import { buildUnlocks, carryOf, emptyGame, pressured, shortOnGold } from "./boardAdvice.js";
+import { buildUnlocks, carryOf, emptyGame, pressured, rankForGame, shortOnGold } from "./boardAdvice.js";
 import { pivotCosts } from "./pivotCosts.js";
 import { pivotGear } from "./pivotGear.js";
 import { comparePlans } from "./planRanking.js";
 
 // This is a comparison of transition effort, never a predicted placement.
-// The Item Planner scores possible crafts. Here only finished items count.
+// Only finished items count toward transition coverage.
 function compareLineup(comp, game, championMeta, itemMeta, holders) {
   const rules = buildUnlocks(comp, game);
   const missed = rules.filter(rule => rule.state === "missed");
@@ -60,6 +60,41 @@ function recommendation(row, current, game) {
   return game.owned.length ? "Flexible Pivot" : "Item Match";
 }
 
+// Several carries can describe the very same roster. Break an effort tie
+// using the Planner's item evidence before falling back to global Plan Rank.
+// An expensive final build can inform the recipient on a cheaper board,
+// but can never replace that board or assume an extra remover.
+function preferItemCarry(available, game, itemMeta) {
+  const first = available[0];
+  if (!first?.evidence || !game.items.length || !game.owned.length) return;
+  const ids = first.comp.lineup_ids;
+  const peers = available.filter(r => r.score === first.score && r.cost === first.cost
+    && r.comp.lineup_level === first.comp.lineup_level && r.comp.lineup_ids.length === ids.length
+    && ids.every(id => r.comp.lineup_ids.includes(id))
+    && r.transfers.length >= first.transfers.length && r.removeFrom.length <= first.removeFrom.length
+    && !r.carryContested && !r.moves.some(m => m.kind === "blocked"));
+  if (peers.length < 2) return;
+
+  const transitions = new Map(available.map(r => [r.comp.sig, r]));
+  const ranked = rankForGame(available.map(r => r.comp), game, itemMeta, undefined, undefined, transitions);
+  const best = ranked[0];
+  if (!best?.match?.gear.length) return;
+  const carry = carryOf(best);
+  const items = best.match.gear.filter(g => g.holder.id === carry);
+  if (!items.length) return;
+  const preferred = ranked.find(c => {
+    const row = c.match.row;
+    if (carryOf(c) !== carry || !peers.includes(row)) return false;
+    return items.every(g => g.held
+      ? row.moves.some(m => m.id === g.id && m.to?.id === carry)
+      : c.match.gear.some(item => item.id === g.id && item.holder.id === carry));
+  })?.match.row;
+  if (preferred && preferred !== first) {
+    available.splice(available.indexOf(preferred), 1);
+    available.unshift(preferred);
+  }
+}
+
 export function pivotOptions({ comps, game = emptyGame, championMeta = {}, itemMeta = {}, holders = {}, currentSig }) {
   const available = [], unavailable = [];
   for (const comp of comps) {
@@ -69,6 +104,7 @@ export function pivotOptions({ comps, game = emptyGame, championMeta = {}, itemM
   available.sort((a,b) => Number(!!b.evidence) - Number(!!a.evidence)
     || b.score - a.score || (a.cost ?? Infinity) - (b.cost ?? Infinity)
     || comparePlans(a.comp, b.comp) || a.comp.sig.localeCompare(b.comp.sig));
+  if (!currentSig) preferItemCarry(available, game, itemMeta);
   // Without a stated target infer continuity only from an established core.
   for (const row of available) {
     row.current = row.comp.sig === currentSig;

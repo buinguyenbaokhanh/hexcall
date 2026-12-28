@@ -94,6 +94,42 @@ test("Baron occupies two slots with one ID on the ranked board and after levelli
   assert.ok(!levelPlans({ comp: overfilled, championMeta: catalogue }).some(p => p.observed));
 });
 
+test("an early observed quest champion stays in the sample but cannot leak into suggested swaps", () => {
+  const core = ["Scout", "Guard", "Singer", "Shield", "Dancer", "Drummer"];
+  for (const [id, meta, level] of [
+    ["DA_Teemo19", { ...championMeta.Keys, name: "Teemo", cost: 5 }, 7],
+    [BARON, championMeta["Baron Nashor"], 8],
+  ]) {
+    const units = [...core, id];
+    const plans = levelPlans({
+      comp: { lineup_ids: units, lineup_level: level, profile: { carry: "Scout" } },
+      championMeta: { ...championMeta, [id]: meta },
+    });
+    const sample = plans.find(p => p.observed);
+    assert.deepEqual(sample.ids, units);
+    assert.deepEqual(sample.variants[0].ids, units);
+    const swaps = sample.variants.slice(1);
+    // A single swap can replace Teemo, but cannot fill both of Baron's slots.
+    if (id === BARON) assert.equal(swaps.length, 0);
+    else assert.ok(swaps.length > 0);
+    assert.ok(swaps.every(swap => !swap.ids.includes(id)));
+    assert.ok(plans.find(p => p.level === level + 1).ids.includes(id));
+  }
+});
+
+test("a quest's own level still applies when extending an unusually early ranked board", () => {
+  const id = "DA_Sona19";
+  const units = ["Scout", "Guard", "Singer", "Shield", "Dancer", "Drummer", "Guitar", id];
+  const plans = levelPlans({
+    comp: { lineup_ids: units, lineup_level: 8, profile: { carry: "Scout" } },
+    championMeta: { ...championMeta, [id]: { ...championMeta.Piano, name: "Sona" } },
+  });
+  assert.deepEqual(plans.find(p => p.observed).ids, units);
+  const nine = plans.find(p => p.level === 9);
+  assert.ok(nine.variants.every(v => !v.ids.includes(id) && v.ids.length === 9));
+  assert.ok(plans.find(p => p.level === 10).ids.includes(id));
+});
+
 test("Advisor and Quick Start rank the same holders while an augment cut keeps its own rates", () => {
   const summary = {
     ...comp, n: 600, lineup_ids: ids, lineup_level: 10,
