@@ -76,3 +76,22 @@ test("inspecting another carry on the same owned roster updates the round plan",
   assert.equal(result.play.title, popular.name);
   assert.match(result.next, /Craft spell for other.*Upgrade other/);
 });
+
+test("a selected extension keeps its carry on an itemless board with tied variants", () => {
+  const game = { ...emptyGame, owned: base, level: "9", hp: "53", gold: "30" };
+  const alternative = build("Other extension", "other", 4, 50, [...base, "temp"]);
+  const comps = [popular, mage, late, alternative];
+  const { available } = pivotOptions({ game, comps, championMeta, itemMeta, currentSig: late.sig });
+  assert.equal(available[0].comp, popular);
+  const plan = roundPlan({ game, available, best: late, championMeta });
+  assert.equal(plan.play.title, mage.name);
+  assert.match(plan.next, /Add flex for 5g/);
+  assert.equal(plan.upgrade.title, late.name);
+
+  const geared = { ...game, items: ["spell"] };
+  const options = pivotOptions({ game: geared, comps, championMeta, itemMeta,
+    holders: { "spell:0": "other" }, currentSig: late.sig });
+  const fixed = roundPlan({ game: geared, available: options.available, best: late, championMeta });
+  assert.equal(fixed.play.title, popular.name);
+  assert.match(fixed.play.detail, /on other/);
+});

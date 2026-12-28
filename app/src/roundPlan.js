@@ -6,6 +6,19 @@ const list = new Intl.ListFormat("en");
 const includesAll = (row, ids) => ids.every(id => row.comp.lineup_ids.includes(id));
 const blocked = row => row.moves.find(m => m.kind === "blocked");
 
+// Several sampled carries can share all of the active units. A selected
+// one-unit extension breaks that tie unless it would displace held gear.
+function currentBoard(available, target) {
+  const exact = available.filter(r => !r.sell.length && !r.buy.length && !r.levelGap);
+  const first = exact[0];
+  if (!first || target.carryContested || blocked(target)) return first;
+  if (exact.includes(target)) return target;
+  if (target.sell.length || target.buy.length !== 1) return first;
+  return exact.find(r => r.score === first.score && !blocked(r)
+    && r.removeFrom.length <= first.removeFrom.length
+    && carryOf(r.comp) === carryOf(target.comp)) || first;
+}
+
 // A transition is a shopping list, not a claim that the shop will offer it.
 // Never count a sale as funding, and never assume the player can strip a unit.
 function later(row, name) {
@@ -51,9 +64,7 @@ export function roundPlan({ available, game, championMeta = {}, itemMeta = {}, b
   const name = id => championMeta[id]?.name || id;
   const top = available[0];
   const target = available.find(r => r.comp.sig === best?.sig) || top;
-  const matchesBoard = r => !r.sell.length && !r.buy.length && !r.levelGap;
-  const exact = target && matchesBoard(target) && !blocked(target) && !target.carryContested
-    ? target : available.find(matchesBoard);
+  const exact = currentBoard(available, target);
   const held = (top?.moves || []).map(m => m.from?.id).filter(Boolean);
   const holder = [...new Set(held)].sort((a,b) =>
     held.filter(id => id === b).length - held.filter(id => id === a).length)[0];
