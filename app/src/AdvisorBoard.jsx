@@ -5,10 +5,26 @@ import { matchesSearch, normalize, searchTerm } from "./compRanking.js";
 import ChampionUnlocks from "./ChampionUnlocks.jsx";
 import { unlockFor, SERAPHINE } from "./unlocks.js";
 import { buildUnlocks, emptyGame, finishContext, hasGame, lineup, nextMove, otherAkali, pastDeadline, questCounters, unlockState } from "./boardAdvice.js";
+import "./board-details.css";
 
 function read(key) {
   try { return JSON.parse(sessionStorage.getItem(key)) || {}; }
   catch { return {}; }
+}
+
+const forms = { winning: "Winning", close: "Close", losing: "Losing" };
+const tier = count => count >= 9 ? 3 : count >= 3 ? 2 : 1;
+
+// A player's star selection alone doesn't tell us how many spare copies
+// they have. Never keep a sold unit's progress in a restored draft.
+function progress(owned, source) {
+  const keep = (values, max) => Object.fromEntries(owned
+    .filter(id => Number.isInteger(values?.[id]) && values[id] >= 1 && values[id] <= max)
+    .map(id => [id, values[id]]));
+  const copies = keep(source.copies, 9);
+  const stars = keep(source.stars, 3);
+  for (const [id, count] of Object.entries(copies)) stars[id] = tier(count);
+  return { stars, copies };
 }
 
 export function useGame(storageKey, { items, replaceItems }) {
@@ -19,7 +35,7 @@ export function useGame(storageKey, { items, replaceItems }) {
     const previous = read(key);
     const valid = {};
     for (const [field, fallback] of Object.entries(emptyGame)) {
-      if (field === "items") continue;
+      if (field === "items" || field === "stars" || field === "copies") continue;
       const value = previous[field];
       if (!Array.isArray(fallback)) valid[field] = typeof value === "string" ? value : fallback;
       else {
@@ -31,7 +47,10 @@ export function useGame(storageKey, { items, replaceItems }) {
     for (const { field, goal } of Object.values(questCounters)) {
       if (!/^\d+$/.test(valid[field]) || Number(valid[field]) > goal) valid[field] = "";
     }
-    return valid;
+    if (!Object.hasOwn(forms, valid.form)) valid.form = "";
+    if (!/^\d{1,2}$/.test(valid.removers)) valid.removers = "";
+    if (!valid.level || !/^\d{1,3}$/.test(valid.xpLeft)) valid.xpLeft = "";
+    return { ...valid, ...progress(valid.owned, previous) };
   }, [key]);
   const [boards, set] = useState({});
   const board = boards[key] || initial;
@@ -44,6 +63,7 @@ export function useGame(storageKey, { items, replaceItems }) {
     if (update.owned) {
       next.missed = next.missed.filter(id => !next.owned.includes(id));
       next.unlocked = next.unlocked.filter(id => !next.owned.includes(otherAkali(id)));
+      Object.assign(next, progress(next.owned, next));
     }
     set(boards => ({ ...boards, [key]: next }));
     try {
@@ -134,7 +154,7 @@ function Budget({ game, change }) {
       </select>
     </label>
     <label>Level
-      <select value={game.level} onChange={e => change({ level: e.target.value })}>
+      <select value={game.level} onChange={e => change({ level: e.target.value, xpLeft: "" })}>
         <option value="">Any</option>
         {[2, 3, 4, 5, 6, 7, 8, 9, 10].map(l => <option key={l}>{l}</option>)}
       </select>
@@ -145,6 +165,74 @@ function Budget({ game, change }) {
         onChange={e => change({ [k]: e.target.value.replace(/[^0-9]/g, "") })} />
     </label>)}
   </div>;
+}
+
+// xpLeft is the player's quoted gold cost, including any XP modifiers.
+function detailSummary({ stars, form, removers, xpLeft }) {
+  const tracked = Object.keys(stars).length;
+  return [
+    forms[form], xpLeft && xpLeft + "g to level", removers && removers + (removers === "1" ? " remover" : " removers"),
+    tracked && tracked + (tracked === 1 ? " unit tracked" : " units tracked"),
+  ].filter(Boolean).join(" · ");
+}
+
+function BoardDetails({ game, change, champions }) {
+  const { owned, stars, copies, form, removers, xpLeft } = game;
+  function edit(id, field, value) {
+    const next = { stars: { ...stars }, copies: { ...copies } };
+    if (value) next[field][id] = Number(value);
+    else delete next[field][id];
+    if (field === "copies" && value) next.stars[id] = tier(Number(value));
+    if (field === "stars" && copies[id] && tier(copies[id]) !== next.stars[id]) delete next.copies[id];
+    change(next);
+  }
+  return <details className="ad-details">
+    <summary>
+      <strong>Board Details</strong>
+      <small>{detailSummary(game) || "Stars, copies, fights, XP & removers"}</small>
+      <ChevronDown size={14} aria-hidden />
+    </summary>
+    <div className="ad-form">
+      <label>Recent Fights
+        <select value={form} onChange={e => change({ form: e.target.value })}>
+          <option value="">Unknown</option>
+          {Object.entries(forms).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+        </select>
+      </label>
+      <label>Gold to next level
+        <input inputMode="numeric" maxLength={3} value={xpLeft} disabled={!game.level} aria-describedby="ad-xp-cost"
+          placeholder={game.level ? "—" : "Set level first"}
+          onChange={e => change({ xpLeft: e.target.value.replace(/\D/g, "") })} />
+      </label>
+      <label>Item Removers
+        <input inputMode="numeric" maxLength={2} value={removers} placeholder="—"
+          onChange={e => change({ removers: e.target.value.replace(/\D/g, "") })} />
+      </label>
+    </div>
+    <small id="ad-xp-cost">Enter the cost to buy your remaining XP now. Leave it blank if unsure.</small>
+    {owned.length ? <>
+      <small>Count copies on the board and bench. A 2★ counts as 3 and a 3★ as 9. Leave unknown totals blank.</small>
+      <div className="ad-unit-grid">{owned.map(id => {
+        const unit = champions.find(c => c.id === id);
+        const name = unit?.name || id;
+        return <div className="ad-unit-detail" key={id}>
+          <span><ChampionIcon src={unit?.icon} name={name} size={24} />{name}</span>
+          <label>Stars
+            <select aria-label={name + " Stars"} value={stars[id] ?? ""} onChange={e => edit(id, "stars", e.target.value)}>
+              <option value="">—</option>
+              {[1, 2, 3].map(n => <option key={n} value={n}>{n}★</option>)}
+            </select>
+          </label>
+          <label>Copies
+            <select aria-label={name + " Copies"} value={copies[id] ?? ""} onChange={e => edit(id, "copies", e.target.value)}>
+              <option value="">—</option>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n}>{n}</option>)}
+            </select>
+          </label>
+        </div>;
+      })}</div>
+    </> : <small>Add owned champions to track stars and copies.</small>}
+  </details>;
 }
 
 export function GamePanel({ stats, itemMeta, championMeta, game, change, excludedCount, pivot = false, children, augments }) {
@@ -171,6 +259,7 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change, exclude
     game.hp && game.hp + " HP", game.gold && game.gold + " Gold",
     game.owned.length > 0 && game.owned.length + " owned", game.contested.length > 0 && game.contested.length + " contested",
     game.items.length > 0 && game.items.length + (game.items.length === 1 ? " item" : " items"),
+    !open && detailSummary(game),
     quests && !open && unlockState(SERAPHINE, game) === "missed" && "Seraphine missed",
     !open && excludedCount > 0 && excludedCount + (excludedCount === 1 ? " lineup excluded" : " lineups excluded"),
     !open && game.unlocked.length > 0 && game.unlocked.length + " unlocked",
@@ -197,17 +286,18 @@ export function GamePanel({ stats, itemMeta, championMeta, game, change, exclude
         <PickField name="items" label="Items" entries={items} game={game} change={change} />
       </div>
       {children}
+      <BoardDetails game={game} change={change} champions={champions} />
       {pivot && quests ? <details className="pv-quests">
         <summary>Champion Unlocks {excludedCount > 0 && <small>{excludedCount} excluded</small>} <ChevronDown size={14} /></summary>
         {editor}
       </details> : editor}
       <div className="ad-controls">
-        <small>{pivot ? "Enter units on the board and bench. Only finished items count toward fit." : "All fields optional. Changes here also update your inventory."}</small>
+        <small>{pivot ? "Use active units for Play Now. Add bench units to compare full pivots." : "Use active units for Play Now. Item changes also update your inventory."}</small>
         {pivot && augments}
         {!pivot && <a className="advisor-text" href="#/advisor?mode=pivot">Compare Pivots <ArrowUpRight size={14} /></a>}
         <button className="hc-control" type="button" onClick={() => {
           show(false);
-          requestAnimationFrame(() => document.querySelector(pivot ? ".pv-comparison" : ".ip-result .advisor-results, .advisor-results, .ip-result")?.scrollIntoView({ block: "start" }));
+          requestAnimationFrame(() => document.querySelector(game.owned.length >= 4 ? ".round-advice" : pivot ? ".pv-comparison" : ".ip-result .advisor-results, .advisor-results, .ip-result")?.scrollIntoView({ block: "start" }));
         }}>{pivot ? "View Pivots" : "View Picks"}</button>
       </div>
     </>}
@@ -232,7 +322,7 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
     {!!keep.length && <p>Keep {keep.map(display).join(", ")}</p>}
     {!!blocked.length && <p className="ad-caution">Contested · {blocked.map(display).join(", ")}</p>}
     {!!gear.length && <button type="button" className="ad-inspect" onClick={() => inspect(gear[0])}>
-      {gear[0].held ? "Equip" : "Craft"} {itemName(gear[0].id)} for {display(gear[0].holder.id)}
+      {gear[0].held ? (game.owned.length ? "Item fit" : "Equip") : "Craft"} {itemName(gear[0].id)} for {display(gear[0].holder.id)}
       {condition(gear[0].holder.id)}
       <ArrowUpRight size={14} aria-hidden />
     </button>}
@@ -251,7 +341,7 @@ export function GameAdvice({ comp, game, stats, championMeta, itemMeta, featured
         aria-label={"View " + name + " on " + display(holder.id) + " in Item Stats"}
         onClick={() => inspect({ id, holder })}>
         <ItemIcon src={item?.icon || stats.item_icons?.[id]} name={name} meta={item} size={22} />
-        <span>{held ? "Equip" : "Craft"} {name} for <b>{display(holder.id)}</b>{condition(holder.id)}{copies > 1 && " · " + copies + " owned"}</span>
+        <span>{held ? (game.owned.length ? "Item fit" : "Equip") : "Craft"} {name} for <b>{display(holder.id)}</b>{condition(holder.id)}{copies > 1 && " · " + copies + " owned"}</span>
         <small>{holder.n.toLocaleString()} of {n.toLocaleString()} copies
           {Number.isFinite(holder.avg) && <> · {holder.avg.toFixed(2)} Avg. on {display(holder.id)}</>}</small>
         <ArrowUpRight size={14} aria-hidden />

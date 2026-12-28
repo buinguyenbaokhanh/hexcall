@@ -15,6 +15,10 @@ function advantage(comp, other, unit, item) {
     if (a.gear.length > b.gear.length) return "This lineup fits " + count(a.gear.length, "item type")
       + " while " + other.name + " fits " + b.gear.length + ".";
     if (a.heldCount > b.heldCount) return "This lineup uses more of your built items than " + other.name + ".";
+    if (a.reachable && !b.reachable) {
+      if (b.pending) return "Treat " + other.name + " as a later upgrade. Confirm " + b.pending.name + "’s unlock first. " + b.pending.requirement;
+      return "This lineup fits your level and unit budget while keeping most of your board. " + other.name + " requires a harder transition.";
+    }
     if (a.score < b.score && comp.plan && other.plan && comparePlans(comp, other) < 0) {
       return "Both builds fit about equally well. " + comp.name + " has the better Plan Rank (#"
         + comp.plan.rank + " vs #" + other.plan.rank + " for " + other.name + ").";
@@ -38,6 +42,7 @@ function advantage(comp, other, unit, item) {
         items: "The item and holder pairings score higher here than in ",
         units: "Your owned champions give this lineup an edge over ",
         contested: "Competition for your marked champions weighs more heavily against ",
+        transition: "Your equipment, budget and remaining purchases favour this lineup over ",
         levels: "The level target is a smaller stretch here than in ",
         augments: "Your augment effects are a closer match here than in ",
       })[best] + other.name + ".";
@@ -154,7 +159,8 @@ export function coachFacts({ comp, runnerUp, plan, analysis, delay, game = empty
   if (urgent) warn("unlock", urgent.name + " · " + urgent.requirement + " " + urgent.hint);
   if (blocked.length) warn("contested", "You marked " + list(blocked, unit) + " as contested. "
     + (blocked.includes(carry) ? "Scout for a different carry before chasing upgrades." : "Check for substitutes before rolling."));
-  if (pressured(game)) warn("hp", "At " + game.hp + " HP, prioritise immediate upgrades over buying XP.");
+  if (pressured(game)) warn("hp", (game.form === "losing" ? "After recent losses" : "At " + game.hp + " HP")
+    + ", prioritise immediate upgrades over buying XP.");
   if (shortOnGold(game)) warn("gold", "With " + game.gold + " gold, save for interest unless an upgrade can go straight in.");
   const level = comp.profile?.finish_level;
   if (level && game.level && level > Number(game.level)) warn("levels",

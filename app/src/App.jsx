@@ -394,7 +394,7 @@ export default function App() {
           {ranked.enabled && stats && <RankedMode {...{ ranked, stats, listing, inventory, game }} {...catalogs} onOpenComp={changeComp} />}
           <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title" className="page-content">
             <PageHero demo={manifest?.is_synthetic} {...{ tab, page, stats, setNumber, patch, region, pivot }}>
-              <GetStarted available={tab === "comps" && !!stats && !ranked.enabled} visitKey={visit.key} />
+              <GetStarted available={tab === "comps" && !!stats && !ranked.enabled} visitKey={visit.originKey} />
             </PageHero>
             {replaced && <div className="pc-fallback" role="status">
               {sampleLabel(replaced)} isn’t available on Patch {patch}. Showing {label}.

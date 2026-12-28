@@ -42,14 +42,17 @@ function rosterFor(comp, view, championMeta, target, carry) {
     .map(u => ({ ...u, primaryTrait: !!main && u.traits.includes(main) }));
 }
 
+// A ranked example can contain an unusually early quest champion. Apply
+// the guide's cost and unlock thresholds to retained units as well as buys.
+function questReady(u, level) {
+  return !u.gate || (level >= Math.max(5, u.gate.level) && u.cost <= MAX_COST[level - 4]);
+}
+
 function canJoin(u, team, level) {
   // Only the ranked lineup can introduce Baron. Later levels keep him,
   // but a one-for-one flex swap can never make room for his second slot.
-  if (u.id === BARON) return false;
+  if (u.id === BARON || !questReady(u, level)) return false;
   const cap = MAX_COST[level - 4];
-  // Never introduce an unrelated quest for a flex slot. Early examples
-  // leave a fight to complete the unlock before adding a gated champion.
-  if (u.gate && (level < Math.max(u.gate.level, 5) || (u.cost >= 5 && level < 8))) return false;
   return u.cost <= cap && !team.some(v => u.name === v.name) &&
     (u.cost < cap || team.filter(v => v.cost === cap).length < MAX_AT_COST[level - 4]);
 }
@@ -75,7 +78,7 @@ function best(options, team, plan) {
 
 function suggestedTeam(plan) {
   const { level, roster, previous, carry, sampleLevel } = plan;
-  const team = level > sampleLevel ? previous.slice() : [];
+  const team = level > sampleLevel ? previous.filter(u => questReady(u, level)) : [];
   const capacity = level - Number(team.some(u => u.id === BARON));
   const pick = (predicate) => {
     if (team.length >= capacity) return;
@@ -100,6 +103,7 @@ function alternatives(team, plan) {
   const additions = new Set();
   for (const out of flexible) {
     const keep = team.filter(u => u !== out);
+    if (keep.some(u => !questReady(u, level))) continue;
     const replaceFront = out.front && keep.some(v => !v.front);
     const suitable = roster.filter(u => u.front === replaceFront && !team.includes(u)
       && (u.partner || u.primaryTrait || u.traits.some(t => keep.some(v => v.traits.includes(t))))

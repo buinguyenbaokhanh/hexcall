@@ -1,0 +1,25 @@
+.round-advice {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(115deg, #59e4d010, transparent 56%), var(--surface);
+  scroll-margin-top: calc(var(--header) + 12px);
+}
+.round-advice > div { min-width: 0; overflow-wrap: anywhere; padding: 16px; }
+.round-advice > div + div { border-left: 1px solid var(--line); }
+.round-advice h3, .round-advice button { display: flex; align-items: center; gap: 6px; text-align: left; }
+.round-advice h3 { font-size: 12px; font-weight: 700; color: var(--accent); margin: 0 0 8px; }
+.round-advice h3 svg, .round-advice button svg { flex-shrink: 0; }
+.round-advice > div:last-child h3 { color: #eab963; }
+.round-advice strong, .round-advice button { font-size: 15px; font-weight: 650; line-height: 1.45; }
+.round-advice button:hover { color: var(--accent); }
+.round-advice p, .round-units { margin: 6px 0 0; color: var(--dim); font-size: 13px; line-height: 1.55; }
+.round-units { display: flex; flex-wrap: wrap; gap: 3px 5px; font-size: 11px; }
+.round-units span { padding: 2px 6px; border-radius: 5px; background: #59e4d010; }
+@media (max-width: 820px) {
+  .round-advice { grid-template-columns: minmax(0, 1fr); }
+  .round-advice > div { padding: 12px 14px; }
+  .round-advice > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .round-advice h3 { margin-bottom: 4px; }
+}

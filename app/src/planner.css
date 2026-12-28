@@ -32,6 +32,9 @@
 .ip-row, .ip-header button { scroll-margin-block: 80px; }
 .item-planner :disabled { opacity: .48; cursor: default; }
 .ip-inventory { padding: var(--ip-pad); }
+@media (min-width: 1100px) and (max-height: 800px) {
+  .item-planner { --ip-pad: 14px; }
+}
 .ip-header, .ip-header button, .ip-header h2, .ip-remove, .ip-remove button { display: flex; align-items: center; }
 .ip-header { gap: 12px; margin-bottom: 11px; }
 .ip-header h2, .ip-detail-name h3 { font-size: 17px; font-weight: 650; letter-spacing: -.025em; }

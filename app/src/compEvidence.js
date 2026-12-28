@@ -74,17 +74,24 @@ export function levelPercent(share, all = false) {
   return (100 * share).toFixed(1) + "%";
 }
 
+export const LATE_AT_NINE = .8;
+export const LATE_AT_TEN = .3;
+
 export function sampleEvidence(comp) {
-  const levels = comp.levels || [];
-  // Level 11 appears in some samples. Include it in both late thresholds.
-  const shareFrom = level => levels.reduce((sum, l) => l.level >= level ? sum + l.pct : sum, 0);
-  const late = shareFrom(9);
-  const useTen = Math.round(shareFrom(10) * 10000) >= 3000;
-  // Keep the existing category cutoffs on published shares.
-  const skewed = Math.round(late * 10000) >= 9000 || useTen;
+  const levels = reportedLevels(comp);
+  // Include level 11 in both thresholds. Prefer exact counts to rounded
+  // shares and keep omitted levels in the denominator.
+  const shareFrom = level => {
+    const rows = levels.filter(l => l.level >= level);
+    return rows.every(l => l.n != null) && comp.n > 0
+      ? rows.reduce((sum, l) => sum + l.n, 0) / comp.n
+      : Math.round(rows.reduce((sum, l) => sum + l.pct, 0) * 10000) / 10000;
+  };
+  const useTen = shareFrom(10) >= LATE_AT_TEN;
+  const skewed = shareFrom(9) >= LATE_AT_NINE || useTen;
   const small = comp.n > 0 && comp.n < SMALL_SAMPLE;
   const total = comp.n?.toLocaleString("en-US");
-  const relevant = reportedLevels(comp).filter(l => l.level >= (useTen ? 10 : 9));
+  const relevant = levels.filter(l => l.level >= (useTen ? 10 : 9));
   const tenOnly = useTen && relevant.some(l => l.level === 10 && l.all);
   const all = relevant.length > 0 && relevant.every(l => l.n != null)
     && relevant.reduce((n, l) => n + l.n, 0) === comp.n;

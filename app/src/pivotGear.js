@@ -32,8 +32,44 @@ export function unique(meta) {
   return meta?.unique || /\[unique\b|only (?:one|1) per champion/i.test(meta?.description);
 }
 
-// Keep assignments on retained units. A sold holder can release an item,
-// while an unassigned copy only has a suggested destination.
+const MAX_REMOVAL_TRIALS = 64;
+
+// A remover strips one champion, not one item. Reallocate the entire loadout
+// together so a freed slot or a full-slot item is accounted for in every trial.
+function allocateGear(comp, items, keep, itemMeta, removers) {
+  const budget = typeof removers === "string" && /^\d+$/.test(removers) ? Number(removers) : removers;
+  let best = allocate(comp, items, keep, itemMeta), removeFrom = [];
+  const possible = items.length - best.moves.filter(m => m.kind === "missing").length;
+  if (!Number.isSafeInteger(budget) || budget <= 0 || best.matched === possible) return { ...best, removeFrom };
+
+  const equipped = keep.filter(id => items.some(item => item.holder?.id === id));
+  // Try small sets first. Two removers can unlock a swap even when stripping
+  // either champion alone leaves the other full. Bound work on large drafts.
+  let trials = 0;
+  function trySet(start, freed, remaining) {
+    if (remaining) {
+      for (let i = start; i <= equipped.length - remaining && trials < MAX_REMOVAL_TRIALS; i++)
+        trySet(i + 1, [...freed, equipped[i]], remaining - 1);
+      return;
+    }
+    trials++;
+    const candidate = allocate(comp, items, keep.filter(id => !freed.includes(id)), itemMeta);
+    // Save scarce removers when the same number of items already has a home.
+    if (candidate.matched > best.matched || (candidate.matched === best.matched
+      && freed.length === removeFrom.length && candidate.fit > best.fit)) {
+      best = candidate;
+      removeFrom = freed;
+    }
+  }
+  const limit = Math.min(budget, equipped.length);
+  for (let n = 1; n <= limit && best.matched < possible && trials < MAX_REMOVAL_TRIALS; n++) {
+    trySet(0, [], n);
+  }
+  return { ...best, removeFrom };
+}
+
+// A sold holder releases items for free. Kept holders stay fixed unless a
+// confirmed remover gains coverage. Unassigned copies can be equipped directly.
 export function pivotGear(comp, game, itemMeta = {}, currentHolders = {}) {
   const owned = new Set(game.owned);
   const keep = lineup(comp).filter(id => owned.has(id));
@@ -49,12 +85,20 @@ export function pivotGear(comp, game, itemMeta = {}, currentHolders = {}) {
     ...unit,
     items: unit.items?.filter((id, i, ids) => ids.indexOf(id) === i || !unique(itemMeta[id])),
   }));
-  const allocation = allocate({ ...comp, board }, items, keep, itemMeta);
-  const moves = allocation.moves.map((move, i) => ({ ...move, key: copies[i].key }));
+  const allocation = allocateGear({ ...comp, board }, items, keep, itemMeta, game.removers);
+  const { removeFrom } = allocation;
+  const moves = allocation.moves.map((move, i) => {
+    const result = { ...move, key: copies[i].key };
+    if (removeFrom.includes(move.from?.id)) {
+      result.remover = true;
+      if (move.to?.id === move.from.id) result.kind = "stay"; // Re-equip after stripping.
+    }
+    return result;
+  });
   const transfers = [], unmatched = [];
   for (const { id, to } of moves) {
     if (to) transfers.push({ id, holderId: to.id });
     else unmatched.push(id);
   }
-  return { moves, transfers, unmatched };
+  return { moves, transfers, unmatched, removeFrom };
 }

@@ -1,3 +1,4 @@
+import { investment, underPressure } from "./boardState.js";
 import { levelPlans } from "./levelPlans.js";
 import { comparePlans, preferClosePlans } from "./planRanking.js";
 import { reportedLevels } from "./compEvidence.js";
@@ -8,6 +9,7 @@ import { boardUnlocks, SERAPHINE, SONA, unlockFor } from "./unlocks.js";
 // top-four rates or the sample size with the player's inputs.
 export const emptyGame = {
   stage: "", level: "", hp: "", gold: "", owned: [], contested: [], items: [],
+  stars: {}, copies: {}, xpLeft: "", removers: "", form: "",
   unlocked: [], missed: [], rerolls: "", inspirations: "",
 };
 export const questCounters = {
@@ -24,7 +26,7 @@ export function lineup(comp) {
   return carry ? [carry] : [];
 }
 const finish = (c) => c.profile?.finish_level || c.lineup_level;
-export const pressured = (game) => game.hp !== "" && Number(game.hp) <= 35;
+export const pressured = underPressure;
 const late = (game) => Number(game.stage.split("-")[0]) >= 4;
 export const shortOnGold = (game) => game.gold !== "" && Number(game.gold) < 20;
 
@@ -221,15 +223,15 @@ function itemPlan(comp, inventory, itemMeta, focusId, targetSig) {
 // An extra level in the plan doesn't complete a quest. Check the actual
 // example, including support units such as Smeech on a Jazz finish.
 function pendingLateUnlock(comp, game) {
-  if (!comp.plan?.late) return null;
   return lineup(comp).map(unlockFor).find(rule =>
     rule?.level >= 9 && unlockState(rule.id, game) === "achievable") || null;
 }
 
 const byCoverage = (a, b) => Number(b.match.coversFocus) - Number(a.match.coversFocus)
-  || b.match.gear.length - a.match.gear.length || b.match.heldCount - a.match.heldCount;
+  || b.match.gear.length - a.match.gear.length || b.match.heldCount - a.match.heldCount
+  || Number(b.match.reachable) - Number(a.match.reachable);
 
-export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
+export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig, transitions) {
   if (!hasGame(game)) return comps;
   const inventory = game.items.length ? inventoryFor(game.items, itemMeta) : null;
   const ranked = comps.filter(comp => playable(comp, game)).map(comp => {
@@ -239,14 +241,16 @@ export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
     const blocked = game.contested.filter(id => core.includes(id));
     const { gear, alternatives, unmatched } = inventory ? itemPlan(comp, inventory, itemMeta, focusId, targetSig)
       : { gear: [], alternatives: [], unmatched: [] };
-    // Favour commonly played units, with a stronger signal for a named carry.
-    const units = keep.reduce((sum, id) => sum + (id === carry ? 5 :
-      1 + 2 * (comp.board?.find(u => u.id === id)?.play_rate || 0)), 0);
+    // Count a retained unit once regardless of how often the historical
+    // sample lists it. Sparse unit summaries must not break identical cores.
+    const row = transitions?.get(comp.sig);
+    const units = keep.reduce((sum, id) => sum + (id === carry ? 5 : 1)
+      + investment(game, id), 0);
     const items = gear.reduce((sum, g) => sum + g.value, 0);
     const contested = blocked.reduce((sum, id) => sum + (id === carry ? 11 : 2), 0);
     // Late/low-resource boards have less room to wait for upgrades. Reaching
     // level ten is a special constraint even when the player hasn't set a level.
-    const target = finish(comp);
+    const target = comp.lineup_level || finish(comp);
     const room = pressured(game) ? 0 : late(game) || shortOnGold(game) ? 1 : 2;
     const gap = game.level && target ? Math.max(0, target - Number(game.level) - room) : 0;
     const stretch = gap * (pressured(game) ? 3 : 1) + (target === 10 && Number(game.level) < 10 ? 3 : 0);
@@ -254,11 +258,29 @@ export function rankForGame(comps, game, itemMeta = {}, focusId, targetSig) {
     // Reserve one full support-unit weight until the unlock is confirmed.
     // Don't charge twice if the existing level cost already covers it.
     const levelCost = Math.max(stretch, pending ? 3 : 0);
-    const factors = { augments: comp.fit || 0, units, items, contested: -contested, levels: -levelCost };
+    // Score the transition separately from the build's item evidence.
+    // An available single-unit upgrade into an empty slot is a real gain.
+    const open = game.level && game.owned.length && Number(game.level) > game.owned.length;
+    const extend = open && keep.length === game.owned.length && core.length === keep.length + 1
+      && target <= Number(game.level) && !buildUnlocks(comp, game).length;
+    const ready = extend && (!row || (row.cost != null && row.missingGold === 0 && !row.carryContested));
+    const reachable = !!(row && game.level && game.owned.length >= 4 && row.retained >= .6
+      && row.levelGap === 0 && row.missingGold === 0 && row.rules.length === 0
+      && !row.carryContested && row.sell.length <= (pressured(game) ? 1 : 3)
+      && !row.moves.some(m => m.kind === "blocked"));
+    const deficit = row?.missingGold || 0;
+    const gearRisk = row?.moves.filter(m => m.kind === "blocked").length || 0;
+    const remaining = row?.rules.filter(r => r.id !== pending?.id).length || 0;
+    const travel = row && game.owned.length && (late(game) || pressured(game) || Number(game.level) >= 7)
+      ? (row.buy.length * (pressured(game) ? 1 : .35) + remaining * 1.5
+        + (deficit ? 3 + Math.min(8, deficit) : 0) + gearRisk * 1.5) : 0;
+    const equipped = row?.moves.filter(m => m.from && m.from.id === carry && m.from.id === m.to?.id).length || 0;
+    const factors = { augments: comp.fit || 0, units, items, contested: -contested, levels: -levelCost,
+      transition: (ready ? 3 : 0) + equipped - travel };
     const score = Object.values(factors).reduce((sum, n) => sum + n, 0);
     const coversFocus = !!focusId && gear[0]?.id === focusId;
     const heldCount = gear.filter(g => g.held).length;
-    return { ...comp, match: { keep, blocked, gear, alternatives, unmatched, score, factors, gap, pending, coversFocus, heldCount } };
+    return { ...comp, match: { keep, blocked, gear, alternatives, unmatched, score, factors, gap, pending, row, reachable, coversFocus, heldCount } };
   }).sort((a, b) => byCoverage(a, b)
     || b.match.score - a.match.score || comparePlans(a, b)
     || (a.sig || a.name || "").localeCompare(b.sig || b.name || "", "en"));
@@ -289,7 +311,7 @@ export function finishContext(comp, game, stats) {
 // Suggestions are deliberately conditional. End-of-game data can't tell us
 // when a player rolled, their shop odds, or whether they were win-streaking.
 export function nextMove(comp, game, championMeta) {
-  const target = finish(comp);
+  const target = comp.lineup_level || finish(comp);
   const level = Number(game.level);
   const roll = comp.profile?.reroll;
   const holders = (comp.match?.gear || []).map(item => item.holder.id);
@@ -305,15 +327,18 @@ export function nextMove(comp, game, championMeta) {
       ? "Protect HP with your strongest upgraded units. Spend your last gold on immediate upgrades before buying XP."
       : "Stabilise before buying XP. Roll for upgrades you can field immediately, then reassess after combat.";
   }
+  if (comp.match?.row?.missingGold) return `Keep your current board. You need at least ${comp.match.row.missingGold}g more for this switch.`;
+  if (game.contested.includes(carryOf(comp))) return "Scout other boards before rolling for the contested carry. Finish uncontested upgrades first.";
   if (gate) return `Check ${gate.name}’s unlock before spending gold. ${gate.requirement} ${gate.hint}`;
   if (shortOnGold(game)) return "Save toward your next interest threshold. Only buy upgrades that improve your active board.";
   if (level && target && level >= target) {
     return roll ? "Stay on this level while you finish your closest three-star upgrades."
       : "Prioritise upgrading your carry and frontline before buying more XP.";
   }
-  // Generic level examples assume the player hasn't completed quests yet.
+  // An example board may use a temporary holder the player never bought.
+  // Only borrow generic levelling advice before the user enters their units.
   const completedGate = lineup(comp).some(id => unlockFor(id) && confirmed(id, game));
-  if (level >= 4 && !completedGate) {
+  if (level >= 4 && !completedGate && !game.owned.length) {
     const plan = levelPlans({ comp, championMeta }).find(p => p.level === level);
     if (plan?.advice && !plan.ids.some(id => game.contested.includes(id) || unlockState(id, game) === "missed")) return plan.advice;
   }

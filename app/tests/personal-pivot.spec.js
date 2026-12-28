@@ -110,6 +110,9 @@ test("a narrow board compares two Ahri routes and sends the selected target and 
   await button(page, "View Pivots").click();
   await choice(page, choreo).click();
   await expect(plan.locator(".pv-buy")).toContainText("Nidalee");
+  const round = page.getByRole("region", { name: "Round Plan" });
+  await expect(round).toContainText("save at least 10g more");
+  await expect(round.getByRole("button", { name: "Inspect upgrade Choreographer Ahri" })).toBeVisible();
   await expect(money).toContainText(/(?:^|\D)12(?!\d)/);
   await expect(money).toContainText(/(?:^|\D)10(?!\d)/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

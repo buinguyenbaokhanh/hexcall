@@ -1,3 +1,4 @@
+import { pivotOptions } from "./personalPivot.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight, Check, ChevronDown, Info, Plus, RotateCcw, Search, X, Zap,
@@ -449,19 +450,24 @@ function Draft({ entries, storageKey, ...props }) {
   const comps = useMemo(() => sampleComps(stats, championMeta, itemMeta), [stats, championMeta, itemMeta]);
   const { ctx } = props;
   const withAugments = useMemo(() => rankComps(comps, chosen, ctx), [comps, chosen, ctx]);
+  const assignments = useItemHolders(storageKey, game, itemMeta);
+  // The two tools share the same costs, confirmed holders and unlock state.
+  const options = useMemo(() => pivotOptions({
+    comps: withAugments, game, itemMeta, championMeta, holders: assignments.holders,
+  }), [withAugments, game, itemMeta, championMeta, assignments.holders]);
+  const transitions = useMemo(() => new Map(options.available.map(r => [r.comp.sig, r])), [options]);
   // Combination planning scores the inventory as a whole. Supply only the
   // board and augment fit here so the top single craft isn't counted twice.
-  const contextComps = useMemo(() => rankForGame(withAugments, { ...game, items: [] }, itemMeta),
-    [withAugments, game, itemMeta]);
+  const contextComps = useMemo(() => rankForGame(withAugments, { ...game, items: [] }, itemMeta, undefined, undefined, transitions),
+    [withAugments, game, itemMeta, transitions]);
   const rank = useCallback((focusId, target) => {
-    const rows = rankForGame(withAugments, game, itemMeta, focusId, target?.sig);
+    const rows = rankForGame(withAugments, game, itemMeta, focusId, target?.sig, transitions);
     const supported = matchesForPlan(rows, game, focusId);
     return target ? supported.filter(c => c.sig === target.sig) : supported;
-  }, [withAugments, game, itemMeta]);
+  }, [withAugments, game, itemMeta, transitions]);
   const canPick = entries.some(a => a.description || a.refs?.champions?.length || a.refs?.traits?.length);
   const hasContext = filled > 0 || hasGame({ ...game, items: [] });
   const { pivot } = props;
-  const assignments = useItemHolders(storageKey, game, itemMeta);
   const board = useRef(null);
   const ready = pivot || props.inventory.recipes.length > 0;
   // Consume the landing choice only once its control exists. Recipes and the
@@ -491,7 +497,7 @@ function Draft({ entries, storageKey, ...props }) {
   const controls = <>
     <div className="plan-refine">
       <GamePanel key={pivot ? "pivot" : "planner"} {...props} pivot={pivot} augments={augments} excludedCount={comps.length - contextComps.length}>
-        {pivot && <CurrentHolders {...{ stats, championMeta, itemMeta, game, assignments }} />}
+        <CurrentHolders {...{ stats, championMeta, itemMeta, game, assignments }} />
       </GamePanel>
     </div>
     {canPick && expanded && <section className="ad-edit-augments">
@@ -524,8 +530,8 @@ function Draft({ entries, storageKey, ...props }) {
   </>;
 
   return <div className="advisor" ref={board} data-current={hasGame(game) || undefined}>
-    {pivot ? <PivotAssistant {...props} comps={withAugments} controls={controls} assignments={assignments} /> : <>
-      <Planner {...props} contextComps={contextComps} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
+    {pivot ? <PivotAssistant {...props} options={options} rank={rank} comps={withAugments} controls={controls} assignments={assignments} /> : <>
+      <Planner {...props} available={options.available} contextComps={contextComps} rank={rank} controls={controls} comps={comps} hasContext={hasContext}
         renderResults={selection => <BoardResults noPlayable={comps.length > 0 && !contextComps.length} {...props} {...selection} comps={comps} entries={entries}
             chosen={chosen} onPick={pick} slot={slot} />} />
       {!canPick && !catalogLoading && !game.items.length && !hasContext && <BoardExplorer key={stats.slice_id} ranked={withAugments}

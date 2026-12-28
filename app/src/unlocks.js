@@ -8,15 +8,16 @@ export const BARON = "DA_BaronNashor19";
 export const SMEECH = "DA_Smeech19";
 export const SONA_GOAL = "20 Collab Inspirations";
 const byId = new Map();
-function rule(id, name, level, goal, hint, priority = 0) {
+function rule(id, name, level, goal, hint, priority = 0, conditions = {}) {
   const requirement = level ? `Lv. ${level} · ${goal}` : goal;
-  byId.set(id, { id, name, level, requirement, hint, priority });
+  byId.set(id, { id, name, level, requirement, hint, priority, ...conditions });
 }
 
 rule("DA_Kobuko19", "Kobuko", 0, "Field a 2★ Ziggs with an item.",
   "Keep three Ziggs copies to make 2★. Field Kobuko alongside him to activate Hyperpop.", 2);
 rule("DA_Ashe19", "Ashe", 0, "Give one Beach Pop champion 2 items.",
-  "Field Taric or Zoe with both items. Splitting them between the two won’t count.");
+  "Field Taric or Zoe with both items. Splitting them between the two won’t count.", 0,
+  { equipTrait: "Beach Pop" });
 rule("DA_Lulu19", "Lulu", 0, "Get 10 casts from Hyperpop champions with Hyperpop active.",
   "Start with a 2★ Ziggs holding an item to unlock Kobuko. Field both for Hyperpop.", 1);
 rule("DA_Samira19", "Samira", 0, "Give one Classical, Renegade or Trickshot champion 2 items.",
@@ -64,7 +65,7 @@ rule("DA_LeeSin19", "Lee Sin", 0, "Deal 40 damage to enemy players while fieldin
 rule("DA_Mordekaiser19", "Mordekaiser", 0, "Field 9 stars across different Pentakill champions.",
   "Try 2★ Gnar, Olaf, Karthus and Viego plus 1★ Yorick. This route doesn’t require Kayle’s quest.");
 rule("DA_Pyke19", "Pyke", 7, "Finish a combat with at least 85 gold.",
-  "Bank gold before rolling. Wait for the combat to finish before spending.");
+  "Bank gold before rolling. Wait for the combat to finish before spending.", 0, { bank: 85 });
 rule("DA_Taliyah19", "Taliyah", 0, "Start combat with a champion of each cost from 1 to 5 on Beach Pop hexes.",
   "Activate 3 Beach Pop for an instrument. Stand Taric, Renekton, Syndra, Graves and any 5-cost next to it for one fight.");
 rule("DA_Teemo19", "Teemo", 0, "Collect 900 Hyperpop Hype.",
